@@ -286,7 +286,8 @@ def test_test_issue_preserves_summary_and_only_saves_ssh_connection_fields(tmp_p
     monkeypatch.setattr(server, "local_ssh_info", lambda: {"host": "test-machine", "username": "tester", "port": 2222})
 
     with serve(partial(FeedbackHandler, database=database)) as receiver, serve(UiHandler) as ui:
-        monkeypatch.setenv("ORBBEC_FEEDBACK_URL", f"http://127.0.0.1:{receiver}")
+        monkeypatch.delenv("ORBBEC_FEEDBACK_URL", raising=False)
+        monkeypatch.setattr(feedback, "DEFAULT_FEEDBACK_URL", f"http://127.0.0.1:{receiver}")
         headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
         assert request(receiver, "GET", SSH_INFO_PATH)[0] == 404
         assert request(ui, "GET", SSH_INFO_PATH, headers={"Host": "example.test"})[0] == 403

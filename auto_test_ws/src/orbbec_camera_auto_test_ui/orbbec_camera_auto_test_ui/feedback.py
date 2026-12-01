@@ -26,6 +26,7 @@ TASK_SUMMARY_PATH = "/api/feedback/task-summary"
 INBOX_PATH = "/api/feedback/inbox"
 INBOX_PAGE_SIZE = 30
 DEFAULT_PORT = 8765
+DEFAULT_FEEDBACK_URL = f"http://10.11.48.110:{DEFAULT_PORT}"
 MAX_BYTES = 16_000
 DIAGNOSTICS_BYTES = 64_000
 DIAGNOSTICS_VERSION = 1
@@ -244,7 +245,7 @@ def read_field(value: object, limit: int, *, required: bool = False) -> str:
 
 
 def forward_submission(submission: FeedbackSubmission) -> int:
-    base_url = os.environ.get("ORBBEC_FEEDBACK_URL", f"http://127.0.0.1:{DEFAULT_PORT}")
+    base_url = os.environ.get("ORBBEC_FEEDBACK_URL") or DEFAULT_FEEDBACK_URL
     try:
         url = urlsplit(base_url.strip())
         if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
@@ -279,4 +280,7 @@ def forward_submission(submission: FeedbackSubmission) -> int:
         pass
     finally:
         connection.close()
-    raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈服务器暂时不可用，请确认内网或 VPN 已连接后重试。")
+    raise FeedbackError(
+        HTTPStatus.SERVICE_UNAVAILABLE,
+        f"反馈服务器 {url.netloc} 暂时不可用，请确认内网或 VPN 可访问该地址后重试。",
+    )
