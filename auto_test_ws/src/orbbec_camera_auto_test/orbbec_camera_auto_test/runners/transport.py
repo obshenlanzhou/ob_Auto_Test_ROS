@@ -1,4 +1,4 @@
-"""Measure standard ROS 2 transport with an independent C++ subscriber."""
+"""Measure ROS 2 CPU and GPU transport with the tool's C++ subscriber."""
 
 from __future__ import annotations
 
@@ -14,11 +14,14 @@ import psutil
 import yaml
 
 from ..core.environment_info import camera_environment_from_launch_log
-from ..core.gpu_benchmark import FRAME_TO_CALLBACK, GPU_PROGRESS_FILE, driver_gpu_backend, group_gpu_rows, number
+from ..core.gpu_benchmark import (
+    FRAME_TO_CALLBACK, GPU_BACKENDS, GPU_PROGRESS_FILE, driver_gpu_backend, gpu_sampling_complete,
+    group_gpu_rows, number,
+)
 from ..core.reporter import build_performance_summary, write_json, write_markdown
 from ..core.session import TestSession, capture_runtime_env, default_ros_setup
 from ..core.transport_build import TRANSPORT_PACKAGE, ensure_transport_setup
-from ..core.transport_config import GPU_BACKENDS, prepare_transport_config
+from ..core.transport_config import prepare_single_gpu_config, prepare_transport_config
 from .performance_system import ProcessTreeSampler
 from .functional import _parse_launch_args
 
@@ -108,7 +111,7 @@ def _read_summary(path, reliability):
         }
 
 
-def _read_configured_gpu_summary(path, backend, duration, *, final):
+def _read_configured_gpu_summary(path, backend, duration, *, final, configured=True):
     rows = []
     system = {}
     phase = ""
@@ -119,7 +122,7 @@ def _read_configured_gpu_summary(path, backend, duration, *, final):
                 phase = values["phase"]
                 elapsed = float(values["elapsed_seconds"])
                 done = elapsed >= duration
-                rows.append({
+                row = {
                     "camera_name": values["camera_name"], "stream": values["stream"],
                     "topic": values["topic"], "phase": phase, "backend": values["backend"],
                     "samples": int(values["samples"]), "complete": values["complete"] == "true",
@@ -132,7 +135,10 @@ def _read_configured_gpu_summary(path, backend, duration, *, final):
                     "delivery_mismatches": int(values["delivery_mismatches"]),
                     "read_errors": int(values["read_errors"]),
                     "cpu_fallback_frames": int(values["cpu_fallback_frames"]),
-                })
+                }
+                if final:
+                    row["complete"] = gpu_sampling_complete(row)
+                rows.append(row)
                 system[phase] = {
                     "cpu_percent": number(values["system_cpu_pct"]),
                     "gpu_percent": number(values["system_gpu_pct"]),
@@ -140,7 +146,7 @@ def _read_configured_gpu_summary(path, backend, duration, *, final):
     return {
         "backend": backend, "phase": phase, "elapsed_seconds": elapsed, "duration_seconds": duration,
         "latency_basis": FRAME_TO_CALLBACK, "rows": group_gpu_rows(rows), "system": system,
-        "final": final, "configured": True,
+        "final": final, "configured": configured,
     }
 
 
@@ -185,7 +191,7 @@ def run_transport_test(
     args, launch_args, results_dir, host_environment, duration, emit_status, stream_config_reader
 ):
     camera_plan = getattr(args, "transport_camera_config", None)
-    gpu = bool(camera_plan and args.transport_receiver == "gpu")
+    gpu = getattr(args, "transport_receiver", "standard") == "gpu"
     mode = "cross_process" if gpu else args.transport_mode
     reliability = "best_effort" if gpu else args.transport_reliability
     warmup_frames = args.transport_warmup_frames
@@ -234,11 +240,11 @@ def run_transport_test(
             if backend not in GPU_BACKENDS:
                 raise RuntimeError(f"The selected driver has no supported GPU backend ({backend})")
             result["gpu_backend"] = backend
-            if backend.startswith("NITROS"):
-                result["transport_mode"] = "intra_process"
+            mode = "intra_process" if backend.startswith("NITROS") else "cross_process"
+            result["transport_mode"] = mode
         if camera_plan:
             launches, streams = prepare_transport_config(
-                camera_plan, camera_share, selected_env, backend, mode == "intra_process",
+                camera_plan, camera_share, selected_env, backend, not gpu and mode == "intra_process",
             )
             result["camera_names"] = list(dict.fromkeys(stream["camera_name"] for stream in streams))
             result["transport_camera_config"] = str(camera_plan)
@@ -265,6 +271,8 @@ def run_transport_test(
             if not built_backend.is_file() or built_backend.read_text(encoding="utf-8").strip() != backend:
                 raise RuntimeError(f"The transport test component must be built for {backend}; "
                                    "select a matching test setup or clear the setup override")
+            if not (test_share / "launch/cuda_benchmark_phases.py").is_file():
+                raise RuntimeError("Rebuild the transport test component for the current GPU benchmark")
         result["environment"]["probe_share"] = str(test_share)
         result["environment"]["rmw_implementation"] = env.get("RMW_IMPLEMENTATION", "")
 
@@ -291,7 +299,14 @@ def run_transport_test(
                 local_config = Path(driver_config).expanduser()
                 if local_config.is_file():
                     camera_args["config_file_path"] = str(local_config.resolve())
-            inputs = {"camera_launch": str(camera_launch), "camera_arguments": camera_args}
+            if gpu:
+                launches, streams = prepare_single_gpu_config(
+                    camera_launch, camera_args, camera_share, selected_env, backend, results_dir,
+                )
+                result["camera_name"] = streams[0]["camera_name"]
+                inputs = {"launches": launches, "streams": streams, "gpu_backend": backend}
+            else:
+                inputs = {"camera_launch": str(camera_launch), "camera_arguments": camera_args}
         config_file = results_dir / "transport_config.json"
         write_json(config_file, {
             "transport_mode": mode,
@@ -305,7 +320,9 @@ def run_transport_test(
         phase_path = results_dir / "transport_phase_summary.csv"
         summary_path = results_dir / "transport_summary.csv"
         if gpu:
-            _write_gpu_progress(results_dir, _read_configured_gpu_summary(None, backend, duration, final=False))
+            _write_gpu_progress(results_dir, _read_configured_gpu_summary(
+                None, backend, duration, final=False, configured=bool(camera_plan),
+            ))
         session = TestSession(
             str(test_share / "launch" / "transport_benchmark.launch.py"),
             {"benchmark_config": config_file}, results_dir, launch_log, runtime_env=env,
@@ -334,7 +351,7 @@ def run_transport_test(
                     if candidates:
                         latest = max(candidates, key=lambda path: path.stat().st_mtime_ns)
                         _write_gpu_progress(results_dir, _read_configured_gpu_summary(
-                            latest, backend, duration, final=False,
+                            latest, backend, duration, final=False, configured=bool(camera_plan),
                         ))
                 elif progress_path.is_file() and not summary_path.is_file():
                     if sampler is None:
@@ -347,6 +364,7 @@ def run_transport_test(
         if gpu:
             gpu_result = _read_configured_gpu_summary(
                 summary_path if summary_path.is_file() else phase_path, backend, duration, final=True,
+                configured=bool(camera_plan),
             )
             _write_gpu_progress(results_dir, gpu_result)
             result["gpu_transport_summary"] = gpu_result["rows"]
@@ -356,7 +374,7 @@ def run_transport_test(
         if not summary_path.is_file():
             details = launch_log.read_text(encoding="utf-8", errors="replace").splitlines()
             errors = [line for line in details if "[ERROR]" in line]
-            missing = _missing_warmup_topics(phase_path, warmup_frames) if camera_plan else []
+            missing = _missing_warmup_topics(phase_path, warmup_frames) if gpu or camera_plan else []
             message = "Transport sampling did not finish"
             if missing:
                 message += ". Missing warmup frames on " + ", ".join(missing)
@@ -369,7 +387,7 @@ def run_transport_test(
             missing = [f"{phase} {stream['topic']}" for phase in phases for stream in streams
                        if (phase, stream["topic"]) not in complete]
             if missing:
-                raise RuntimeError("Incomplete GPU sampling for: " + ", ".join(missing))
+                raise RuntimeError("GPU sampling quality check failed for " + ", ".join(missing))
         else:
             result["transport_summary"] = _read_summary(summary_path, reliability)
             if not result["transport_summary"]:

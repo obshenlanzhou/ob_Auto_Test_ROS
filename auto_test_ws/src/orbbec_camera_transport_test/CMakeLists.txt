@@ -48,7 +48,7 @@ rclcpp_components_register_node(transport_subscriber_component
   PLUGIN "orbbec_camera_transport_test::TransportSubscriber"
   EXECUTABLE transport_subscriber)
 install(TARGETS transport_subscriber_component LIBRARY DESTINATION lib)
-install(DIRECTORY launch DESTINATION share/${PROJECT_NAME} FILES_MATCHING PATTERN "*.launch.py")
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME} FILES_MATCHING PATTERN "*.py")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ros_distro.txt" "$ENV{ROS_DISTRO}\n")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/gpu_backend.txt" "${TRANSPORT_GPU_BACKEND}\n")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ros_distro.txt"

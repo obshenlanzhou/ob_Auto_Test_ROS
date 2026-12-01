@@ -1364,7 +1364,7 @@ def validate_run_payload(payload: Dict[str, Any]) -> List[str]:
         if receiver not in {"standard", "gpu"}:
             errors.append("transport_receiver must be standard or gpu")
         if receiver == "gpu" and not camera_plan and launch_config == "dual_color":
-            errors.append("当前 GPU 示例不支持双彩色预设")
+            errors.append("当前单机 GPU 对比不支持双彩色预设")
         transport_mode = _safe_text(payload.get("transport_mode")) or "cross_process"
         if receiver == "standard" and transport_mode not in {"cross_process", "intra_process"}:
             errors.append(f"unsupported transport mode: {transport_mode}")

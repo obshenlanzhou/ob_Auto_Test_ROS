@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, Dict
 
 from .functional import _build_launch_args, _require_detected_camera
-from .gpu_transport import run_gpu_transport_test
 from .performance_fps import TopicFpsCollector
 from .performance_load import ExternalLoadController
 from .performance_system import MultiCameraSystemSampler, ProcessTreeSampler
@@ -823,12 +822,7 @@ def run_performance_test(args) -> int:
     )
     if args.scenario == TRANSPORT_SCENARIO:
         duration = _parse_duration_value(args.duration) if args.duration else 60.0
-        runner = (
-            run_gpu_transport_test
-            if args.transport_receiver == "gpu" and not getattr(args, "transport_camera_config", None)
-            else run_transport_test
-        )
-        return runner(
+        return run_transport_test(
             args, base_launch_args, results_dir, host_environment, duration, emit_status,
             _stream_config_from_launch_log,
         )

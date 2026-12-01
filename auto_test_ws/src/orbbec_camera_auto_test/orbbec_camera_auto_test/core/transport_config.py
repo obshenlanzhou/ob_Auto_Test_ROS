@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from .gpu_benchmark import camera_launch_options
+from .gpu_benchmark import GPU_STREAMS, camera_launch_options, gpu_launch_problem
 
 
 STREAM_TOPICS = {
@@ -21,7 +21,6 @@ STREAM_TOPICS = {
 }
 POINT_STREAMS = {"points", "colored_points"}
 ROS_NAME = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*(?:/[a-zA-Z_][a-zA-Z_0-9]*)*")
-GPU_BACKENDS = {"NITROS_GXF", "NITROS_BUFFER", "CUDA_BUFFER"}
 
 
 def read_transport_config(path):
@@ -70,7 +69,7 @@ def _launch_arguments(values, directory):
     return arguments
 
 
-def _camera_streams(camera, name, backend, time_domain):
+def _camera_streams(camera, name, time_domain):
     settings = camera.get("streams")
     if isinstance(settings, list) and all(isinstance(stream, str) for stream in settings):
         if len(set(settings)) != len(settings):
@@ -78,9 +77,6 @@ def _camera_streams(camera, name, backend, time_domain):
         settings = dict.fromkeys(settings)
     if not isinstance(settings, dict) or not settings:
         raise ValueError(f"{name}: list the streams that must be measured")
-    gpu_topics = camera.get("gpu_topics", {})
-    if not isinstance(gpu_topics, dict) or gpu_topics.keys() - settings.keys():
-        raise ValueError(f"{name}: gpu_topics must refer to selected streams")
     streams = []
     for stream, specified_topic in settings.items():
         if stream not in STREAM_TOPICS:
@@ -88,24 +84,60 @@ def _camera_streams(camera, name, backend, time_domain):
         topic = specified_topic if specified_topic is not None else f"/{name}/{STREAM_TOPICS[stream]}"
         if not isinstance(topic, str) or not topic.startswith("/") or not ROS_NAME.fullmatch(topic[1:]):
             raise ValueError(f"{name}: expected an absolute topic name for {stream}")
-        points = stream in POINT_STREAMS
-        gpu_topic = topic
-        if backend.startswith("NITROS") and points:
-            gpu_topic += "/nitros_point_cloud"
-        elif backend == "NITROS_GXF":
-            gpu_topic += "/nitros_image"
-        if stream in gpu_topics:
-            override = gpu_topics[stream]
-            if not isinstance(override, str) or not override.startswith("/") or not ROS_NAME.fullmatch(override[1:]):
-                raise ValueError(f"{name}: expected an absolute GPU topic name for {stream}")
-            if backend.startswith("NITROS"):
-                gpu_topic = override
         streams.append({
-            "camera_name": name, "stream": stream, "topic": topic, "gpu_topic": gpu_topic,
-            "kind": "points" if points else "image",
+            "camera_name": name, "stream": stream, "topic": topic,
+            "kind": "points" if stream in POINT_STREAMS else "image",
             "host_clock": time_domain in ("global", "system"),
         })
     return streams
+
+
+def prepare_single_gpu_config(launch, arguments, share, env, backend, results_dir):
+    defaults = camera_launch_options(launch, env)
+    if problem := gpu_launch_problem(backend, defaults):
+        raise ValueError(problem)
+    arguments = dict(arguments)
+    camera_config = arguments.get("config_file_path")
+    overrides = {}
+    if camera_config:
+        source = Path(camera_config).expanduser()
+        if not source.is_absolute() and not source.is_file():
+            source = share / "config" / source
+        overrides = yaml.safe_load(source.read_text(encoding="utf-8"))
+        if not isinstance(overrides, dict):
+            raise ValueError(f"Expected a camera parameter mapping in {source}")
+        for key in ("serial_number", "usb_port"):
+            if arguments.get(key) and key in overrides and str(arguments[key]) != str(overrides[key]):
+                raise ValueError(f"Camera config overrides the requested {key}")
+    effective = {**defaults, **arguments, **overrides}
+    if effective.get("device_preset") == "Dual Color Streams":
+        raise ValueError("The single-camera GPU comparison does not support the dual-color preset")
+    for flag in ("enable_ir", "enable_left_color", "enable_right_color"):
+        if str(overrides.get(flag, arguments.get(flag))).lower() == "true":
+            raise ValueError(f"The single-camera GPU comparison does not support {flag.removeprefix('enable_')}")
+    flags = {flag: str(effective.get(flag)).strip().lower() == "true" for flag in GPU_STREAMS.values()}
+    if flags["enable_point_cloud"] and not flags["enable_depth"]:
+        raise ValueError("Enable depth to measure the depth point cloud")
+    if flags["enable_colored_point_cloud"] and not (flags["enable_color"] and flags["enable_depth"]):
+        raise ValueError("Enable color and depth to measure the colored point cloud")
+    streams = [stream for stream, flag in GPU_STREAMS.items() if flags[flag]]
+    if not streams:
+        raise ValueError("Enable a GPU image or point cloud stream")
+
+    name = str(effective.get("camera_name") or "camera").strip("/")
+    time_domain = str(effective.get("time_domain") or "global").strip().lower()
+    required = {**flags, "enable_gpu_transport": True, "use_intra_process_comms": False}
+    for flag in ("enable_ir", "enable_left_color", "enable_right_color"):
+        if flag in defaults:
+            required[flag] = False
+    arguments.update(required, camera_name=name)
+    if camera_config:
+        # The camera Launch gives YAML settings priority over its arguments.
+        target = results_dir / "gpu_camera_params.yaml"
+        target.write_text(yaml.safe_dump({**overrides, **required}, sort_keys=False), encoding="utf-8")
+        arguments["config_file_path"] = str(target)
+    return ([{"path": str(launch), "arguments": arguments}],
+            _camera_streams({"streams": streams}, name, time_domain))
 
 
 def prepare_transport_config(path, share, env, backend, intra_process):
@@ -121,7 +153,12 @@ def prepare_transport_config(path, share, env, backend, intra_process):
         if launch not in defaults_by_path:
             defaults_by_path[launch] = camera_launch_options(launch, env)
         defaults = defaults_by_path[launch]
-        if composed and not {"component_container_name", "use_intra_process_comms"} <= defaults.keys():
+        if gpu:
+            if problem := gpu_launch_problem(backend, defaults):
+                raise ValueError(f"{launch.name}: {problem}")
+        elif composed and not {
+            "component_container_name", "use_intra_process_comms"
+        } <= defaults.keys():
             raise ValueError(f"{launch.name} must forward component_container_name and use_intra_process_comms. "
                              "Use individual compatible camera launches in the configuration.")
         if name is not None:
@@ -132,9 +169,6 @@ def prepare_transport_config(path, share, env, backend, intra_process):
             arguments["use_intra_process_comms"] = str(intra_process).lower()
         if "enable_gpu_transport" in defaults:
             arguments["enable_gpu_transport"] = str(gpu).lower()
-        elif gpu and name is not None:
-            raise ValueError(f"{launch.name} must expose enable_gpu_transport. "
-                             "Use individual compatible camera launches in the configuration.")
         unknown = arguments.keys() - defaults.keys()
         if unknown:
             raise ValueError(f"{launch.name} does not declare: {', '.join(sorted(unknown))}")
@@ -148,10 +182,10 @@ def prepare_transport_config(path, share, env, backend, intra_process):
     streams = []
     for camera in config["cameras"]:
         if not isinstance(camera, dict) or set(camera) - {
-            "name", "launch", "arguments", "streams", "time_domain", "gpu_topics",
+            "name", "launch", "arguments", "streams", "time_domain",
         }:
             raise ValueError("Each camera must specify name and streams. "
-                             "Optional keys are launch, arguments, time_domain and gpu_topics.")
+                             "Optional keys are launch, arguments and time_domain.")
         name = camera.get("name")
         if not isinstance(name, str) or not ROS_NAME.fullmatch(name) or "/" in name or name in names:
             raise ValueError(f"Expected a unique camera namespace, got {name!r}")
@@ -186,6 +220,10 @@ def prepare_transport_config(path, share, env, backend, intra_process):
                     raise ValueError(f"Expected a camera parameter mapping in {camera_config}")
                 for key in ("camera_name", "serial_number", "usb_port",
                             "enable_gpu_transport", "use_intra_process_comms"):
+                    if backend == "CUDA_BUFFER" and key in (
+                        "enable_gpu_transport", "use_intra_process_comms",
+                    ):
+                        continue  # The phase launcher supplies both settings in its YAML copy.
                     if key not in overrides or key not in arguments:
                         continue
                     value = overrides[key]
@@ -196,9 +234,7 @@ def prepare_transport_config(path, share, env, backend, intra_process):
                 arguments["config_file_path"] = str(camera_config.resolve())
         if time_domain not in ("global", "system", "device", "unknown"):
             raise ValueError(f"{name}: invalid time_domain {time_domain!r}")
-        streams.extend(_camera_streams(camera, name, backend, time_domain))
-    for key in ("topic", "gpu_topic"):
-        topics = [stream[key] for stream in streams]
-        if len(set(topics)) != len(topics):
-            raise ValueError(f"Each selected stream must have a unique {key}")
+        streams.extend(_camera_streams(camera, name, time_domain))
+    if len({stream["topic"] for stream in streams}) != len(streams):
+        raise ValueError("Each selected stream must have a unique topic")
     return launches, streams

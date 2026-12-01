@@ -2258,7 +2258,6 @@ function addTransportCameraRow(camera = {}) {
   }
   const streams = camera.streams || ["color", "depth"];
   row.streamTopics = Array.isArray(streams) ? Object.fromEntries(streams.map((stream) => [stream, null])) : streams;
-  row.gpuTopics = camera.gpu_topics || {};
   const choices = row.querySelector("[data-camera-streams]");
   const profiles = row.querySelector("[data-camera-profiles]");
   for (const [id, [label, enableKey]] of Object.entries(TRANSPORT_CAMERA_STREAMS)) {
@@ -2324,12 +2323,9 @@ function readTransportCameraPlan() {
       if (!selected.length) throw new Error(`${name} 至少选择一路必测流`);
       const remapped = selected.some((stream) => row.streamTopics[stream]);
       const streams = remapped ? Object.fromEntries(selected.map((stream) => [stream, row.streamTopics[stream] || null])) : selected;
-      const gpuTopics = Object.fromEntries(selected.filter((stream) => row.gpuTopics[stream])
-        .map((stream) => [stream, row.gpuTopics[stream]]));
       const camera = {
         name, streams,
         ...(timeDomain ? { time_domain: timeDomain } : {}),
-        ...(Object.keys(gpuTopics).length ? { gpu_topics: gpuTopics } : {}),
       };
       if (!aggregate) {
         const launch = cameraPlanField(row, "launch").value.trim() || sharedLaunch;
@@ -2546,11 +2542,10 @@ function gpuReceiverProblem() {
   if (capability.gpu_backend === "NONE") return "当前驱动没有 GPU 测试后端";
   const problem = capability.gpu_problem;
   if (!problem) return "";
-  if (problem.includes("does not install")) return "当前驱动缺少已安装的 GPU 测试示例";
   if (problem.includes("enable_gpu_transport")) return "当前 Launch 未提供 GPU 传输开关";
   if (problem.includes("component_container_name")) {
-    return isMultiCameraTransport() ? "NITROS 需要共用容器，请逐台配置支持容器参数的 Launch"
-      : "当前 Launch 未提供 NITROS 所需的组件容器参数";
+    return isMultiCameraTransport() ? "请逐台配置支持共享容器参数的 Launch"
+      : "当前 Launch 未提供 GPU 对比所需的组件容器参数";
   }
   return "当前驱动或 Launch 不支持 GPU 对比";
 }
@@ -2562,7 +2557,7 @@ function updateTransportReceiverNote() {
   const paths = {
     NITROS_GXF: "NITROS GXF · CPU DDS ↔ NITROS IPC（同进程）",
     NITROS_BUFFER: "NITROS Buffer · CPU DDS ↔ NITROS IPC（同进程）",
-    CUDA_BUFFER: "CUDA Buffer · CPU 接收后上传 ↔ 共享 CUDA 缓冲（跨进程）",
+    CUDA_BUFFER: "CUDA Buffer · 标准 ROS ↔ 共享 CUDA 缓冲（跨进程）",
   };
   const capability = state.transportGpuCapability;
   $("transportGpu").disabled = !transport || Boolean(problem);

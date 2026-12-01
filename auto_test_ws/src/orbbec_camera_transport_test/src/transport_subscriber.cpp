@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
@@ -29,6 +30,9 @@ using Clock = std::chrono::steady_clock;
 using WallClock = std::chrono::system_clock;
 using Seconds = std::chrono::duration<double>;
 using Strings = std::vector<std::string>;
+constexpr double kMinFps = 1.0;
+constexpr double kMaxGapSeconds = 2.0;
+constexpr double kMinLatencyRatio = 0.95;
 
 #if defined(TRANSPORT_CUDA_BUFFER)
 constexpr char compiled_backend[] = "CUDA_BUFFER";
@@ -64,7 +68,6 @@ struct Stream {
   std::string topic;
   std::string camera;
   std::string name;
-  std::string gpu_topic;
   bool required;
   bool points;
   bool host_clock;
@@ -162,11 +165,6 @@ class TransportSubscriber : public rclcpp::Node {
       check_cuda(cudaGetDevice(&device), "Get the selected CUDA device");
       (void)cudaDeviceGetPCIBusId(pci_bus_id.data(), pci_bus_id.size(), device);
       system_load_.emplace(pci_bus_id.data());
-#if defined(TRANSPORT_CUDA_BUFFER)
-      if (backend_ == "CUDA_BUFFER") {
-        cuda_reader_.emplace();
-      }
-#endif
     }
 #endif
     first_stamp_ns_ = wall_ns();
@@ -196,21 +194,18 @@ class TransportSubscriber : public rclcpp::Node {
     const auto cameras = declare_parameter<Strings>("camera_names", Strings{});
     const auto names = declare_parameter<Strings>("stream_names", Strings{});
     const auto kinds = declare_parameter<Strings>("stream_kinds", Strings{});
-    const auto gpu_topics = declare_parameter<Strings>("gpu_topics", Strings{});
     const auto host_clocks =
         declare_parameter<std::vector<bool>>("host_clocks", std::vector<bool>{});
     if (topics.empty()) {
       throw std::invalid_argument("At least one image or point cloud topic is required");
     }
-    for (const auto* values : {&cameras, &names, &kinds, &gpu_topics}) {
+    for (const auto* values : {&cameras, &names, &kinds}) {
       if (!values->empty() && values->size() != topics.size()) {
         throw std::invalid_argument("Provide one stream descriptor per topic");
       }
     }
-    if ((!host_clocks.empty() && host_clocks.size() != topics.size()) ||
-        (gpu_test() && gpu_topics.size() != topics.size())) {
-      throw std::invalid_argument(
-          "Provide clock and GPU topic information for all configured streams");
+    if (!host_clocks.empty() && host_clocks.size() != topics.size()) {
+      throw std::invalid_argument("Provide one clock setting per topic");
     }
     const std::unordered_set<std::string> known(topics.begin(), topics.end());
     if (known.size() != topics.size() ||
@@ -226,7 +221,6 @@ class TransportSubscriber : public rclcpp::Node {
           Stream{topic,
                  cameras.empty() ? "" : cameras[index],
                  names.empty() ? "" : names[index],
-                 gpu_topics.empty() ? topic : gpu_topics[index],
                  std::find(required.begin(), required.end(), topic) != required.end(),
                  points,
                  host_clocks.empty() || host_clocks[index],
@@ -256,32 +250,32 @@ class TransportSubscriber : public rclcpp::Node {
 #if defined(TRANSPORT_NITROS_BUFFER) || defined(TRANSPORT_NITROS_GXF)
     if (gpu_phase()) {
       if (stream.points) {
-        subscribe<nitros::NitrosPointCloud, true>(stream, stream.gpu_topic);
+        subscribe<nitros::NitrosPointCloud, true>(stream);
       } else {
-        subscribe<nitros::NitrosImage, true>(stream, stream.gpu_topic);
+        subscribe<nitros::NitrosImage, true>(stream);
       }
       return;
     }
 #endif
     if (stream.points) {
-      subscribe<sensor_msgs::msg::PointCloud2>(stream, stream.topic);
+      subscribe<sensor_msgs::msg::PointCloud2>(stream);
     } else {
-      subscribe<sensor_msgs::msg::Image>(stream, stream.topic);
+      subscribe<sensor_msgs::msg::Image>(stream);
     }
   }
 
   template <typename Message, bool Nitros = false>
-  void subscribe(Stream& stream, const std::string& topic) {
+  void subscribe(Stream& stream) {
     rclcpp::SubscriptionOptions options;
     options.use_intra_process_comm =
         ipc_phase() ? rclcpp::IntraProcessSetting::Enable : rclcpp::IntraProcessSetting::Disable;
 #if defined(TRANSPORT_CUDA_BUFFER)
-    if (cuda_reader_) {
+    if (backend_ == "CUDA_BUFFER") {
       options.acceptable_buffer_backends = gpu_phase() ? "cuda" : "cpu";
     }
 #endif
     stream.subscription = create_subscription<Message>(
-        topic, qos_,
+        stream.topic, qos_,
         [this, &stream, phase = phase_](typename Message::ConstSharedPtr message,
                                         const rclcpp::MessageInfo& info) {
           const auto received = Clock::now();
@@ -321,7 +315,7 @@ class TransportSubscriber : public rclcpp::Node {
         return std::nullopt;
       }
 #if defined(TRANSPORT_CUDA_BUFFER)
-      if (cuda_reader_) {
+      if (backend_ == "CUDA_BUFFER") {
         const auto actual = message.data.get_backend_type();
         if (actual != (gpu_phase() ? "cuda" : "cpu")) {
           if (gpu_phase() && actual == "cpu") {
@@ -330,7 +324,9 @@ class TransportSubscriber : public rclcpp::Node {
           }
           throw std::runtime_error("Unexpected buffer backend: " + actual);
         }
-        cuda_reader_->read(message.data, gpu_phase());
+        if (gpu_phase()) {
+          cuda_reader_->read(message.data);
+        }
       }
 #endif
       const auto& stamp = message.header.stamp;
@@ -450,9 +446,24 @@ class TransportSubscriber : public rclcpp::Node {
       auto& stats = stream.stats;
       const auto fps = elapsed > 0 ? stats.samples / elapsed : 0.0;
       const auto recent_fps = window > 0 ? stats.recent_samples / window : 0.0;
-      const bool complete = final && (gpu_test() ? stats.samples >= 2 && !stats.wrong_delivery &&
-                                                       !stats.read_errors && !stats.cpu_fallback
-                                                 : stats.samples > 0);
+      auto gap = stats.longest_gap;
+      if (final) {
+        const auto last_sample = stats.samples ? stats.last_sample : *sampling_start_;
+        gap = std::max(gap, Seconds(*sampling_start_ + duration_ - last_sample).count());
+      }
+      const bool gpu_quality =
+          !stats.wrong_delivery && !stats.read_errors && !stats.cpu_fallback && fps >= kMinFps &&
+          gap <= kMaxGapSeconds && stats.latencies.size() >= 2 &&
+          stats.latencies.size() >= kMinLatencyRatio * stats.samples;
+      const bool complete = final && (gpu_test() ? gpu_quality : stats.samples > 0);
+      if (final && gpu_test() && !complete) {
+        RCLCPP_ERROR(get_logger(),
+                     "[%s/%s] Sampling quality check failed: latency samples %zu/%zu, "
+                     "FPS %.3f, longest gap %.3f s, delivery mismatches %zu, "
+                     "read errors %zu, CPU fallback %zu",
+                     phase_name(), stream.topic.c_str(), stats.latencies.size(), stats.samples,
+                     fps, gap, stats.wrong_delivery, stats.read_errors, stats.cpu_fallback);
+      }
       file << elapsed << ',' << stream.topic << ',' << stats.samples << ',' << recent_fps << ','
            << fps << ',';
       if (gpu_test() && !final) {
@@ -475,11 +486,6 @@ class TransportSubscriber : public rclcpp::Node {
         file << (gpu_phase() ? backend_ : "cpu");
       }
       file << ',' << stats.read_errors << ',' << stats.cpu_fallback << ',';
-      const auto gap =
-          final && stats.samples
-              ? std::max(stats.longest_gap,
-                         Seconds(*sampling_start_ + duration_ - stats.last_sample).count())
-              : stats.longest_gap;
       file << gap << ',';
       write_number(file, final ? cpu_load_.value() : last_load_.cpu_percent);
       file << ',';
@@ -520,6 +526,12 @@ class TransportSubscriber : public rclcpp::Node {
       cpu_load_ = {};
       gpu_load_ = {};
       last_load_ = {};
+#if defined(TRANSPORT_CUDA_BUFFER)
+      if (backend_ == "CUDA_BUFFER") {
+        cuda_reader_.emplace();
+        std::cout << "ORBBEC_BENCHMARK_START_CUDA" << std::endl;
+      }
+#endif
       start_phase();
       return;
     }

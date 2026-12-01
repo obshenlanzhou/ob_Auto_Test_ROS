@@ -43,7 +43,7 @@ def ensure_transport_setup(workspace: Path, ros_setup: str, *, refresh: bool = F
                 source / "CMakeLists.txt",
                 source / "package.xml",
                 *source.glob("src/**/*"),
-                *source.glob("launch/**/*.launch.py"),
+                *source.glob("launch/**/*.py"),
             ]
             if all(path.stat().st_mtime_ns <= built_at for path in inputs if path.is_file()):
                 return str(setup)

@@ -43,40 +43,22 @@ class CudaReceiver {
 
   ~CudaReceiver() {
     (void)cudaStreamSynchronize(stream_);
-    (void)cudaFree(upload_);
     (void)cudaStreamDestroy(stream_);
   }
 
   CudaReceiver(const CudaReceiver&) = delete;
   CudaReceiver& operator=(const CudaReceiver&) = delete;
 
-  void read(const rosidl::Buffer<uint8_t>& data, bool gpu) {
-    if (gpu) {
-      auto handle = cuda_buffer_backend::from_input_buffer(data, stream_);
-      if (!handle.get_ptr()) {
-        throw std::runtime_error("CUDA read handle has no device pointer");
-      }
-      check_cuda(cudaStreamSynchronize(stream_), "Wait for shared CUDA buffer");
-      return;
+  void read(const rosidl::Buffer<uint8_t>& data) {
+    auto handle = cuda_buffer_backend::from_input_buffer(data, stream_);
+    if (!handle.get_ptr()) {
+      throw std::runtime_error("CUDA read handle has no device pointer");
     }
-    if (data.size() > capacity_) {
-      if (upload_) {
-        check_cuda(cudaFree(upload_), "Release CPU upload buffer");
-        upload_ = nullptr;
-        capacity_ = 0;
-      }
-      check_cuda(cudaMalloc(&upload_, data.size()), "Allocate CPU upload buffer");
-      capacity_ = data.size();
-    }
-    check_cuda(cudaMemcpyAsync(upload_, data.data(), data.size(), cudaMemcpyHostToDevice, stream_),
-               "Upload CPU baseline");
-    check_cuda(cudaStreamSynchronize(stream_), "Wait for CPU baseline upload");
+    check_cuda(cudaStreamSynchronize(stream_), "Wait for shared CUDA buffer");
   }
 
  private:
   cudaStream_t stream_ = nullptr;
-  void* upload_ = nullptr;
-  size_t capacity_ = 0;
 };
 #else
 namespace nitros = nvidia::isaac_ros::nitros;

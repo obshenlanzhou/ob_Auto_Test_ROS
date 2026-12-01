@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import yaml
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
@@ -70,29 +71,47 @@ def load_legacy_camera(context, load_parameters, declarations, camera_name):
     )]
 
 
-def setup_configured_benchmark(config, path):
+def setup_configured_benchmark(config, path, context):
     streams = config["streams"]
     backend = config["gpu_backend"]
-    composed = config["transport_mode"] == "intra_process" or backend.startswith("NITROS")
+    composed = backend.startswith("NITROS") or (
+        backend == "NONE" and config["transport_mode"] == "intra_process")
     topics = [stream["topic"] for stream in streams]
     parameters = [{
         "topics": topics,
         "required_topics": topics,
         **{key: [stream[field] for stream in streams] for key, field in (
             ("camera_names", "camera_name"), ("stream_names", "stream"),
-            ("stream_kinds", "kind"), ("gpu_topics", "gpu_topic"), ("host_clocks", "host_clock"),
+            ("stream_kinds", "kind"), ("host_clocks", "host_clock"),
         )},
         **{key: config[key] for key in ("transport_mode", "transport_reliability", "duration_seconds",
                                         "warmup_frames", "warmup_timeout_sec", "gpu_backend")},
         "results_dir": str(path.parent),
     }]
+    shutdown = [EmitEvent(event=Shutdown(reason="Transport benchmark exited"))]
+    process_env = {}
+    if backend != "NONE":
+        camera_share = Path(get_package_share_directory("orbbec_camera"))
+        policies = {launch["arguments"].get("dds_transport_policy", "auto")
+                    for launch in config["launches"]}
+        if len(policies) != 1:
+            raise ValueError("Use one DDS transport policy for the GPU comparison")
+        dds_launch = camera_share / "launch/dds_transport.py"
+        if dds_launch.is_file():
+            dds = load_python_launch_file_as_module(dds_launch)
+            process_env = dds.camera_process_env(context, camera_share, policy=policies.pop())
+    if backend == "CUDA_BUFFER":
+        phases = load_python_launch_file_as_module(Path(__file__).with_name("cuda_benchmark_phases.py"))
+        probe = Node(package=PACKAGE, executable="transport_subscriber", parameters=parameters,
+                     additional_env=process_env, output="screen", on_exit=shutdown)
+        return phases.cuda_camera_phases(context, probe, config["launches"], camera_share, process_env)
+
     drivers = []
     for launch in config["launches"]:
         arguments = dict(launch["arguments"])
         if composed:
             module = load_python_launch_file_as_module(launch["path"])
-            declared = {action.name for action in module.generate_launch_description().entities
-                        if isinstance(action, DeclareLaunchArgument)}
+            declared = {arg.name for arg in module.generate_launch_description().get_launch_arguments()}
             if not {"component_container_name", "use_intra_process_comms"} <= declared:
                 raise RuntimeError(f"{launch['path']} must pass the shared container and IPC settings "
                                    "to its cameras; specify individual camera launches instead")
@@ -100,13 +119,13 @@ def setup_configured_benchmark(config, path):
         drivers.append(GroupAction([IncludeLaunchDescription(
             PythonLaunchDescriptionSource(launch["path"]), launch_arguments=arguments.items(),
         )]))
-    shutdown = [EmitEvent(event=Shutdown(reason="Transport benchmark exited"))]
     if composed:
         probe = ComposableNodeContainer(
             package="rclcpp_components",
             executable="component_container_mt",
             name=CONTAINER.lstrip("/"),
             namespace="",
+            additional_env=process_env,
             output="screen",
             on_exit=shutdown,
             composable_node_descriptions=[ComposableNode(
@@ -124,7 +143,7 @@ def setup_benchmark(context):
     path = Path(LaunchConfiguration('benchmark_config').perform(context))
     config = json.loads(path.read_text(encoding='utf-8'))
     if "launches" in config:
-        return setup_configured_benchmark(config, path)
+        return setup_configured_benchmark(config, path, context)
     camera_path = config['camera_launch']
     arguments = dict(config['camera_arguments'])
     intra_process = config['transport_mode'] == 'intra_process'

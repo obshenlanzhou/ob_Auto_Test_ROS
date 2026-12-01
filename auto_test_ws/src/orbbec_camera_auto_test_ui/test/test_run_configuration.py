@@ -199,7 +199,7 @@ class RunConfigurationTest(unittest.TestCase):
             "transport_reliability must be best_effort or reliable", validate_run_payload(payload)
         )
 
-    def test_gpu_transport_routes_to_driver_benchmark_without_standard_options(self):
+    def test_gpu_transport_requests_comparison_without_standard_options(self):
         payload = self.base_payload()
         payload.update(
             mode="transport_latency", transport_receiver="gpu", transport_reliability="reliable",

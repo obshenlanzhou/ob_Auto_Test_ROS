@@ -25,10 +25,10 @@ import yaml
 
 from orbbec_camera_auto_test.core.session import capture_runtime_env
 from orbbec_camera_auto_test.core.gpu_benchmark import (
-    camera_launch_options, driver_gpu_backend, gpu_benchmark_capability,
+    GPU_BACKENDS, camera_launch_options, driver_gpu_backend, gpu_launch_problem,
 )
 from orbbec_camera_auto_test.core.transport_build import ensure_transport_setup
-from orbbec_camera_auto_test.core.transport_config import GPU_BACKENDS, prepare_transport_config, read_transport_config
+from orbbec_camera_auto_test.core.transport_config import prepare_transport_config, read_transport_config
 from orbbec_camera_auto_test.runners.transport import _package_share
 from orbbec_camera_auto_test.profile.merger import load_merged_profile_data
 from .device_info import DeviceQueryError, query_camera_devices
@@ -496,9 +496,9 @@ def transport_launch_arguments(payload: Dict[str, Any]) -> Dict[str, Any]:
         ros_setup=str(payload.get("ros_setup") or "").strip(),
     )
     camera_share = _package_share("orbbec_camera", env)
+    backend = driver_gpu_backend(camera_share)
     if camera_plan:
         read_transport_config(camera_plan)
-        backend = driver_gpu_backend(camera_share)
         problem = ""
         if backend not in GPU_BACKENDS:
             problem = f"The selected driver has no supported GPU backend ({backend})"
@@ -509,8 +509,8 @@ def transport_launch_arguments(payload: Dict[str, Any]) -> Dict[str, Any]:
                 problem = str(exc)
         return {"arguments": [], "gpu_backend": backend, "gpu_problem": problem}
     arguments = camera_launch_options(launch_file, env)
-    backend, _, problem = gpu_benchmark_capability(camera_share, arguments)
-    return {"arguments": list(arguments), "gpu_backend": backend, "gpu_problem": problem}
+    return {"arguments": list(arguments), "gpu_backend": backend,
+            "gpu_problem": gpu_launch_problem(backend, arguments)}
 
 
 def transport_camera_config(payload: Dict[str, Any]) -> Dict[str, Any]:

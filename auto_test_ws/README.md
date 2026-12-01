@@ -229,16 +229,16 @@ frame_timestamp_csv_file=<scenario_results_dir>/driver_frame_timestamp.csv
 
 在 Web UI 的 **测试模式** 下拉框中直接选择 **传输延迟**，
 然后选择通信方式和采样时长。每次运行使用当前选择的 Camera ROS Setup 和 Launch。
-测试组件由自动化工作区独立构建，旧版驱动可以直接复用。
+单相机和多相机都使用测试工具自己的订阅组件。测试工具启动所选驱动的相机 Launch。
 
 **接收方式** 默认选择标准 ROS。选择相机 Launch 或修改驱动环境后，UI 检查 GPU 后端并显示可用的对比路径。
 选择 **GPU 对比** 后，采样时长按阶段填写，旁边显示两阶段的合计采样时间。预热设置位于 **高级设置**。
-NITROS 对比 CPU DDS 与 NITROS IPC，CUDA Buffer 对比接收 CPU 数据后上传和直接访问共享 CUDA 缓冲。
-当前驱动的两种 GPU 测试都从帧时间戳计时到订阅回调开始。`time_domain=device` 时，该时延显示为
-`n/a`，FPS 继续统计。旧版 CUDA Buffer 驱动缺少端到端时延数据时，该时延也显示为 `n/a`。
-GPU 示例使用固定的 QoS、通信方式和每阶段 60 秒的预热超时。采样时长按阶段配置，范围为 1–3600 秒。
+NITROS 对比 CPU DDS 与 NITROS IPC。CUDA Buffer 保持跨进程，先关闭相机的 GPU 传输测标准 ROS，再用相同相机配置重新启动并开启 CUDA Buffer。
+所有传输时延都从帧时间戳计时到订阅回调开始。`time_domain=device` 时，该时延显示为
+`n/a`，FPS 继续统计。每阶段、每路流要求至少两个有效时延样本、有效比例至少 95%、全窗口 FPS 至少为 1、最长收帧间隔不超过 2 秒。
+GPU 对比使用 Best Effort、队列深度 1，默认每阶段预热超时 60 秒。采样时长按阶段配置，范围为 1–3600 秒。
 表格按流排列两种模式，显示流、分辨率、格式、模式、接收后端、FPS、端到端平均和 P95 时延以及整机 CPU/GPU 占用。
-原始 GPU 示例汇总保存在 `gpu_driver_summary.csv`，可以查看样本数、最长收帧间隔及 CUDA Buffer 的 CPU 回退帧。
+原始汇总保存在 `transport_summary.csv`，可以查看样本数、最长收帧间隔及 CUDA Buffer 的 CPU 回退帧。
 命令行可用 `--transport-receiver gpu` 选择同一模式。
 
 #### 指定多相机 Launch 和必测话题
@@ -260,7 +260,7 @@ cameras:
 Launch 可以使用绝对路径、相对 YAML 所在目录的路径，或已选驱动安装中的 Launch 文件名。流列表中的
 名称可以是 `color`、`depth`、`ir`、`left_ir`、`right_ir`、`left_color`、`right_color`、`points`、
 `colored_points`。话题经过重映射时，可以写成 `streams: {color: /rig/cam1/color/image_raw}`。
-NITROS 的 GPU 话题有单独映射时，可用 `gpu_topics: {color: /rig/cam1/color/image_raw/nitros_image}` 指定。
+标准 ROS 和 NITROS 阶段都使用 `streams` 指定的话题。
 指定的流都必须在本阶段完成预热，然后统一开始采样。报告按相机和流记录 FPS、端到端平均时延及 P95。
 如果相机的帧时间戳用设备时钟，在对应相机下填写 `time_domain: device`。
 
@@ -287,8 +287,8 @@ cameras:
 ```
 
 用 `--transport-receiver gpu` 可运行多机 GPU 对比。测试工作区按所选驱动的 GPU 后端构建订阅组件。
-NITROS 把订阅组件加载到相机所在容器，CUDA Buffer 保持跨进程，核验实际接收的缓冲后端。
-使用预配置的多相机 Launch 时，子相机也需要开启 GPU 发布。
+NITROS 把订阅组件加载到相机所在容器，图像和点云都使用标准话题。CUDA Buffer 保持跨进程，核验实际接收的缓冲后端。
+使用预配置的多相机 Launch 测 GPU 对比时，Launch 需要把共享容器和 GPU 开关传给各台相机。
 两种模式都统一切换 CPU/GPU 阶段，并单独记录读失败及 CUDA CPU 回退。结果文件为
 `transport_summary.csv`、`result.json` 和 `summary.md`。
 
