@@ -2235,10 +2235,16 @@ details[open] > summary.feedback-record-row::after { transform: translateY(2px) 
 
 .feedback-kind-issue { background: var(--warn-soft); color: var(--warn); }
 
+.feedback-record-detail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--table-border);
+}
+
 .feedback-record-text {
   margin: 0;
-  padding: 12px 14px 16px;
-  border-top: 1px solid var(--table-border);
   color: var(--text-soft);
   font-size: 13px;
   line-height: 1.65;
@@ -2247,26 +2253,136 @@ details[open] > summary.feedback-record-row::after { transform: translateY(2px) 
 }
 
 .feedback-record-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 14px;
-  padding: 0 14px 14px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 
-.feedback-record-attachments code {
-  padding: 3px 8px;
+.feedback-record-attachments > .field-note:empty { display: none; }
+
+.feedback-record-metadata {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.feedback-record-metadata > div {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+
+.feedback-record-metadata dd { margin: 0; }
+
+.feedback-record-metadata code {
+  padding: 2px 6px;
   border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font: 11px/1.6 var(--mono);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.feedback-attachment-list {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-solid);
+}
+
+.feedback-attachment + .feedback-attachment { border-top: 1px solid var(--table-border); }
+
+.feedback-attachment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.feedback-attachment-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.feedback-attachment-icon {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  color: var(--primary-bright);
+}
+
+.feedback-attachment-icon::before {
+  width: 10px;
+  height: 13px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: linear-gradient(currentColor, currentColor) center 4px / 4px 1px no-repeat,
+              linear-gradient(currentColor, currentColor) center 7px / 4px 1px no-repeat;
+  content: "";
+}
+
+.feedback-attachment-actions { display: flex; align-items: center; gap: 4px; }
+
+.feedback-attachment-actions :is(button, a) {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.feedback-attachment-actions button { color: var(--primary-bright); }
+.feedback-attachment-actions :is(button, a):hover { background: var(--surface-hover); }
+.feedback-attachment-actions button[aria-expanded="true"] {
+  border-color: var(--primary-line);
+  background: var(--primary-soft);
+}
+
+.feedback-attachment-preview {
+  max-height: min(440px, 55dvh);
+  margin: 0 10px 10px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--table-border);
+  border-radius: 9px;
   background: var(--surface-soft);
   color: var(--text);
 }
 
-.feedback-diagnostics-download {
-  color: var(--primary-bright);
-  font-weight: 700;
+.feedback-attachment-preview .markdown-body {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.feedback-attachment-text {
+  margin: 0;
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .feedback-inbox > button { margin-top: 12px; }
@@ -2277,6 +2393,7 @@ details[open] > summary.feedback-record-row::after { transform: translateY(2px) 
   summary.feedback-record-row { grid-template-columns: max-content minmax(0, 1fr) 12px; gap: 6px 8px; }
   .feedback-record-subject { grid-column: 1 / span 2; }
   summary.feedback-record-row::after { grid-column: 3; grid-row: 1; }
+  .feedback-record-metadata > div { grid-template-columns: 50px minmax(0, 1fr); gap: 6px; }
 }
 
 .camera-plan-dialog {

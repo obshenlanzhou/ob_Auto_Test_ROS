@@ -3751,6 +3751,82 @@ async function loadRunDetail(runId) {
   }
 }
 
+function feedbackAttachmentPreview({ id, label, href, filename, render }) {
+  const attachment = document.createElement("div");
+  const row = document.createElement("div");
+  const name = document.createElement("strong");
+  const icon = document.createElement("span");
+  const actions = document.createElement("div");
+  const toggle = document.createElement("button");
+  const download = document.createElement("a");
+  const preview = document.createElement("div");
+
+  attachment.className = "feedback-attachment";
+  row.className = "feedback-attachment-row";
+  name.className = "feedback-attachment-name";
+  name.textContent = label;
+  icon.className = "feedback-attachment-icon";
+  icon.setAttribute("aria-hidden", "true");
+  name.prepend(icon);
+  actions.className = "feedback-attachment-actions";
+  toggle.type = "button";
+  toggle.textContent = "查看";
+  toggle.setAttribute("aria-label", `查看 ${label}`);
+  toggle.setAttribute("aria-controls", id);
+  toggle.setAttribute("aria-expanded", "false");
+  download.href = href;
+  download.download = filename;
+  download.textContent = "下载";
+  download.setAttribute("aria-label", `下载 ${label}`);
+  preview.id = id;
+  preview.className = "feedback-attachment-preview";
+  preview.hidden = true;
+  preview.tabIndex = 0;
+  preview.setAttribute("role", "region");
+  preview.setAttribute("aria-label", label);
+
+  toggle.addEventListener("click", () => {
+    const opened = preview.hidden;
+    if (opened && !preview.firstChild) preview.append(render());
+    preview.hidden = !opened;
+    toggle.textContent = opened ? "收起" : "查看";
+    toggle.setAttribute("aria-label", `${toggle.textContent} ${label}`);
+    toggle.setAttribute("aria-expanded", String(opened));
+  });
+  actions.append(toggle, download);
+  row.append(name, actions);
+  attachment.append(row, preview);
+  return attachment;
+}
+
+function feedbackPreviewText(text) {
+  const pre = document.createElement("pre");
+  pre.className = "feedback-attachment-text";
+  pre.textContent = text;
+  return pre;
+}
+
+function feedbackReportPreview(source) {
+  const markdown = source.replace(/^\uFEFF/, "");
+  const lines = markdown.split("\n");
+  if (lines.length > 2500 || lines.some(line => line.length > 2048 || line.split("|").length > 50)) {
+    return feedbackPreviewText(source);
+  }
+  return renderMarkdown(markdown);
+}
+
+function feedbackRecordMetadata(label, value) {
+  const item = document.createElement("div");
+  const term = document.createElement("dt");
+  const description = document.createElement("dd");
+  const text = document.createElement("code");
+  term.textContent = label;
+  text.textContent = value;
+  description.append(text);
+  item.append(term, description);
+  return item;
+}
+
 function feedbackInboxRow(entry) {
   const item = document.createElement("li");
   const record = document.createElement("details");
@@ -3760,6 +3836,7 @@ function feedbackInboxRow(entry) {
   const title = document.createElement("strong");
   const category = document.createElement("span");
   const receivedAt = document.createElement("time");
+  const detail = document.createElement("div");
   const suggestion = document.createElement("p");
   const isTestIssue = entry.category === "test_issue";
   row.className = "feedback-record-row";
@@ -3773,47 +3850,62 @@ function feedbackInboxRow(entry) {
   receivedAt.dateTime = entry.received_at;
   receivedAt.textContent = new Date(entry.received_at).toLocaleString("zh-CN", { hour12: false });
   row.append(subject, category, receivedAt);
+  detail.className = "feedback-record-detail";
   suggestion.className = "feedback-record-text";
   suggestion.textContent = entry.suggestion;
-  record.append(row, suggestion);
+  detail.append(suggestion);
+  record.append(row, detail);
   if (entry.has_diagnostics) {
     const attachments = document.createElement("div");
     attachments.className = "feedback-record-attachments";
     const endpoint = `/api/feedback/inbox/${encodeURIComponent(entry.id)}`;
-    const download = document.createElement("a");
-    download.className = "feedback-diagnostics-download";
-    download.href = `${endpoint}/diagnostics`;
-    download.download = `feedback-${entry.id}.json`;
-    download.textContent = "下载反馈 JSON";
-    attachments.append(download);
-    record.append(attachments);
+    const status = document.createElement("p");
+    status.className = "field-note";
+    status.setAttribute("role", "status");
+    attachments.append(status);
+    detail.append(attachments);
     record.addEventListener("toggle", async () => {
       if (!record.open || attachments.dataset.loaded) return;
       attachments.dataset.loaded = "true";
+      status.textContent = "正在读取附件…";
       try {
-        const { diagnostics } = await api(`${endpoint}/diagnostics`);
-        if (diagnostics.schema_version !== 2) return;
-        if (diagnostics.ssh) {
-          const { host, username, port } = diagnostics.ssh;
-          const connection = document.createElement("code");
-          connection.textContent = `ssh -p ${port} ${username}@${host}`;
-          attachments.prepend(connection);
+        const payload = await api(`${endpoint}/diagnostics`);
+        const { diagnostics } = payload;
+        const files = document.createElement("div");
+        files.className = "feedback-attachment-list";
+        if (diagnostics.schema_version === 2) {
+          const metadata = document.createElement("dl");
+          metadata.className = "feedback-record-metadata";
+          if (diagnostics.task) {
+            metadata.append(feedbackRecordMetadata("测试任务", diagnostics.task.run_id));
+          }
+          if (diagnostics.ssh) {
+            const { host, username, port } = diagnostics.ssh;
+            metadata.append(feedbackRecordMetadata("SSH", `ssh -p ${port} ${username}@${host}`));
+          }
+          if (metadata.childElementCount) attachments.append(metadata);
+          if (diagnostics.summary) {
+            files.append(feedbackAttachmentPreview({
+              id: `feedback-summary-${entry.id}`,
+              label: "summary.md",
+              href: `${endpoint}/summary.md`,
+              filename: "summary.md",
+              render: () => feedbackReportPreview(diagnostics.summary.content),
+            }));
+          }
         }
-        if (diagnostics.task) {
-          const task = document.createElement("span");
-          task.textContent = `测试任务 ${diagnostics.task.run_id}`;
-          attachments.prepend(task);
-        }
-        if (diagnostics.summary) {
-          const report = document.createElement("a");
-          report.className = "feedback-diagnostics-download";
-          report.href = `${endpoint}/summary.md`;
-          report.download = "summary.md";
-          report.textContent = "下载 summary.md";
-          attachments.append(report);
-        }
+        files.append(feedbackAttachmentPreview({
+          id: `feedback-json-${entry.id}`,
+          label: "反馈 JSON",
+          href: `${endpoint}/diagnostics`,
+          filename: `feedback-${entry.id}.json`,
+          render: () => feedbackPreviewText(JSON.stringify(payload, null, 2)),
+        }));
+        attachments.append(files);
+        status.textContent = "";
       } catch {
         delete attachments.dataset.loaded;
+        status.textContent = "读取附件失败，请收起记录后重新展开。";
       }
     });
   }

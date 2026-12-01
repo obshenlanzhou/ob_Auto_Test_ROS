@@ -109,7 +109,7 @@ ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_te
 
 选择一条测试任务会附上该任务的 `summary.md`。任务有多份报告时，可进一步选择报告文件。也可以预览、移除或手动上传一份 UTF-8 编码的 `summary.md`，大小上限为 256 KiB。中心服务的内网反馈页提供手动填写 SSH 信息和上传报告的入口。
 
-从反馈服务器本机的「查看反馈」展开记录，可以看到 SSH 命令和任务编号，并分别下载 `summary.md` 或完整反馈 JSON。研发可用已有授权的 SSH 账号连接测试机，再将任务编号和报告交给 agent 分析。
+从反馈服务器本机的「查看反馈」展开记录，可以看到 SSH 命令和任务编号。`summary.md` 和完整反馈 JSON 均可在线查看或下载。研发可用已有授权的 SSH 账号连接测试机，再将任务编号和报告交给 agent 分析。
 
 默认数据库为仓库根目录的 `feedback.sqlite3`。旧版本的数据位于 `${XDG_STATE_HOME:-$HOME/.local/state}/orbbec-auto-test/feedback.sqlite3`，仓库根目录尚无数据库时会沿用旧路径。使用自定义路径时，启动反馈服务和本机 Web UI 时将 `ORBBEC_FEEDBACK_DATABASE` 指向同一个文件。也可以运行以下命令导出已保存的反馈，输出为 JSON Lines。
 
