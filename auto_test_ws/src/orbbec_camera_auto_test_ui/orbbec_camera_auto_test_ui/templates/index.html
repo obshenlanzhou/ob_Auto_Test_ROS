@@ -49,7 +49,7 @@
             <span aria-hidden="true">◉</span> 相机信息
           </button>
           <button type="button" class="device-info-button" id="showToolUpdate">在线更新</button>
-          <button type="button" class="device-info-button" id="showFeedback">工具改进建议</button>
+          <button type="button" class="device-info-button" id="showFeedback">问题反馈</button>
           <div class="theme-switch" role="group" aria-label="页面主题">
             <button type="button" data-theme-value="light" aria-pressed="true"><span aria-hidden="true">☀</span> 浅色</button>
             <button type="button" data-theme-value="dark" aria-pressed="false"><span aria-hidden="true">☾</span> 深色</button>
@@ -767,13 +767,33 @@
 
     <dialog class="exit-code-dialog feedback-dialog" id="feedbackDialog" aria-labelledby="feedbackTitle">
       <form method="dialog" class="exit-code-dialog-header">
-        <h2 id="feedbackTitle">工具改进建议</h2>
-        <button type="submit" class="exit-code-dialog-close" aria-label="关闭工具改进建议">×</button>
+        <h2 id="feedbackTitle">问题反馈</h2>
+        <button type="submit" class="exit-code-dialog-close" aria-label="关闭问题反馈">×</button>
       </form>
-      <a class="feedback-external" id="feedbackExternal"
-         href="https://ob-auto-test-feedback.shenlanzhou.workers.dev/feedback"
-         target="_blank" rel="noopener noreferrer">在新页面填写</a>
-      <iframe id="feedbackFrame" title="工具改进建议表单" referrerpolicy="no-referrer"></iframe>
+      <div class="feedback-actions">
+        <div class="feedback-views" id="feedbackViews" role="group" aria-label="反馈视图" hidden>
+          <button type="button" id="showFeedbackForm" aria-pressed="true" aria-controls="feedbackFormView">填写反馈</button>
+          <button type="button" id="showFeedbackInbox" aria-pressed="false" aria-controls="feedbackInbox">查看反馈</button>
+        </div>
+        <a id="feedbackExternal" href="/feedback" target="_blank" rel="noopener noreferrer">在新页面填写</a>
+      </div>
+      <div id="feedbackFormView">
+        <iframe id="feedbackFrame" title="问题反馈表单" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <section class="feedback-inbox" id="feedbackInbox" aria-label="收到的反馈" hidden>
+        <div class="feedback-inbox-toolbar">
+          <p class="field-note" id="feedbackInboxStatus" role="status"></p>
+          <button type="button" class="ghost" id="refreshFeedbackInbox">刷新</button>
+        </div>
+        <p class="feedback-inbox-empty" id="feedbackInboxEmpty" role="status" hidden>暂未收到反馈</p>
+        <div class="feedback-inbox-table" id="feedbackInboxTable" hidden>
+          <div class="feedback-record-row feedback-inbox-columns" aria-hidden="true">
+            <span>编号与标题</span><span>反馈类型</span><span>提交时间</span>
+          </div>
+          <ul class="feedback-inbox-list" id="feedbackInboxList"></ul>
+        </div>
+        <button type="button" class="ghost" id="olderFeedback" hidden>加载更早的反馈</button>
+      </section>
     </dialog>
 
     <dialog class="exit-code-dialog device-info-dialog" id="deviceInfoDialog" aria-labelledby="deviceInfoDialogTitle">

@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
+from http import HTTPStatus
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from http.server import BaseHTTPRequestHandler
+from ipaddress import IPv6Address
+from pathlib import Path
+from typing import Any, NamedTuple
+from urllib.parse import urlsplit
+
+
+CHECKOUT_ROOT = Path(__file__).resolve().parents[4]
+SUBMIT_PATH = "/api/feedback"
+TEST_ISSUE_PATH = "/api/feedback/test-issue"
+ATTACHED_ISSUE_PATH = f"{TEST_ISSUE_PATH}/diagnostics"
+SUBMISSION_PATHS = {SUBMIT_PATH, TEST_ISSUE_PATH, ATTACHED_ISSUE_PATH}
+CAPTURE_PATH = "/api/feedback/diagnostics"
+SSH_INFO_PATH = "/api/feedback/ssh"
+TASK_SUMMARY_PATH = "/api/feedback/task-summary"
+INBOX_PATH = "/api/feedback/inbox"
+INBOX_PAGE_SIZE = 30
+DEFAULT_PORT = 8765
+MAX_BYTES = 16_000
+DIAGNOSTICS_BYTES = 64_000
+DIAGNOSTICS_VERSION = 1
+ISSUE_DETAILS_VERSION = 2
+SUMMARY_MAX_BYTES = 256 * 1024
+ATTACHED_ISSUE_BYTES = SUMMARY_MAX_BYTES * 2 + 32_000
+IO_TIMEOUT = 8
+DEFAULT_CATEGORY = "tool_suggestion"
+TEST_ISSUE_CATEGORY = "test_issue"
+DEFAULT_TITLES = {DEFAULT_CATEGORY: "工具优化", TEST_ISSUE_CATEGORY: "测试问题"}
+
+
+class FeedbackSubmission(NamedTuple):
+    request_id: str
+    title: str
+    suggestion: str
+    category: str
+    diagnostics: dict[str, Any] | None = None
+
+
+class FeedbackError(ValueError):
+    def __init__(self, status: HTTPStatus, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def default_database() -> Path:
+    if path := os.environ.get("ORBBEC_FEEDBACK_DATABASE"):
+        return Path(path).expanduser()
+    database = CHECKOUT_ROOT / "feedback.sqlite3"
+    state_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    legacy_database = state_dir / "orbbec-auto-test" / "feedback.sqlite3"
+    if not database.exists() and legacy_database.is_file():
+        return legacy_database
+    return database
+
+
+def feedback_columns(database: sqlite3.Connection) -> set[str]:
+    return {column[1] for column in database.execute("PRAGMA table_info(feedback)")}
+
+
+def list_feedback(path: Path, *, before: int | None = None, limit: int = -1) -> Iterator[dict]:
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as database:
+        database.row_factory = sqlite3.Row
+        columns = feedback_columns(database)
+        category = "category" if "category" in columns else f"'{DEFAULT_CATEGORY}' AS category"
+        attached = "diagnostics IS NOT NULL" if "diagnostics" in columns else "0"
+        query = f"SELECT id, received_at, title, suggestion, {category}, {attached} AS has_diagnostics FROM feedback"
+        params = []
+        if before is not None:
+            query += " WHERE id < ?"
+            params.append(before)
+        query += " ORDER BY id DESC LIMIT ?"
+        params.append(limit)
+        for row in database.execute(query, params):
+            yield {**dict(row), "has_diagnostics": bool(row["has_diagnostics"])}
+
+
+def get_feedback_diagnostics(path: Path, receipt: int) -> dict | None:
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as database:
+        database.row_factory = sqlite3.Row
+        if "diagnostics" not in feedback_columns(database):
+            return None
+        row = database.execute(
+            "SELECT id, received_at, category, title, suggestion, diagnostics FROM feedback "
+            "WHERE id = ? AND diagnostics IS NOT NULL", (receipt,),
+        ).fetchone()
+        return {**dict(row), "diagnostics": json.loads(row["diagnostics"])} if row else None
+
+
+def read_feedback_json(
+    request: BaseHTTPRequestHandler, *, require_origin: bool, limit: int = MAX_BYTES
+) -> dict:
+    origin = request.headers.get("Origin")
+    if request.headers.get_content_type() != "application/json" or (
+        (require_origin or origin is not None)
+        and origin != f"http://{request.headers.get('Host', '')}"
+    ):
+        raise FeedbackError(HTTPStatus.FORBIDDEN, "请在问题反馈页面提交。")
+
+    try:
+        lengths = request.headers.get_all("Content-Length", [])
+        if len(lengths) != 1 or request.headers.get("Transfer-Encoding") is not None:
+            raise ValueError
+        length = int(lengths[0])
+        if length <= 0:
+            raise ValueError
+        if length > limit:
+            raise FeedbackError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "反馈内容过长，请精简后提交。")
+        previous_timeout = request.connection.gettimeout()
+        request.connection.settimeout(IO_TIMEOUT)
+        try:
+            body = request.rfile.read(length)
+        finally:
+            request.connection.settimeout(previous_timeout)
+        if len(body) != length:
+            raise ValueError
+        data = json.loads(body.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError
+    except FeedbackError:
+        raise
+    except TimeoutError as exc:
+        raise FeedbackError(HTTPStatus.REQUEST_TIMEOUT, "提交超时，请重试。") from exc
+    except (ValueError, RecursionError) as exc:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈格式无效。") from exc
+    return data
+
+
+def encode_diagnostics(value: dict) -> str:
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True)
+
+
+def read_summary(value: object) -> str:
+    if (not isinstance(value, str) or not value.strip() or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", value)):
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "summary.md 必须是非空的 UTF-8 文本。")
+    try:
+        size = len(value.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "summary.md 必须使用 UTF-8 编码。") from exc
+    if size > SUMMARY_MAX_BYTES:
+        raise FeedbackError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "summary.md 超过 256 KiB。")
+    return value
+
+
+def _valid_ssh_host(host: object) -> bool:
+    if not isinstance(host, str) or not 0 < len(host) <= 253:
+        return False
+    if ":" in host:
+        try:
+            IPv6Address(host)
+        except ValueError:
+            return False
+        return re.fullmatch(r"[0-9a-fA-F:.]+(?:%[A-Za-z0-9_.-]+)?", host) is not None
+    return re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", host) is not None
+
+
+def _read_issue_details(value: dict) -> dict:
+    details: dict[str, Any] = {"schema_version": ISSUE_DETAILS_VERSION}
+    if ssh := value.get("ssh"):
+        if not isinstance(ssh, dict):
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "SSH 连接信息格式无效。")
+        host, username, port = (ssh.get(key) for key in ("host", "username", "port"))
+        if (not _valid_ssh_host(host) or not isinstance(username, str)
+                or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", username)
+                or type(port) is not int or not 1 <= port <= 65535):
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "请填写有效的 SSH 地址、用户名和端口。")
+        details["ssh"] = {"host": host, "username": username, "port": port}
+    if task := value.get("task"):
+        run_id = task.get("run_id") if isinstance(task, dict) else None
+        if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,191}", run_id):
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "测试任务编号无效。")
+        details["task"] = {"run_id": run_id, **{
+            key: read_field(task.get(key, ""), 120) for key in ("status", "mode", "test_id")
+        }}
+    if summary := value.get("summary"):
+        if not isinstance(summary, dict) or summary.get("filename") != "summary.md":
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "请选择 summary.md。")
+        details["summary"] = {
+            "filename": "summary.md", "content": read_summary(summary.get("content")),
+            "source": read_field(summary.get("source", ""), 320),
+        }
+    if len(details) == 1:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "请添加 SSH 信息、测试任务或 summary.md。")
+    return details
+
+
+def read_diagnostics(value: object) -> dict:
+    if isinstance(value, dict) and type(value.get("schema_version")) is int and value["schema_version"] == ISSUE_DETAILS_VERSION:
+        return _read_issue_details(value)
+    if (not isinstance(value, dict) or type(value.get("schema_version")) is not int
+            or value["schema_version"] != DIAGNOSTICS_VERSION
+            or not all(isinstance(value.get(key), dict) for key in ("host", "scenario", "devices"))):
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "请选择本工具生成的诊断 JSON。")
+    try:
+        size = len(encode_diagnostics(value).encode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "诊断资料格式无效。") from exc
+    if size > DIAGNOSTICS_BYTES:
+        raise FeedbackError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "诊断资料过长，请重新采集。")
+    return value
+
+
+def read_submission(request: BaseHTTPRequestHandler, *, require_origin: bool) -> FeedbackSubmission:
+    attached_route = urlsplit(request.path).path == ATTACHED_ISSUE_PATH
+    data = read_feedback_json(
+        request, require_origin=require_origin, limit=ATTACHED_ISSUE_BYTES if attached_route else MAX_BYTES,
+    )
+
+    request_id = data.get("request_id")
+    if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id):
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈格式无效。")
+    category = data.get("category", DEFAULT_CATEGORY)
+    if not isinstance(category, str) or category not in DEFAULT_TITLES:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "请选择有效的反馈类型。")
+    title = read_field(data.get("title", ""), 100)
+    suggestion = read_field(data.get("suggestion"), 1500, required=True)
+    diagnostics = data.get("diagnostics")
+    if attached_route and category == TEST_ISSUE_CATEGORY:
+        diagnostics = read_diagnostics(diagnostics)
+    elif diagnostics is not None or attached_route:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "诊断资料仅用于测试问题反馈。")
+    return FeedbackSubmission(request_id, " ".join(title.split()) or DEFAULT_TITLES[category], suggestion, category,
+                              diagnostics)
+
+
+def read_field(value: object, limit: int, *, required: bool = False) -> str:
+    if isinstance(value, str):
+        value = value.strip()
+        try:
+            if len(value.encode("utf-16-le")) <= limit * 2 and (value or not required):
+                return value
+        except UnicodeEncodeError:
+            pass
+    raise FeedbackError(HTTPStatus.BAD_REQUEST, "请检查必填内容和字数限制。")
+
+
+def forward_submission(submission: FeedbackSubmission) -> int:
+    base_url = os.environ.get("ORBBEC_FEEDBACK_URL", f"http://127.0.0.1:{DEFAULT_PORT}")
+    try:
+        url = urlsplit(base_url.strip())
+        if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
+                or url.path not in {"", "/"} or url.query or url.fragment):
+            raise ValueError
+        connection_type = HTTPSConnection if url.scheme == "https" else HTTPConnection
+        connection = connection_type(url.hostname, url.port, timeout=IO_TIMEOUT)
+    except ValueError as exc:
+        raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈服务器地址配置无效。") from exc
+
+    try:
+        body = json.dumps(submission._asdict(), ensure_ascii=False).encode("utf-8")
+        # An older receiver must reject the request before storing feedback without the attachment.
+        path = ATTACHED_ISSUE_PATH if submission.diagnostics is not None else (
+            TEST_ISSUE_PATH if submission.category == TEST_ISSUE_CATEGORY else SUBMIT_PATH
+        )
+        connection.request("POST", path, body, {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        if response.status == HTTPStatus.CONFLICT:
+            raise FeedbackError(HTTPStatus.CONFLICT, "这条反馈的提交编号已被使用，请重新打开页面后再提交。")
+        if response.status == HTTPStatus.CREATED:
+            result = json.loads(response.read(1024))
+            if isinstance(result, dict) and type(result.get("id")) is int and result["id"] > 0:
+                if result.get("category", DEFAULT_CATEGORY) != submission.category:
+                    raise FeedbackError(HTTPStatus.BAD_GATEWAY, "暂时无法确认反馈类型，请联系反馈服务器管理员。")
+                if submission.diagnostics is not None and result.get("has_diagnostics") is not True:
+                    raise FeedbackError(HTTPStatus.BAD_GATEWAY, "接收端未确认保存诊断资料，请联系反馈服务器管理员。")
+                return result["id"]
+    except FeedbackError:
+        raise
+    except (OSError, ValueError, HTTPException):
+        pass
+    finally:
+        connection.close()
+    raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈服务器暂时不可用，请确认内网或 VPN 已连接后重试。")

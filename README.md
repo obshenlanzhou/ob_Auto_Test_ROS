@@ -97,9 +97,11 @@ python3 ./launch_restart_stream_check/launch_restart_stream_check.py --help
 
 通过启动脚本在 Ubuntu 等提供 `apt-get` 的系统上运行时，如果缺少 Git，终端会先询问是否安装。更新需要工作区干净、分支可快进，以及当前测试和结果打包已结束。
 
-## Web UI 工具改进建议
+## Web UI 问题反馈
 
-在 Web UI 顶部打开「工具改进建议」，填写建议并通过人机验证即可提交。标题默认为「工具优化」。此入口暂不支持反馈测试问题。提交后会显示公开的 GitHub Issue 链接，开发者可在 [GitHub Issues](https://github.com/obshenlanzhou/ob_Auto_Test_ROS/issues) 查看和跟进。
+在 Web UI 顶部打开「问题反馈」，选择「工具优化建议」或「测试问题反馈」后填写内容。反馈由公司内网服务器接收，保存成功后会显示编号。通过公司内网或 VPN 也可以直接打开反馈服务器的 `/feedback` 页面。部署和客户端配置见[反馈服务](auto_test_ws/README.md#反馈服务)。
+
+在反馈服务器本机打开「问题反馈」→「查看反馈」，可查看已收到的反馈及其类型。
 
 ## 适用场景
 

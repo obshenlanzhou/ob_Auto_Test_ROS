@@ -2896,6 +2896,7 @@ function changeFrameworkMode() {
 async function loadConfig() {
   const config = await api("/api/config");
   state.config = config;
+  $("feedbackViews").hidden = !config.feedback_inbox_available;
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
   $("rosVersion").value = config.ros_version || "2";
@@ -3658,6 +3659,122 @@ async function loadRunDetail(runId) {
   }
 }
 
+function feedbackInboxRow(entry) {
+  const item = document.createElement("li");
+  const record = document.createElement("details");
+  const row = document.createElement("summary");
+  const subject = document.createElement("span");
+  const receipt = document.createElement("span");
+  const title = document.createElement("strong");
+  const category = document.createElement("span");
+  const receivedAt = document.createElement("time");
+  const suggestion = document.createElement("p");
+  const isTestIssue = entry.category === "test_issue";
+  row.className = "feedback-record-row";
+  subject.className = "feedback-record-subject";
+  receipt.className = "feedback-record-id";
+  receipt.textContent = `#${entry.id}`;
+  title.textContent = entry.title;
+  subject.append(receipt, title);
+  category.className = isTestIssue ? "feedback-kind feedback-kind-issue" : "feedback-kind";
+  category.textContent = isTestIssue ? "测试问题反馈" : "工具优化建议";
+  receivedAt.dateTime = entry.received_at;
+  receivedAt.textContent = new Date(entry.received_at).toLocaleString("zh-CN", { hour12: false });
+  row.append(subject, category, receivedAt);
+  suggestion.className = "feedback-record-text";
+  suggestion.textContent = entry.suggestion;
+  record.append(row, suggestion);
+  if (entry.has_diagnostics) {
+    const attachments = document.createElement("div");
+    attachments.className = "feedback-record-attachments";
+    const endpoint = `/api/feedback/inbox/${encodeURIComponent(entry.id)}`;
+    const download = document.createElement("a");
+    download.className = "feedback-diagnostics-download";
+    download.href = `${endpoint}/diagnostics`;
+    download.download = `feedback-${entry.id}.json`;
+    download.textContent = "下载反馈 JSON";
+    attachments.append(download);
+    record.append(attachments);
+    record.addEventListener("toggle", async () => {
+      if (!record.open || attachments.dataset.loaded) return;
+      attachments.dataset.loaded = "true";
+      try {
+        const { diagnostics } = await api(`${endpoint}/diagnostics`);
+        if (diagnostics.schema_version !== 2) return;
+        if (diagnostics.ssh) {
+          const { host, username, port } = diagnostics.ssh;
+          const connection = document.createElement("code");
+          connection.textContent = `ssh -p ${port} ${username}@${host}`;
+          attachments.prepend(connection);
+        }
+        if (diagnostics.task) {
+          const task = document.createElement("span");
+          task.textContent = `测试任务 ${diagnostics.task.run_id}`;
+          attachments.prepend(task);
+        }
+        if (diagnostics.summary) {
+          const report = document.createElement("a");
+          report.className = "feedback-diagnostics-download";
+          report.href = `${endpoint}/summary.md`;
+          report.download = "summary.md";
+          report.textContent = "下载 summary.md";
+          attachments.append(report);
+        }
+      } catch {
+        delete attachments.dataset.loaded;
+      }
+    });
+  }
+  item.append(record);
+  return item;
+}
+
+async function loadFeedbackInbox(before = "") {
+  const list = $("feedbackInboxList");
+  const status = $("feedbackInboxStatus");
+  const refresh = $("refreshFeedbackInbox");
+  const older = $("olderFeedback");
+  if (refresh.disabled) return;
+  refresh.disabled = older.disabled = true;
+  status.textContent = "正在读取反馈…";
+  try {
+    const path = before ? `/api/feedback/inbox?before=${encodeURIComponent(before)}` : "/api/feedback/inbox";
+    const { entries, next_before: nextBefore } = await api(path);
+    const rows = entries.map(feedbackInboxRow);
+    if (before) list.append(...rows);
+    else list.replaceChildren(...rows);
+    older.hidden = nextBefore === null;
+    older.dataset.before = nextBefore ?? "";
+    $("feedbackInboxTable").hidden = list.childElementCount === 0;
+    $("feedbackInboxEmpty").hidden = list.childElementCount > 0;
+    status.textContent = list.childElementCount ? `已加载 ${list.childElementCount} 条反馈` : "";
+  } catch (error) {
+    status.textContent = error.message || "读取反馈失败，请重试。";
+  } finally {
+    refresh.disabled = older.disabled = false;
+  }
+}
+
+function feedbackSelectedRun() {
+  const active = state.currentSnapshot;
+  return state.selectedRunId || (ACTIVE_RUN_STATUSES.has(active?.status) ? active.run_id : "");
+}
+
+function showFeedbackView(showInbox) {
+  $("feedbackInbox").hidden = !showInbox;
+  $("feedbackFormView").hidden = showInbox;
+  $("feedbackExternal").hidden = showInbox;
+  $("showFeedbackInbox").setAttribute("aria-pressed", String(showInbox));
+  $("showFeedbackForm").setAttribute("aria-pressed", String(!showInbox));
+  if (showInbox) {
+    loadFeedbackInbox();
+  } else {
+    const frame = $("feedbackFrame");
+    if (!frame.hasAttribute("src")) frame.src = $("feedbackExternal").href;
+    else frame.contentWindow?.postMessage("orbbec-feedback-opened", window.location.origin);
+  }
+}
+
 async function init() {
   initTheme();
   setStatus("idle");
@@ -3689,10 +3806,13 @@ async function init() {
   $("showDevices").addEventListener("click", showDeviceInfo);
   $("refreshDevices").addEventListener("click", refreshDevices);
   $("showFeedback").addEventListener("click", () => {
-    const frame = $("feedbackFrame");
-    if (!frame.hasAttribute("src")) frame.src = $("feedbackExternal").href;
     $("feedbackDialog").showModal();
+    showFeedbackView(!$("feedbackInbox").hidden);
   });
+  $("showFeedbackForm").addEventListener("click", () => showFeedbackView(false));
+  $("showFeedbackInbox").addEventListener("click", () => showFeedbackView(true));
+  $("refreshFeedbackInbox").addEventListener("click", () => loadFeedbackInbox());
+  $("olderFeedback").addEventListener("click", () => loadFeedbackInbox($("olderFeedback").dataset.before));
   $("showToolUpdate").addEventListener("click", () => {
     $("toolUpdateDialog").showModal();
     toolUpdate("open");

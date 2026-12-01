@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,12 @@ from orbbec_camera_auto_test.core.transport_config import prepare_transport_conf
 from orbbec_camera_auto_test.runners.transport import _package_share
 from orbbec_camera_auto_test.profile.merger import load_merged_profile_data
 from .device_info import DeviceQueryError, query_camera_devices
+from .feedback import (
+    CAPTURE_PATH, INBOX_PAGE_SIZE, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS,
+    TASK_SUMMARY_PATH, FeedbackError, default_database, forward_submission, get_feedback_diagnostics,
+    list_feedback, read_feedback_json, read_submission,
+)
+from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info
 from .file_preview import (
     PREVIEW_BYTES,
     read_event_tail,
@@ -250,7 +257,7 @@ def _aggregate_status(run_dir: Path, ui_status: Dict[str, Any]) -> str:
     return statuses[0]
 
 
-def list_runs() -> Dict[str, Any]:
+def list_runs(limit: int | None = None) -> Dict[str, Any]:
     ensure_dir(UI_RESULTS_ROOT)
     packageable_ids = packageable_test_ids(STANDALONE_ROOT)
     current_run = MANAGER.current_run_info()
@@ -282,6 +289,8 @@ def list_runs() -> Dict[str, Any]:
                 "results_dir": str(run_dir),
             }
         )
+        if limit is not None and len(runs) >= limit:
+            break
     return {"runs": runs, "results_root": str(UI_RESULTS_ROOT)}
 
 
@@ -403,6 +412,17 @@ def start_run(payload: Dict[str, Any], *, standalone: bool = False) -> tuple[int
         if RESTART_REQUESTED.is_set():
             return HTTPStatus.CONFLICT, {"error": "Web UI 正在重启。"}
         return MANAGER.start_standalone(payload) if standalone else MANAGER.start(payload)
+
+
+def _diagnostic_camera_query(payload: dict) -> dict | None:
+    if not OPERATION_LOCK.acquire(blocking=False):
+        return None
+    try:
+        if MANAGER.has_active_job() or RESTART_REQUESTED.is_set():
+            return None
+        return query_camera_devices(payload)
+    finally:
+        OPERATION_LOCK.release()
 
 
 def apply_repository_update(payload: Dict[str, Any]) -> str:
@@ -570,13 +590,16 @@ class UiHandler(BaseHTTPRequestHandler):
         print(f"[UI HTTP] {self.address_string()} - {format % args}", file=sys.stderr)
 
     def _send_bytes(
-        self, body: bytes, status: int = 200, content_type: str = "application/octet-stream"
+        self, body: bytes, status: int = 200, content_type: str = "application/octet-stream",
+        download_filename: str = "",
     ) -> None:
         try:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            if download_filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -591,7 +614,7 @@ class UiHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
-        if parsed.path == "/" or parsed.path.startswith("/static/"):
+        if parsed.path in {"/", "/feedback"} or parsed.path.startswith("/static/"):
             self.send_response(HTTPStatus.OK)
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -606,7 +629,7 @@ class UiHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length)
         return json.loads(body.decode("utf-8"))
 
-    def _local_update_client(self) -> bool:
+    def _local_client(self) -> bool:
         try:
             host = urlparse(f"http://{self.headers.get('Host', '')}").hostname
             return ip_address(self.client_address[0]).is_loopback and (
@@ -615,6 +638,62 @@ class UiHandler(BaseHTTPRequestHandler):
         except ValueError:
             return False
 
+    def _feedback_local_client(self) -> bool:
+        request_site = self.headers.get("Sec-Fetch-Site")
+        return self._local_client() and request_site in {None, "none", "same-origin"}
+
+    def _send_feedback_inbox(self, cursor: str | None) -> None:
+        if not self._feedback_local_client():
+            self._send_json({"error": "请在反馈服务器的本机 Web UI 查看。"}, status=HTTPStatus.FORBIDDEN)
+            return
+        path = default_database()
+        if not path.is_file():
+            self._send_json({"error": "本机尚未创建反馈数据库。"}, status=HTTPStatus.NOT_FOUND)
+            return
+        try:
+            before = int(cursor) if cursor is not None else None
+            if before is not None and not 0 < before < 2**63:
+                raise ValueError
+        except ValueError:
+            self._send_json({"error": "反馈分页编号无效。"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        try:
+            rows = list(list_feedback(path, before=before, limit=INBOX_PAGE_SIZE + 1))
+        except sqlite3.Error as exc:
+            self.log_error("Could not read feedback: %s", exc)
+            self._send_json({"error": "暂时无法读取反馈，请刷新重试。"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+        page = rows[:INBOX_PAGE_SIZE]
+        next_before = page[-1]["id"] if len(rows) > INBOX_PAGE_SIZE else None
+        self._send_json({"entries": page, "next_before": next_before})
+
+    def _download_feedback_diagnostics(self, receipt: int, attachment: str) -> None:
+        if not self._feedback_local_client():
+            self._send_json({"error": "请在反馈服务器的本机 Web UI 下载。"}, status=HTTPStatus.FORBIDDEN)
+            return
+        path = default_database()
+        try:
+            record = get_feedback_diagnostics(path, receipt) if 0 < receipt < 2**63 and path.is_file() else None
+        except sqlite3.Error as exc:
+            self.log_error("Could not read feedback diagnostics: %s", exc)
+            self._send_json({"error": "暂时无法读取诊断资料。"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+        if record is None:
+            self._send_json({"error": "这条反馈没有诊断资料。"}, status=HTTPStatus.NOT_FOUND)
+            return
+        if attachment == "summary.md":
+            diagnostics = record["diagnostics"]
+            summary = diagnostics.get("summary") if diagnostics.get("schema_version") == ISSUE_DETAILS_VERSION else None
+            if not summary:
+                self._send_json({"error": "这条反馈没有 summary.md。"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_bytes(summary["content"].encode("utf-8"), content_type="text/markdown; charset=utf-8",
+                             download_filename="summary.md")
+            return
+        self._send_bytes(json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8"),
+                         content_type="application/json; charset=utf-8", download_filename=f"feedback-{receipt}.json")
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path
@@ -622,6 +701,26 @@ class UiHandler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self._send_bytes(_read_asset("templates/index.html"), content_type="text/html")
+            elif path == "/feedback":
+                self._send_bytes(_read_asset("templates/feedback.html"), content_type="text/html; charset=utf-8")
+            elif path == INBOX_PATH:
+                self._send_feedback_inbox((query.get("before") or [None])[0])
+            elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/(diagnostics|summary\.md)", path):
+                self._download_feedback_diagnostics(int(match[1]), match[2])
+            elif path in {CAPTURE_PATH, SSH_INFO_PATH, TASK_SUMMARY_PATH}:
+                if not self._feedback_local_client():
+                    self._send_json({"error": "请在测试电脑的本机 Web UI 采集。"}, status=HTTPStatus.FORBIDDEN)
+                    return
+                if path == SSH_INFO_PATH:
+                    self._send_json(local_ssh_info())
+                elif path == TASK_SUMMARY_PATH:
+                    run_id = (query.get("run_id") or [""])[0]
+                    name = (query.get("name") or [None])[0]
+                    self._send_json(feedback_task_summary(UI_RESULTS_ROOT, run_id, name, MANAGER.current_run_info()))
+                else:
+                    self._send_json({"runs": [
+                        {key: run[key] for key in ("run_id", "status")} for run in list_runs(limit=30)["runs"]
+                    ]})
             elif path.startswith("/static/"):
                 asset_path = path.lstrip("/")
                 content_type = mimetypes.guess_type(asset_path)[0] or "application/octet-stream"
@@ -635,6 +734,7 @@ class UiHandler(BaseHTTPRequestHandler):
                         "auto_test_ws": str(AUTO_TEST_WS),
                         "config_path": str(CONFIG_PATH),
                         "setup_defaults": setup_defaults(),
+                        "feedback_inbox_available": self._local_client() and default_database().is_file(),
                     }
                 )
                 self._send_json(config)
@@ -643,7 +743,7 @@ class UiHandler(BaseHTTPRequestHandler):
             elif path == "/api/standalone/tests":
                 self._send_json(list_standalone_tests())
             elif path == "/api/update":
-                info = REPOSITORY_UPDATE.local() if self._local_update_client() else {
+                info = REPOSITORY_UPDATE.local() if self._local_client() else {
                     "enabled": False, "message": "请在运行测试工具的电脑上打开本机页面进行更新。",
                 }
                 self._send_json({**info, "instance": UI_INSTANCE})
@@ -662,14 +762,39 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
         except FileNotFoundError:
             self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
+        except FeedbackError as exc:
+            self._send_json({"error": str(exc)}, status=exc.status)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
         except Exception as exc:  # noqa: BLE001
             self._send_json({"error": str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         try:
+            if parsed.path in SUBMISSION_PATHS:
+                submission = read_submission(self, require_origin=True)
+                receipt = forward_submission(submission)
+                entry = {"id": receipt, "category": submission.category}
+                if submission.diagnostics is not None:
+                    entry["has_diagnostics"] = True
+                self._send_json(entry, status=HTTPStatus.CREATED)
+                return
+            if parsed.path == CAPTURE_PATH:
+                if not self._feedback_local_client():
+                    self._send_json({"error": "请在测试电脑的本机 Web UI 采集。"}, status=HTTPStatus.FORBIDDEN)
+                    return
+                payload = read_feedback_json(self, require_origin=True, limit=32_000)
+                try:
+                    diagnostics = capture_diagnostics(payload, UI_RESULTS_ROOT, MANAGER.current_run_info(),
+                                                      load_config(), _diagnostic_camera_query)
+                except FileNotFoundError:
+                    self._send_json({"error": "该历史运行已不存在。"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                self._send_json(diagnostics)
+                return
             if parsed.path in {"/api/update/check", "/api/update/apply"} and (
-                not self._local_update_client()
+                not self._local_client()
                 or self.headers.get("Origin") != f"http://{self.headers.get('Host', '')}"
                 or self.headers.get_content_type() != "application/json"
             ):
@@ -723,6 +848,8 @@ class UiHandler(BaseHTTPRequestHandler):
             if exc.output:
                 response["output"] = exc.output
             self._send_json(response, status=exc.status)
+        except FeedbackError as exc:
+            self._send_json({"error": str(exc)}, status=exc.status)
         except UpdateError as exc:
             self._send_json({"error": str(exc)}, status=HTTPStatus.CONFLICT)
         except ValueError as exc:
