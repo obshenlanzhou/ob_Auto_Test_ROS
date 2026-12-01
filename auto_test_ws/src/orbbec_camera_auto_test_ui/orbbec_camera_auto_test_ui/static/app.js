@@ -148,6 +148,11 @@ const SINGLE_CAMERA_LAUNCH_FILES = {
     "gemini_330_series_sdk_json.launch",
   ],
 };
+const MULTI_CAMERA_LAUNCH_FILES = {
+  "2": ["multi_camera.launch.py", "multi_camera_synced.launch.py"],
+  "1": ["multi_camera.launch", "multi_camera_nodelet.launch", "multi_camera_synced.launch"],
+};
+const CUSTOM_STANDALONE_LAUNCH = ":custom";
 const SPECIAL_LAUNCH_CONFIGS = {
   "gemini_301_series.launch.py": [{ value: "dual_color", label: "Dual Color · 双彩色" }],
   "gemini_301_series.launch": [{ value: "dual_color", label: "Dual Color · 双彩色" }],
@@ -641,7 +646,85 @@ function addCameraRow(container, kind, camera = {}, field = {}, onRemove = () =>
   container.appendChild(row);
 }
 
-function createStandaloneField(field, value) {
+function standaloneValueControl(control) {
+  if (control?.dataset.standaloneInput === "launch_file" && control.value === CUSTOM_STANDALONE_LAUNCH) {
+    return control.closest(".standalone-field").querySelector("[data-standalone-launch-path]") || control;
+  }
+  return control;
+}
+
+function updateStandaloneLaunchPath(select) {
+  const path = select.closest(".standalone-field").querySelector("[data-standalone-launch-path]");
+  const custom = select.value === CUSTOM_STANDALONE_LAUNCH;
+  path.disabled = !custom;
+  path.required = custom && select.required;
+  path.closest("label").classList.toggle("is-hidden", !custom);
+}
+
+function renderStandaloneLaunchOptions(select, rosVersion, preferred) {
+  const path = select.closest(".standalone-field").querySelector("[data-standalone-launch-path]");
+  const value = launchFileForRosVersion(preferred, rosVersion);
+  const keepCustom = select.value === CUSTOM_STANDALONE_LAUNCH;
+  const files = [...(SINGLE_CAMERA_LAUNCH_FILES[rosVersion] || []), ...(MULTI_CAMERA_LAUNCH_FILES[rosVersion] || [])];
+  const requiredText = select.dataset.launchFilenameContains;
+  if (requiredText) {
+    const matches = file => file.split("/").pop().toLowerCase().includes(requiredText);
+    const fallback = launchFileForRosVersion(select.dataset.launchDefault, rosVersion);
+    const allowed = [...new Set([...files, fallback, value].filter(matches))];
+    select.replaceChildren(...allowed.map(file => new Option(file, file)));
+    select.value = matches(value) ? value : fallback;
+    updateStandaloneLaunchPath(select);
+    return;
+  }
+  const placeholder = select.required ? "请选择 Launch 文件" : "使用脚本默认 Launch";
+  select.replaceChildren(new Option(placeholder, ""), ...files.map(file => new Option(file, file)),
+    new Option("自定义 Launch 文件…", CUSTOM_STANDALONE_LAUNCH));
+  if ((value && !files.includes(value)) || (keepCustom && !value)) {
+    select.value = CUSTOM_STANDALONE_LAUNCH;
+    path.value = value;
+  } else {
+    select.value = value;
+    path.value = launchFileForRosVersion(path.value, rosVersion);
+  }
+  path.placeholder = launchFileForRosVersion(path.dataset.placeholder, rosVersion);
+  path.title = path.value;
+  updateStandaloneLaunchPath(select);
+}
+
+function createStandaloneLaunchField(wrapper, field, value, rosVersion) {
+  const label = document.createElement("label");
+  const select = document.createElement("select");
+  select.dataset.standaloneInput = field.name;
+  select.dataset.standaloneLaunchPicker = "";
+  if (field.launch_filename_contains) {
+    select.dataset.launchFilenameContains = field.launch_filename_contains.toLowerCase();
+    select.dataset.launchDefault = field.default;
+  }
+  select.required = Boolean(field.required);
+  select.className = "path-input";
+  label.append(createFieldLabel(field.label, field.label_en, field.required), select);
+
+  const customLabel = document.createElement("label");
+  customLabel.className = "standalone-launch-path";
+  const path = document.createElement("input");
+  path.type = "text";
+  path.className = "path-input";
+  path.dataset.standaloneLaunchPath = "";
+  path.dataset.placeholder = field.placeholder || "/path/to/camera.launch.py";
+  customLabel.append(createFieldLabel("自定义路径"), path);
+  wrapper.append(label, customLabel);
+  renderStandaloneLaunchOptions(select, rosVersion, value);
+  select.addEventListener("input", () => updateStandaloneLaunchPath(select));
+  select.addEventListener("change", () => {
+    updateStandaloneLaunchPath(select);
+    if (!path.disabled) path.focus();
+  });
+  path.addEventListener("input", () => { path.title = path.value; });
+  path.addEventListener("change", updateStandaloneConditions);
+  return wrapper;
+}
+
+function createStandaloneField(field, value, rosVersion) {
   const wrapper = document.createElement("div");
   wrapper.className = "standalone-field";
   wrapper.dataset.fieldName = field.name;
@@ -649,6 +732,9 @@ function createStandaloneField(field, value) {
   wrapper.dataset.fieldGroup = field.group;
   if (field.when) wrapper.dataset.when = JSON.stringify(field.when);
   if (field.type === "path") wrapper.classList.add("standalone-path-field", "grid-span-2");
+  if (field.name === "launch_file" && field.type === "path") {
+    return createStandaloneLaunchField(wrapper, field, value, rosVersion);
+  }
 
   if (field.type === "camera-list") {
     wrapper.classList.add("grid-span-2");
@@ -821,7 +907,7 @@ function standaloneCurrentValues() {
       );
       continue;
     }
-    const control = wrapper.querySelector("[data-standalone-input]");
+    const control = standaloneValueControl(wrapper.querySelector("[data-standalone-input]"));
     if (field.type === "flag" || field.type === "boolean") {
       values[field.name] = control.checked;
     } else if (field.type === "list") {
@@ -836,8 +922,8 @@ function standaloneCurrentValues() {
 function updateStandaloneConditions() {
   const values = {};
   for (const control of document.querySelectorAll("[data-standalone-input]")) {
-    values[control.dataset.standaloneInput] =
-      control.type === "checkbox" ? control.checked : control.value;
+    const input = standaloneValueControl(control);
+    values[control.dataset.standaloneInput] = input.type === "checkbox" ? input.checked : input.value;
   }
   for (const wrapper of document.querySelectorAll(".standalone-field[data-when]")) {
     const condition = JSON.parse(wrapper.dataset.when);
@@ -904,10 +990,15 @@ function updateStandaloneRosVersion(rosVersion) {
     driverSetup.placeholder = defaults.cameraPlaceholder || defaults.camera;
   }
   if (launchFile) {
-    launchFile.value = launchFileForRosVersion(launchFile.value, rosVersion);
-    launchFile.placeholder = launchFileForRosVersion(launchFile.placeholder, rosVersion);
+    if (launchFile.hasAttribute("data-standalone-launch-picker")) {
+      renderStandaloneLaunchOptions(launchFile, rosVersion, standaloneValueControl(launchFile).value);
+    } else {
+      launchFile.value = launchFileForRosVersion(launchFile.value, rosVersion);
+      launchFile.placeholder = launchFileForRosVersion(launchFile.placeholder, rosVersion);
+    }
   }
   for (const field of state.standaloneTest?.fields || []) {
+    if (field.launch_filename_contains) continue;
     const versionDefaults = field.defaults_by_ros_version;
     if (!versionDefaults || versionDefaults[rosVersion] === undefined) continue;
     const control = document.querySelector(
@@ -963,7 +1054,7 @@ function renderStandaloneForm(testId = "") {
   let domainAttached = false;
   for (const field of test.fields || []) {
     const group = groups[field.group] || groups.configuration;
-    const fieldNode = createStandaloneField(field, test.values?.[field.name]);
+    const fieldNode = createStandaloneField(field, test.values?.[field.name], test.values?.ros_version || "2");
     if (field.name === "ros_setup") {
       initializeRosSetupVersions(fieldNode.querySelector("[data-standalone-input]"), test.values?.ros_version || "2");
     }
@@ -1225,7 +1316,7 @@ function validateStandaloneForm() {
       continue;
     }
 
-    const control = wrapper.querySelector("[data-standalone-input]");
+    const control = standaloneValueControl(wrapper.querySelector("[data-standalone-input]"));
     const label = field.label || field.name;
     const value = field.type === "list"
       ? control.value.split("\n").map((item) => item.trim()).filter(Boolean)
@@ -1338,7 +1429,8 @@ function serverValidationIssues(error, standalone = false) {
       const wrapper = field
         ? document.querySelector(`.standalone-field[data-field-name="${field.name}"]`)
         : null;
-      target = target || wrapper?.querySelector("input, select, textarea") || wrapper;
+      target = target || standaloneValueControl(wrapper?.querySelector("[data-standalone-input]"))
+        || wrapper?.querySelector("input, select, textarea") || wrapper;
     } else {
       const match = FRAMEWORK_ERROR_FIELDS.find(([hint]) => normalized.includes(hint));
       target = STREAM_PROFILE_INPUTS.find((input) => normalized.includes(input.name))

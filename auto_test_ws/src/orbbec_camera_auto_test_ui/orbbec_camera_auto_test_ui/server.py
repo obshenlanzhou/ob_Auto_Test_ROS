@@ -64,6 +64,7 @@ from .run_manager import (
 )
 from .standalone import (
     default_values,
+    launch_file_matches,
     load_manifests,
     packageable_test_ids,
     public_manifest,
@@ -166,6 +167,9 @@ def list_standalone_tests() -> Dict[str, Any]:
     for manifest in load_manifests(STANDALONE_ROOT):
         public = public_manifest(manifest)
         saved_values = saved.get(manifest["id"]) or {}
+        launch_field = next((field for field in manifest["fields"] if field["name"] == "launch_file"), None)
+        if launch_field and not launch_file_matches(launch_field, saved_values.get("launch_file")):
+            saved_values = {key: value for key, value in saved_values.items() if key != "launch_file"}
         values = {
             **default_values(manifest, saved_values),
             **saved_values,

@@ -1014,6 +1014,8 @@ button.camera-mode-toggle[aria-pressed="true"] {
   font-size: 11px;
 }
 
+.standalone-launch-path { margin-top: 8px; }
+
 .limits-note {
   border-left: 3px solid var(--primary);
   padding: 6px 9px;
