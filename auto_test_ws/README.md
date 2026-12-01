@@ -264,9 +264,10 @@ Launch 可以使用绝对路径、相对 YAML 所在目录的路径，或已选�
 指定的流都必须在本阶段完成预热，然后统一开始采样。报告按相机和流记录 FPS、端到端平均时延及 P95。
 如果相机的帧时间戳用设备时钟，在对应相机下填写 `time_domain: device`。
 
-对于标准 ROS 同进程 IPC 和 NITROS，Launch 需要声明并向相机转发
-`component_container_name`、`use_intra_process_comms`。预配置的多相机 Launch 没有这些参数时，
-可在 YAML 中为每台相机单独指定 Launch，使用序列号或 USB 端口定位设备。
+标准 ROS 同进程 IPC 支持 `v2/develop` 中没有共享容器参数的相机 Launch。
+工具复用原 Launch 的节点参数、命名空间、话题重映射和多机启动顺序，将相机组件加载到订阅节点所在的共享容器。
+所选驱动安装需要注册 `orbbec_camera::OBCameraNodeDriver` 组件。
+NITROS 测试需要 Launch 向各相机转发 `component_container_name`、`use_intra_process_comms`。
 
 ```yaml
 cameras:

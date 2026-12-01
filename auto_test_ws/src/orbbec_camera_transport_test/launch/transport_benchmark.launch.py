@@ -13,7 +13,6 @@ from launch.actions import (
     GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
-    SetLaunchConfiguration,
 )
 from launch.events import Shutdown
 from launch.launch_description_sources import (
@@ -21,7 +20,7 @@ from launch.launch_description_sources import (
     load_python_launch_file_as_module,
 )
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes, Node
+from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
 
 PACKAGE = 'orbbec_camera_transport_test'
@@ -44,31 +43,20 @@ def launch_value(value):
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
-def has_static_container(actions):
-    for action in actions:
-        if isinstance(action, ComposableNodeContainer):
-            return True
-        if isinstance(action, GroupAction) and has_static_container(action.get_sub_entities()):
-            return True
-    return False
-
-
-def load_legacy_camera(context, load_parameters, declarations, camera_name):
-    if callable(load_parameters):
-        parameters = [load_parameters(context, declarations)]
-    else:
-        parameters = [{arg.name: LaunchConfiguration(arg.name)} for arg in declarations]
-    return [LoadComposableNodes(
-        target_container=CONTAINER,
-        composable_node_descriptions=[ComposableNode(
-            package='orbbec_camera',
-            plugin='orbbec_camera::OBCameraNodeDriver',
-            name=camera_name,
-            namespace=camera_name,
-            parameters=parameters,
-            extra_arguments=[{'use_intra_process_comms': True}],
-        )],
-    )]
+def include_ipc_camera(path, arguments, declared, *, allow_legacy):
+    shared = {'component_container_name', 'use_intra_process_comms'} <= declared
+    if shared:
+        arguments = {**arguments, 'component_container_name': CONTAINER}
+    camera = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(path),
+        launch_arguments={name: launch_value(value) for name, value in arguments.items()}.items(),
+    )
+    if shared:
+        return camera
+    if not allow_legacy:
+        raise RuntimeError(f'{path} must forward the shared container and IPC settings to its cameras')
+    legacy = load_python_launch_file_as_module(Path(__file__).with_name('legacy_camera_ipc.py'))
+    return legacy.load_in_test_container(camera, CONTAINER)
 
 
 def setup_configured_benchmark(config, path, context):
@@ -112,13 +100,13 @@ def setup_configured_benchmark(config, path, context):
         if composed:
             module = load_python_launch_file_as_module(launch["path"])
             declared = {arg.name for arg in module.generate_launch_description().get_launch_arguments()}
-            if not {"component_container_name", "use_intra_process_comms"} <= declared:
-                raise RuntimeError(f"{launch['path']} must pass the shared container and IPC settings "
-                                   "to its cameras; specify individual camera launches instead")
-            arguments["component_container_name"] = CONTAINER
-        drivers.append(GroupAction([IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(launch["path"]), launch_arguments=arguments.items(),
-        )]))
+            camera = include_ipc_camera(launch["path"], arguments, declared,
+                                        allow_legacy=backend == "NONE")
+        else:
+            camera = IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(launch["path"]), launch_arguments=arguments.items(),
+            )
+        drivers.append(GroupAction([camera]))
     if composed:
         probe = ComposableNodeContainer(
             package="rclcpp_components",
@@ -199,11 +187,11 @@ def setup_benchmark(context):
         'results_dir': str(path.parent),
     }]
     shutdown = [EmitEvent(event=Shutdown(reason='Transport benchmark exited'))]
-    driver = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(camera_path),
-        launch_arguments={name: launch_value(value) for name, value in arguments.items()}.items(),
-    )
     if not intra_process:
+        driver = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(camera_path),
+            launch_arguments={name: launch_value(value) for name, value in arguments.items()}.items(),
+        )
         return [driver, Node(
             package=PACKAGE,
             executable='transport_subscriber',
@@ -226,24 +214,7 @@ def setup_benchmark(context):
             extra_arguments=[{'use_intra_process_comms': True}],
         )],
     )
-    if {'component_container_name', 'use_intra_process_comms'} <= declared:
-        arguments['component_container_name'] = CONTAINER
-        return [container, IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(camera_path),
-            launch_arguments={name: launch_value(value) for name, value in arguments.items()}.items(),
-        )]
-
-    # Older Orbbec launches use a parameter loader or forward declared arguments
-    # to a static camera component. Reuse those parameters in the test container.
-    load_parameters = getattr(module, 'load_parameters', None)
-    if 'camera_name' not in declared or not (callable(load_parameters) or has_static_container(entities)):
-        raise RuntimeError('The selected launch cannot load an Orbbec camera with IPC enabled')
-    return [container, GroupAction([
-        *(SetLaunchConfiguration(name, launch_value(value)) for name, value in arguments.items()),
-        *declarations,
-        OpaqueFunction(function=load_legacy_camera,
-                       args=[load_parameters, declarations, camera_name]),
-    ])]
+    return [container, include_ipc_camera(camera_path, arguments, declared, allow_legacy=True)]
 
 
 def generate_launch_description():

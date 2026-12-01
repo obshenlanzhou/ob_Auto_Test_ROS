@@ -18,6 +18,7 @@ def test_cross_process_reuses_an_existing_multi_camera_launch(tmp_path, monkeypa
     monkeypatch.setattr(transport_config, "camera_launch_options", lambda *_: {})
     launches, streams = transport_config.prepare_transport_config(plan, tmp_path, {}, "NONE", False)
     assert launches == [{"path": str(launch), "arguments": {}}]
+    assert transport_config.prepare_transport_config(plan, tmp_path, {}, "NONE", True) == (launches, streams)
     assert [(stream["camera_name"], stream["topic"], stream["kind"], stream["host_clock"])
             for stream in streams] == [
         ("front", "/front/color/image_raw", "image", True),

@@ -143,7 +143,6 @@ def prepare_single_gpu_config(launch, arguments, share, env, backend, results_di
 def prepare_transport_config(path, share, env, backend, intra_process):
     path, config = read_transport_config(path)
     aggregate = config.get("launch")
-    composed = intra_process or backend.startswith("NITROS")
     gpu = backend != "NONE"
     launches = []
     defaults_by_path = {}
@@ -156,11 +155,6 @@ def prepare_transport_config(path, share, env, backend, intra_process):
         if gpu:
             if problem := gpu_launch_problem(backend, defaults):
                 raise ValueError(f"{launch.name}: {problem}")
-        elif composed and not {
-            "component_container_name", "use_intra_process_comms"
-        } <= defaults.keys():
-            raise ValueError(f"{launch.name} must forward component_container_name and use_intra_process_comms. "
-                             "Use individual compatible camera launches in the configuration.")
         if name is not None:
             if "camera_name" not in defaults:
                 raise ValueError(f"{launch.name} does not expose camera_name")
