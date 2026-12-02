@@ -85,16 +85,25 @@ def list_feedback(path: Path, *, before: int | None = None, limit: int = -1) -> 
             yield {**dict(row), "has_diagnostics": bool(row["has_diagnostics"])}
 
 
-def get_feedback_diagnostics(path: Path, receipt: int) -> dict | None:
+def get_feedback_record(path: Path, receipt: int) -> dict | None:
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as database:
         database.row_factory = sqlite3.Row
-        if "diagnostics" not in feedback_columns(database):
-            return None
+        columns = feedback_columns(database)
+        category = "category" if "category" in columns else f"'{DEFAULT_CATEGORY}' AS category"
+        diagnostics = "diagnostics" if "diagnostics" in columns else "NULL AS diagnostics"
         row = database.execute(
-            "SELECT id, received_at, category, title, suggestion, diagnostics FROM feedback "
-            "WHERE id = ? AND diagnostics IS NOT NULL", (receipt,),
+            f"SELECT id, received_at, {category}, title, suggestion, {diagnostics} FROM feedback WHERE id = ?",
+            (receipt,),
         ).fetchone()
-        return {**dict(row), "diagnostics": json.loads(row["diagnostics"])} if row else None
+        if row is None:
+            return None
+        raw = row["diagnostics"]
+        return {**dict(row), "diagnostics": json.loads(raw) if raw is not None else None}
+
+
+def get_feedback_diagnostics(path: Path, receipt: int) -> dict | None:
+    record = get_feedback_record(path, receipt)
+    return record if record is not None and record["diagnostics"] is not None else None
 
 
 def read_feedback_json(

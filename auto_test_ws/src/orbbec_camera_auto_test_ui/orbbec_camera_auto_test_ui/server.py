@@ -32,11 +32,15 @@ from orbbec_camera_auto_test.core.transport_build import ensure_transport_setup
 from orbbec_camera_auto_test.core.transport_config import prepare_transport_config, read_transport_config
 from orbbec_camera_auto_test.runners.transport import _package_share
 from orbbec_camera_auto_test.profile.merger import load_merged_profile_data
+from .agent import (
+    ANALYZE_PATH, ANALYZE_STREAM_PATH, MAX_MESSAGE_CHARS, PET_SPRITE_PATH, AgentSettings, agent_config_dir,
+    agent_settings, analyze, read_history, stream_analysis,
+)
 from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
     CAPTURE_PATH, INBOX_PAGE_SIZE, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS,
     TASK_SUMMARY_PATH, FeedbackError, default_database, forward_submission, get_feedback_diagnostics,
-    list_feedback, read_feedback_json, read_submission,
+    get_feedback_record, list_feedback, read_feedback_json, read_field, read_submission,
 )
 from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info
 from .file_preview import (
@@ -618,7 +622,10 @@ class UiHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
-        if parsed.path in {"/", "/feedback"} or parsed.path.startswith("/static/"):
+        if parsed.path == PET_SPRITE_PATH and self._local_agent_pet() is None:
+            self.send_response(HTTPStatus.NOT_FOUND)
+            self.end_headers()
+        elif parsed.path in {"/", "/feedback"} or parsed.path.startswith("/static/"):
             self.send_response(HTTPStatus.OK)
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -645,6 +652,74 @@ class UiHandler(BaseHTTPRequestHandler):
     def _feedback_local_client(self) -> bool:
         request_site = self.headers.get("Sec-Fetch-Site")
         return self._local_client() and request_site in {None, "none", "same-origin"}
+
+    def _local_agent_pet(self) -> Path | None:
+        if not self._feedback_local_client():
+            return None
+        sprite = agent_config_dir() / "agent-pet.webp"
+        return sprite if sprite.is_file() else None
+
+    def _analyze_agent_request(self, *, stream: bool) -> None:
+        if not self._feedback_local_client():
+            raise FeedbackError(HTTPStatus.FORBIDDEN, "请在测试工具的本机主页面打开测试助手。")
+        payload = read_feedback_json(self, require_origin=True, limit=220_000)
+        question = read_field(payload.get("question", ""), MAX_MESSAGE_CHARS)
+        history = read_history(payload.get("history", []))
+        receipt = payload.get("feedback_id")
+        if not question and receipt is None:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "请输入问题或选择一条反馈。")
+        settings = agent_settings()
+        if settings is None:
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "请先在测试工具服务端配置模型服务。")
+        record = None
+        if receipt is not None:
+            if type(receipt) is not int or not 0 < receipt < 2**63:
+                raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈编号无效。")
+            path = default_database()
+            try:
+                record = get_feedback_record(path, receipt) if path.is_file() else None
+            except (sqlite3.Error, json.JSONDecodeError) as exc:
+                raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取所选反馈。") from exc
+            if record is None:
+                raise FeedbackError(HTTPStatus.NOT_FOUND, "所选反馈已不存在，请刷新反馈列表。")
+        if stream:
+            self._send_agent_stream(settings, question, record, history)
+        else:
+            self._send_json(analyze(settings, question, record, history))
+
+    def _write_agent_event(self, event: dict) -> bool:
+        try:
+            line = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+            self.wfile.write(line.encode("utf-8"))
+            self.wfile.flush()
+        except OSError:
+            return False
+        return True
+
+    def _send_agent_stream(
+        self, settings: AgentSettings, question: str, record: dict | None, history: list[dict[str, str]],
+    ) -> None:
+        started = False
+        try:
+            with stream_analysis(settings, question, record, history) as events:
+                self.close_connection = True
+                try:
+                    self.connection.settimeout(30)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                except OSError:
+                    return
+                started = True
+                for event in events:
+                    if not self._write_agent_event(event):
+                        return
+        except FeedbackError as exc:
+            if not started:
+                raise
+            self._write_agent_event({"type": "error", "error": str(exc)})
 
     def _send_feedback_inbox(self, cursor: str | None) -> None:
         if not self._feedback_local_client():
@@ -725,6 +800,17 @@ class UiHandler(BaseHTTPRequestHandler):
                     self._send_json({"runs": [
                         {key: run[key] for key in ("run_id", "status")} for run in list_runs(limit=30)["runs"]
                     ]})
+            elif path == PET_SPRITE_PATH:
+                sprite = self._local_agent_pet()
+                if sprite is None:
+                    raise FileNotFoundError(path)
+                self._send_bytes(sprite.read_bytes(), content_type="image/webp")
+            elif path == "/static/assets/agent-avatar.webp" and self._feedback_local_client():
+                try:
+                    avatar = (agent_config_dir() / "agent-avatar.webp").read_bytes()
+                except OSError:
+                    avatar = _read_asset(path.lstrip("/"))
+                self._send_bytes(avatar, content_type="image/webp")
             elif path.startswith("/static/"):
                 asset_path = path.lstrip("/")
                 content_type = mimetypes.guess_type(asset_path)[0] or "application/octet-stream"
@@ -739,6 +825,8 @@ class UiHandler(BaseHTTPRequestHandler):
                         "config_path": str(CONFIG_PATH),
                         "setup_defaults": setup_defaults(),
                         "feedback_inbox_available": self._local_client() and default_database().is_file(),
+                        "agent_available": self._feedback_local_client() and agent_settings() is not None,
+                        "agent_pet_available": self._local_agent_pet() is not None,
                     }
                 )
                 self._send_json(config)
@@ -776,6 +864,9 @@ class UiHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         try:
+            if parsed.path in {ANALYZE_PATH, ANALYZE_STREAM_PATH}:
+                self._analyze_agent_request(stream=parsed.path == ANALYZE_STREAM_PATH)
+                return
             if parsed.path in SUBMISSION_PATHS:
                 submission = read_submission(self, require_origin=True)
                 receipt = forward_submission(submission)

@@ -1,18 +1,19 @@
 from contextlib import closing, contextmanager
 from functools import partial
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sqlite3
 import threading
 
 from orbbec_camera_auto_test_ui import feedback
 from orbbec_camera_auto_test_ui import feedback_diagnostics, server
+from orbbec_camera_auto_test_ui.agent import ANALYZE_PATH, ANALYZE_STREAM_PATH, MAX_SUMMARY_CHARS, PET_SPRITE_PATH
 from orbbec_camera_auto_test_ui.feedback import (
     ATTACHED_ISSUE_PATH, CAPTURE_PATH, DEFAULT_CATEGORY, INBOX_PAGE_SIZE, INBOX_PATH, MAX_BYTES,
     SSH_INFO_PATH, SUBMIT_PATH, SUMMARY_MAX_BYTES, TASK_SUMMARY_PATH, TEST_ISSUE_PATH, list_feedback,
 )
-from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler, init_database
+from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler, init_database, save_submission
 from orbbec_camera_auto_test_ui.server import UiHandler
 
 
@@ -36,6 +37,206 @@ def request(port, method, path, *, body=None, headers=None):
         return response.status, response.read()
     finally:
         connection.close()
+
+
+def test_agent_avatar_override_is_only_served_to_local_ui(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    avatar_path = "/static/assets/agent-avatar.webp"
+    with serve(UiHandler) as ui:
+        status, bundled = request(ui, "GET", avatar_path)
+        assert status == 200 and bundled
+        override = tmp_path / "orbbec-auto-test" / "agent-avatar.webp"
+        override.parent.mkdir()
+        override.write_bytes(b"local avatar")
+        assert request(ui, "GET", avatar_path) == (200, b"local avatar")
+        assert request(ui, "GET", avatar_path, headers={"Host": "test.example"}) == (200, bundled)
+
+
+def test_agent_pet_sprite_is_only_served_to_local_ui(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    with serve(UiHandler) as ui:
+        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_pet_available"] is False
+        assert request(ui, "GET", PET_SPRITE_PATH)[0] == 404
+
+        sprite = tmp_path / "orbbec-auto-test" / "agent-pet.webp"
+        sprite.parent.mkdir()
+        sprite.write_bytes(b"local sprite")
+        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_pet_available"] is True
+        assert request(ui, "GET", PET_SPRITE_PATH) == (200, b"local sprite")
+        assert request(ui, "HEAD", PET_SPRITE_PATH) == (200, b"")
+
+        for headers in ({"Host": "test.example"}, {"Sec-Fetch-Site": "cross-site"}):
+            config = json.loads(request(ui, "GET", "/api/config", headers=headers)[1])
+            assert config["agent_pet_available"] is False
+            assert request(ui, "GET", PET_SPRITE_PATH, headers=headers)[0] == 404
+            assert request(ui, "HEAD", PET_SPRITE_PATH, headers=headers)[0] == 404
+
+
+def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monkeypatch):
+    database = tmp_path / "feedback.sqlite3"
+    init_database(database)
+    markdown = "# 测试报告\n" + "a" * MAX_SUMMARY_CHARS + "\n结果：丢帧"
+    receipt = save_submission(database, feedback.FeedbackSubmission(
+        "a" * 32, "传输延迟", "检查丢帧", "test_issue", {
+            "schema_version": 2,
+            "ssh": {"host": "private-test-host", "username": "tester", "port": 22},
+            "task": {"run_id": "latency_run"},
+            "summary": {"filename": "summary.md", "content": markdown},
+        },
+    ))
+    monkeypatch.setenv("ORBBEC_FEEDBACK_DATABASE", str(database))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    calls = []
+
+    class Gateway(BaseHTTPRequestHandler):
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            calls.append((self.path, self.headers.get("Authorization"), payload))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"content": [
+                {"type": "thinking", "thinking": "hidden"},
+                {"type": "text", "text": "优先检查丢帧。"},
+            ]}).encode())
+
+    with serve(Gateway) as gateway, serve(UiHandler) as ui:
+        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_available"] is False
+        config = tmp_path / "orbbec-auto-test" / "agent.json"
+        config.parent.mkdir()
+        config.write_text(json.dumps({
+            "base_url": f"http://127.0.0.1:{gateway}", "auth_token": "test-token", "model": "test-model",
+        }))
+        status, body = request(ui, "GET", "/api/config")
+        assert status == 200 and json.loads(body)["agent_available"] is True
+        assert b"test-token" not in body
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
+        data = json.dumps({"feedback_id": receipt})
+        assert request(ui, "POST", ANALYZE_PATH, body=data, headers={
+            **headers, "Origin": "http://example.test",
+        })[0] == 403
+        assert request(ui, "POST", ANALYZE_PATH, body="{}", headers=headers)[0] == 400
+        invalid_history = json.dumps({"question": "测试", "history": [None]})
+        assert request(ui, "POST", ANALYZE_PATH, body=invalid_history, headers=headers)[0] == 400
+        assert request(ui, "POST", ANALYZE_PATH, body='{"feedback_id":999}', headers=headers)[0] == 404
+        assert not calls
+        assert request(ui, "POST", ANALYZE_PATH, body='{"question":"ROS 2?"}', headers=headers)[0] == 200
+        followup = json.dumps({"feedback_id": receipt, "history": [
+            {"question": "ROS 2?", "answer": "优先检查丢帧。"},
+        ]})
+        status, body = request(ui, "POST", ANALYZE_PATH, body=followup, headers=headers)
+        assert status == 200 and json.loads(body) == {"answer": "优先检查丢帧。", "truncated": False}
+
+    path, auth, payload = calls[0]
+    assert (path, auth, payload["model"]) == ("/v1/messages", "Bearer test-token", "test-model")
+    assert json.loads(payload["messages"][0]["content"]) == {"question": "ROS 2?"}
+    messages = calls[1][2]["messages"]
+    assert messages[:2] == [
+        {"role": "user", "content": "ROS 2?"},
+        {"role": "assistant", "content": "优先检查丢帧。"},
+    ]
+    context = json.loads(messages[-1]["content"])["feedback"]
+    assert (context["id"], context["title"], context["suggestion"], context["task"]["run_id"]) == (
+        receipt, "传输延迟", "检查丢帧", "latency_run",
+    )
+    assert "ssh" not in context and "private-test-host" not in json.dumps(context)
+    assert context["summary.md"].startswith("# 测试报告\n")
+    assert "报告中段已省略" in context["summary.md"]
+    assert context["summary.md"].endswith("结果：丢帧")
+
+
+def test_agent_stream_relays_text_before_gateway_finishes(monkeypatch):
+    release = threading.Event()
+    calls = []
+
+    class Gateway(BaseHTTPRequestHandler):
+        def event(self, kind, **payload):
+            data = json.dumps({"type": kind, **payload}, ensure_ascii=False)
+            self.wfile.write(f"event: {kind}\r\ndata: {data}\r\n\r\n".encode())
+            self.wfile.flush()
+
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            calls.append((self.path, self.headers["Authorization"], self.headers["Accept"], payload))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            self.event("message_start")
+            self.event("content_block_start", index=0, content_block={"type": "thinking", "thinking": "private"})
+            self.event("content_block_delta", index=0, delta={"type": "thinking_delta", "thinking": "private"})
+            self.event("ping")
+            self.event("content_block_start", index=1, content_block={"type": "text", "text": ""})
+            self.event("content_block_delta", index=1, delta={"type": "text_delta", "text": "首先"})
+            assert release.wait(5)
+            self.event("content_block_delta", index=1, delta={"type": "text_delta", "text": "检查曝光。"})
+            self.event("content_block_start", index=2, content_block={"type": "text", "text": "再检查帧率。"})
+            self.event("message_delta", delta={"stop_reason": "max_tokens"})
+            self.event("message_stop")
+
+    with serve(Gateway) as gateway, serve(UiHandler) as ui:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
+        monkeypatch.setenv("ANTHROPIC_MODEL", "test-model")
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
+        data = json.dumps({"question": "怎么排查丢帧？", "history": [{"question": "你好", "answer": "你好！"}]})
+        assert request(ui, "POST", ANALYZE_STREAM_PATH, body=data, headers={
+            **headers, "Origin": "http://example.test",
+        })[0] == 403
+        assert request(ui, "POST", ANALYZE_STREAM_PATH, body='{"feedback_id":-1}', headers=headers)[0] == 400
+        try:
+            with closing(HTTPConnection("127.0.0.1", ui, timeout=3)) as connection:
+                connection.request("POST", ANALYZE_STREAM_PATH, data, headers)
+                with closing(connection.getresponse()) as response:
+                    assert response.status == 200
+                    assert response.getheader("Content-Type") == "application/x-ndjson; charset=utf-8"
+                    assert json.loads(response.readline()) == {"type": "delta", "text": "首先"}
+                    assert request(ui, "POST", ANALYZE_PATH, body=data, headers=headers)[0] == 429
+                    release.set()
+                    assert [json.loads(line) for line in response] == [
+                        {"type": "delta", "text": "检查曝光。"},
+                        {"type": "delta", "text": "\n\n再检查帧率。"},
+                        {"type": "done", "truncated": True},
+                    ]
+        finally:
+            release.set()
+
+    [(path, token, accept, payload)] = calls
+    assert (path, token, accept) == ("/v1/messages", "Bearer test-token", "text/event-stream")
+    assert payload["model"] == "test-model" and payload["stream"] is True
+    assert payload["messages"][:2] == [
+        {"role": "user", "content": "你好"}, {"role": "assistant", "content": "你好！"},
+    ]
+    assert json.loads(payload["messages"][2]["content"]) == {"question": "怎么排查丢帧？"}
+
+
+def test_agent_stream_reports_gateway_interruptions_and_releases_lock(monkeypatch):
+    class Gateway(BaseHTTPRequestHandler):
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            question = json.loads(payload["messages"][-1]["content"])["question"]
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json" if question == "non-stream" else "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"type":"content_block_delta","index":0,\n'
+                             b'data: "delta":{"type":"text_delta","text":"partial"}}\n\n')
+            if question == "error":
+                self.wfile.write(b'event: error\ndata: {"error":{"message":"private upstream details"}}\n\n')
+
+    with serve(Gateway) as gateway, serve(UiHandler) as ui:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
+        for question in ("error", "early-eof"):
+            status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=json.dumps({"question": question}),
+                                   headers=headers)
+            assert status == 200
+            first, last = [json.loads(line) for line in body.splitlines()]
+            assert first == {"type": "delta", "text": "partial"}
+            assert last["type"] == "error" and last["error"]
+            assert b"private upstream details" not in body
+        status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body='{"question":"non-stream"}', headers=headers)
+        assert status == 502 and "没有返回流式回复" in json.loads(body)["error"]
 
 
 def test_database_path_prefers_checkout_and_preserves_legacy_data(tmp_path, monkeypatch):

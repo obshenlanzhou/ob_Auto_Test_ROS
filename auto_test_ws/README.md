@@ -117,6 +117,20 @@ ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_te
 ./run_feedback_server.sh --list
 ```
 
+## 主页面测试助手
+
+从运行测试工具的电脑打开本机 Web UI，点击主页面右下角的头像打开对话。输入问题，或展开输入框上方的「关联反馈」选择一条近期反馈，再点击「发送」。追问时会携带当前对话最近四轮消息。点击「新对话」可清空当前记录。
+
+点击聊天框顶部的「全屏」可扩大阅读区域，点击「退出全屏」或按 Esc 可回到悬浮聊天框。
+
+使用 Wall‑E 时，可以拖动机器人到页面任一位置。右键点击机器人或点击对话里的「动作」，可预览九种动作。等待回复、收到回复和测试运行时，机器人会切换动作。
+
+选择反馈后，工具将反馈描述、测试任务和 `summary.md` 随问题发送给模型服务。较长的报告保留首尾内容。回复会随生成进度在对话中逐步显示，并支持 Markdown 排版。
+
+将 Petdex 原始雪碧图保存为 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent-pet.webp`，页面会直接读取其中的动作帧。也可以将 WebP 头像保存为同目录下的 `agent-avatar.webp`，用于没有雪碧图的页面。
+
+在 Web UI 的服务端设置 `ANTHROPIC_BASE_URL` 和 `ANTHROPIC_AUTH_TOKEN` 即可启用。也可以在 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent.json` 中设置 `base_url`、`auth_token` 和可选的 `model`，将文件权限设为 `600`。环境变量优先，使用 `ANTHROPIC_MODEL` 可覆盖默认模型 `claude-sonnet-4-6`。
+
 ## 环境
 
 默认 ROS 环境：

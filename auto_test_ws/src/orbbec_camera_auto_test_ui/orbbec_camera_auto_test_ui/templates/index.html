@@ -665,6 +665,78 @@
           </section>
         </div>
       </section>
+      <aside id="agentWidget" class="agent-widget" aria-label="测试助手">
+        <section id="agentPanel" class="panel agent-panel" role="dialog" aria-labelledby="agentTitle" hidden>
+          <header class="agent-header">
+            <div class="agent-identity">
+              <span class="agent-portrait" aria-hidden="true"></span>
+              <h2 id="agentTitle">测试助手</h2>
+            </div>
+            <div class="agent-header-actions">
+              <button type="button" id="showAgentPetActions" aria-controls="agentPetActions" aria-expanded="false" hidden>动作</button>
+              <button type="button" id="resetAgent" disabled>新对话</button>
+              <button type="button" id="toggleAgentFullscreen" class="agent-fullscreen-toggle" aria-controls="agentPanel" aria-pressed="false">全屏</button>
+              <button type="button" class="agent-close" id="closeAgent" aria-label="收起对话">×</button>
+            </div>
+          </header>
+          <div class="agent-chat-body">
+            <div class="agent-messages" id="agentMessages" tabindex="-1" aria-label="对话内容">
+              <div id="agentWelcome" class="agent-welcome">
+                <span class="agent-portrait" aria-hidden="true"></span>
+                <strong>需要排查什么？</strong>
+                <p>可以询问相机、ROS 或测试报告，也可以关联反馈。</p>
+              </div>
+              <div class="agent-transcript" id="agentTranscript" role="log" aria-label="对话记录"></div>
+              <div class="agent-typing" id="agentTyping" role="status" hidden>
+                <span class="agent-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                正在分析
+              </div>
+            </div>
+            <button type="button" class="agent-jump-latest" id="agentJumpLatest" hidden>↓ 查看最新</button>
+          </div>
+          <form id="agentForm" class="agent-form">
+            <div id="agentContext" class="agent-context" hidden>
+              <details id="agentContextPicker" class="agent-context-picker">
+                <summary id="agentContextSummary">
+                  <span class="agent-context-icon" aria-hidden="true">＋</span>
+                  <span id="agentContextLabel">关联反馈</span>
+                  <span class="agent-context-chevron" aria-hidden="true"></span>
+                </summary>
+                <div class="agent-context-controls">
+                  <div class="agent-feedback-picker">
+                    <select id="agentFeedback" aria-label="关联近期反馈" aria-describedby="agentFeedbackNote" disabled>
+                      <option value="">不关联反馈</option>
+                    </select>
+                    <button type="button" class="icon-button" id="refreshAgentFeedback" title="刷新反馈列表" aria-label="刷新反馈列表">↻</button>
+                  </div>
+                  <p class="field-note" id="agentFeedbackNote"></p>
+                </div>
+              </details>
+              <button type="button" class="agent-context-clear" id="clearAgentFeedback" aria-label="移除关联反馈" hidden>×</button>
+            </div>
+            <div class="agent-composer">
+              <textarea id="agentQuestion" rows="2" maxlength="4000" aria-label="给测试助手发消息" placeholder="输入问题…" disabled></textarea>
+              <button type="submit" class="primary" id="submitAgent" disabled>发送</button>
+            </div>
+            <p class="field-note agent-status" id="agentStatus" role="status">正在加载测试助手…</p>
+          </form>
+        </section>
+        <button type="button" class="agent-trigger" id="openAgent" aria-controls="agentPanel" aria-expanded="false" aria-haspopup="dialog" aria-label="测试助手对话" hidden>
+          <img id="agentAvatar" data-src="/static/assets/agent-avatar.webp" alt="" draggable="false" hidden />
+          <span id="agentPetSprite" class="agent-pet-sprite" aria-hidden="true" hidden></span>
+        </button>
+        <section id="agentPetActions" class="panel agent-pet-actions" aria-label="动作预览" hidden>
+          <button type="button" data-pet-action="idle">待机</button>
+          <button type="button" data-pet-action="run-right">向右跑</button>
+          <button type="button" data-pet-action="run-left">向左跑</button>
+          <button type="button" data-pet-action="waving">挥手</button>
+          <button type="button" data-pet-action="jumping">跳跃</button>
+          <button type="button" data-pet-action="failed">失败</button>
+          <button type="button" data-pet-action="waiting">等待</button>
+          <button type="button" data-pet-action="running">运行</button>
+          <button type="button" data-pet-action="review">查看结果</button>
+        </section>
+      </aside>
     </main>
 
     <dialog class="exit-code-dialog camera-plan-dialog" id="transportCameraDialog" aria-labelledby="transportCameraDialogTitle">
@@ -845,6 +917,7 @@
       </form>
     </dialog>
 
+    <script src="/static/agent-pet.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

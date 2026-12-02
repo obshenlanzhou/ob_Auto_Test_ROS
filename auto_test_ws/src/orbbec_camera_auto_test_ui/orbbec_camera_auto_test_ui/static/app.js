@@ -2989,6 +2989,7 @@ async function loadConfig() {
   const config = await api("/api/config");
   state.config = config;
   $("feedbackViews").hidden = !config.feedback_inbox_available;
+  updateAgentControls(config);
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
   $("rosVersion").value = config.ros_version || "2";
@@ -3042,6 +3043,7 @@ async function pollStatus() {
   try {
     const payload = await api(`/api/status?offset=${state.logOffset}`);
     setStatus(payload.status || "idle");
+    agentPet.updateRun(payload);
     if (payload.run_id) {
       $("runMeta").textContent = `${payload.run_id} ${payload.exit_code === null ? "" : `exit=${payload.exit_code}`}`;
       $("currentRunId").textContent = payload.run_id;
@@ -3685,6 +3687,7 @@ function renderMarkdown(source) {
     if (listMatch) {
       const ordered = /\d+\./.test(listMatch[1]);
       const list = document.createElement(ordered ? "ol" : "ul");
+      if (ordered) list.start = Number.parseInt(listMatch[1], 10);
       while (index < lines.length) {
         const itemMatch = lines[index].match(/^\s*([-+*]|\d+\.)\s+(.+)$/);
         if (!itemMatch || /\d+\./.test(itemMatch[1]) !== ordered) break;
@@ -3959,14 +3962,393 @@ function showFeedbackView(showInbox) {
   }
 }
 
+const agentHistory = [];
+const AGENT_HISTORY_LIMIT = 4;
+const AGENT_SCROLL_THRESHOLD = 48;
+const AGENT_STREAM_LIMIT = 2 * 1024 * 1024;
+const AGENT_RENDER_INTERVAL = 80;
+let agentPet;
+let agentSavedScrollTop = 0;
+let agentClosedAtLatest = true;
+let agentReplyToReveal = null;
+let agentCoveredElements = [];
+
+function isAgentFullscreen() {
+  return $("agentWidget").classList.contains("is-chat-fullscreen");
+}
+
+function setAgentFullscreen(fullscreen) {
+  const widget = $("agentWidget");
+  const panel = $("agentPanel");
+  if (panel.hidden || fullscreen === isAgentFullscreen()) return;
+
+  const messages = $("agentMessages");
+  const atLatest = isAgentNearLatest();
+  const viewportTop = messages.getBoundingClientRect().top;
+  const anchor = !atLatest && Array.from(messages.querySelectorAll(
+    ".agent-message-user, .agent-message-answer > .markdown-body > *, .agent-message-answer > pre, .agent-typing:not([hidden])"
+  )).find(block => block.getBoundingClientRect().bottom > viewportTop);
+  const offset = anchor ? anchor.getBoundingClientRect().top - viewportTop : 0;
+  const previousScroll = messages.scrollTop;
+  agentPet.closeActions(false);
+
+  widget.classList.toggle("is-chat-fullscreen", fullscreen);
+  const toggle = $("toggleAgentFullscreen");
+  toggle.textContent = fullscreen ? "退出全屏" : "全屏";
+  toggle.setAttribute("aria-pressed", String(fullscreen));
+  const actions = $("agentPetActions");
+  if (fullscreen) {
+    panel.setAttribute("aria-modal", "true");
+    panel.append(actions);
+    agentCoveredElements = Array.from(widget.parentElement.children).filter(element => element !== widget && !element.inert);
+    for (const element of agentCoveredElements) element.inert = true;
+  } else {
+    panel.removeAttribute("aria-modal");
+    widget.append(actions);
+    for (const element of agentCoveredElements) element.inert = false;
+    agentCoveredElements = [];
+  }
+  agentPet.positionOverlays();
+  if (atLatest) {
+    scrollAgentMessages();
+  } else if (anchor) {
+    const bounds = anchor.getBoundingClientRect();
+    messages.scrollTop += bounds.top - messages.getBoundingClientRect().top - Math.max(offset, 1 - bounds.height);
+  } else {
+    messages.scrollTop = previousScroll;
+  }
+  updateAgentJumpButton();
+  if (!panel.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+}
+
+function updateAgentControls(config) {
+  const available = config.agent_available;
+  agentPet.configure(config.agent_pet_available);
+  $("agentQuestion").disabled = $("submitAgent").disabled = !available;
+  $("agentStatus").textContent = available ? "" : "请在已配置测试助手的电脑上打开本机页面。";
+  $("agentContext").hidden = !available || !config.feedback_inbox_available;
+  if (!$("agentPanel").hidden && !$("agentContext").hidden) loadAgentFeedback();
+}
+
+function showAgent(open) {
+  const messages = $("agentMessages");
+  if (!open) {
+    setAgentFullscreen(false);
+    agentSavedScrollTop = messages.scrollTop;
+    agentClosedAtLatest = isAgentNearLatest();
+  }
+  $("agentPanel").hidden = !open;
+  $("openAgent").setAttribute("aria-expanded", String(open));
+  if (!open) {
+    agentPet.closeActions(false);
+    $("openAgent").focus({ preventScroll: true });
+    return;
+  }
+  agentPet.positionOverlays();
+  if (!$("agentContext").hidden) loadAgentFeedback();
+  if (agentReplyToReveal) {
+    revealAgentReply(agentReplyToReveal);
+    agentReplyToReveal = null;
+  } else {
+    messages.scrollTop = agentSavedScrollTop;
+    updateAgentJumpButton();
+  }
+  ($("agentQuestion").disabled ? $("closeAgent") : $("agentQuestion")).focus({ preventScroll: true });
+}
+
+function updateAgentFeedbackSelection() {
+  const select = $("agentFeedback");
+  $("agentContextLabel").textContent = select.value ? select.selectedOptions[0].textContent : "关联反馈";
+  $("clearAgentFeedback").hidden = !select.value;
+}
+
+async function loadAgentFeedback() {
+  const select = $("agentFeedback");
+  const refresh = $("refreshAgentFeedback");
+  const note = $("agentFeedbackNote");
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  try {
+    const { entries } = await api("/api/feedback/inbox");
+    const previous = select.value;
+    select.replaceChildren(new Option("不关联反馈", ""));
+    for (const entry of entries) {
+      select.add(new Option(`#${entry.id} · ${entry.title}`, entry.id));
+    }
+    select.value = entries.some(entry => String(entry.id) === previous) ? previous : "";
+    updateAgentFeedbackSelection();
+    select.disabled = entries.length === 0;
+    note.textContent = entries.length
+      ? "所选反馈的描述、任务和报告将随问题发送给模型服务。"
+      : "暂无反馈可供关联。";
+  } catch (error) {
+    note.textContent = error.message || "读取反馈列表失败。";
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+function isAgentNearLatest() {
+  const viewport = $("agentMessages");
+  return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= AGENT_SCROLL_THRESHOLD;
+}
+
+function updateAgentJumpButton() {
+  if (!$("agentPanel").hidden) $("agentJumpLatest").hidden = isAgentNearLatest();
+}
+
+function scrollAgentMessages() {
+  const messages = $("agentMessages");
+  messages.scrollTop = messages.scrollHeight;
+  updateAgentJumpButton();
+}
+
+function revealAgentReply(reply) {
+  const viewport = $("agentMessages");
+  const { paddingTop, paddingBottom } = getComputedStyle(viewport);
+  const inset = Number.parseFloat(paddingTop);
+  const visibleHeight = viewport.clientHeight - inset - Number.parseFloat(paddingBottom);
+  if (reply.offsetHeight <= visibleHeight) {
+    scrollAgentMessages();
+    return;
+  }
+  viewport.scrollTop += reply.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop - inset;
+  updateAgentJumpButton();
+}
+
+function setAgentStatus(message, error = false) {
+  const status = $("agentStatus");
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function resetAgentConversation() {
+  agentHistory.length = 0;
+  agentReplyToReveal = null;
+  $("agentTranscript").replaceChildren();
+  $("agentWelcome").hidden = false;
+  $("agentContextPicker").open = false;
+  $("agentFeedback").value = "";
+  updateAgentFeedbackSelection();
+  setAgentStatus("");
+  $("agentQuestion").value = "";
+  $("agentQuestion").focus({ preventScroll: true });
+  $("resetAgent").disabled = true;
+  scrollAgentMessages();
+}
+
+async function streamAgentReply(request, receiveText) {
+  const interrupted = "回复连接中断，请重新发送。";
+  const invalidResponse = "收到的回复格式无效，请重新发送。";
+  const response = await fetch("/api/agent/analyze/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/x-ndjson" },
+    body: JSON.stringify(request),
+  }).catch(() => {
+    throw new Error(interrupted);
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.error || "回复失败，请重新发送。");
+  }
+  if (!response.body || !/^application\/x-ndjson(?:\s*;|$)/i.test(response.headers.get("Content-Type"))) {
+    throw new Error(invalidResponse);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let pending = "";
+  let bytesRead = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read().catch(() => {
+        throw new Error(interrupted);
+      });
+      if (done) throw new Error(interrupted);
+      bytesRead += value.byteLength;
+      if (bytesRead > AGENT_STREAM_LIMIT) throw new Error("回复超过大小限制，请重新发送。");
+      try {
+        pending += decoder.decode(value, { stream: true });
+      } catch (_) {
+        throw new Error(invalidResponse);
+      }
+      let newline = pending.indexOf("\n");
+      while (newline !== -1) {
+        const line = pending.slice(0, newline);
+        pending = pending.slice(newline + 1);
+        if (line.trim()) {
+          let event;
+          try {
+            event = JSON.parse(line);
+          } catch (_) {
+            throw new Error(invalidResponse);
+          }
+          if (event?.type === "delta" && typeof event.text === "string") {
+            if (event.text) receiveText(event.text);
+          } else if (event?.type === "done" && typeof event.truncated === "boolean") {
+            return event.truncated;
+          } else if (event?.type === "error") {
+            throw new Error(event.error || interrupted);
+          } else {
+            throw new Error(invalidResponse);
+          }
+        }
+        newline = pending.indexOf("\n");
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+async function submitAgentAnalysis(event) {
+  event.preventDefault();
+  const button = $("submitAgent");
+  if (button.disabled) return;
+  const input = $("agentQuestion");
+  const select = $("agentFeedback");
+  const draft = input.value;
+  const question = draft.trim();
+  const feedbackId = $("agentContext").hidden ? "" : select.value;
+  $("agentContextPicker").open = false;
+  if (!question && !feedbackId) {
+    setAgentStatus("请输入问题或选择一条反馈。", true);
+    input.focus({ preventScroll: true });
+    return;
+  }
+  const message = question || "请分析这条反馈并建议后续处理步骤。";
+  const bubble = document.createElement("article");
+  bubble.className = "agent-message-user";
+  bubble.setAttribute("aria-label", "你的消息");
+  bubble.textContent = message;
+  if (feedbackId) {
+    const context = document.createElement("small");
+    context.textContent = select.selectedOptions[0].textContent;
+    bubble.append(context);
+  }
+  const transcript = $("agentTranscript");
+  const typing = $("agentTyping");
+  transcript.append(bubble);
+  $("agentWelcome").hidden = true;
+  typing.hidden = false;
+  input.value = "";
+  input.focus({ preventScroll: true });
+  button.disabled = $("resetAgent").disabled = true;
+  setAgentStatus("");
+  scrollAgentMessages();
+  agentPet.setReplyState("waiting");
+  const answer = document.createElement("article");
+  answer.className = "agent-message-answer";
+  answer.setAttribute("aria-label", "测试助手的回复");
+  answer.setAttribute("aria-busy", "true");
+  let answerText = "";
+  let renderedText = "";
+  let renderTimer = null;
+  const renderAnswer = () => {
+    renderTimer = null;
+    if (!answerText.trim() || answerText === renderedText) return;
+    const closed = $("agentPanel").hidden;
+    const followReply = closed ? agentClosedAtLatest : isAgentNearLatest();
+    answer.replaceChildren(feedbackReportPreview(answerText));
+    renderedText = answerText;
+    if (!answer.isConnected) {
+      typing.hidden = true;
+      transcript.append(answer);
+    }
+    if (followReply) {
+      if (closed) agentReplyToReveal = answer;
+      else scrollAgentMessages();
+    }
+    updateAgentJumpButton();
+  };
+  try {
+    const truncated = await streamAgentReply({
+      question: message,
+      feedback_id: feedbackId ? Number(feedbackId) : null,
+      history: agentHistory,
+    }, (delta) => {
+      answerText += delta;
+      if (!answer.isConnected) renderAnswer();
+      else if (renderTimer === null) renderTimer = setTimeout(renderAnswer, AGENT_RENDER_INTERVAL);
+    });
+    answerText = answerText.trim();
+    if (!answerText) throw new Error("没有收到可显示的回复，请重新发送。");
+    clearTimeout(renderTimer);
+    renderAnswer();
+    answer.removeAttribute("aria-busy");
+    agentHistory.push({
+      question: message,
+      answer: answerText.slice(0, 4000).replace(/[\uD800-\uDBFF]$/, ""),
+    });
+    if (agentHistory.length > AGENT_HISTORY_LIMIT) agentHistory.shift();
+    agentPet.setReplyState("review");
+    if (truncated) setAgentStatus("回答达到长度上限，可以发送消息请助手继续。");
+  } catch (error) {
+    bubble.remove();
+    answer.remove();
+    if (agentReplyToReveal === answer) agentReplyToReveal = null;
+    $("agentContextPicker").open = false;
+    if (!input.value) input.value = draft;
+    agentPet.setReplyState("failed");
+    $("agentWelcome").hidden = agentHistory.length > 0;
+    setAgentStatus(error.message || "回复失败，请重新发送。", true);
+  } finally {
+    clearTimeout(renderTimer);
+    typing.hidden = true;
+    button.disabled = false;
+    $("resetAgent").disabled = agentHistory.length === 0;
+    updateAgentJumpButton();
+  }
+}
+
 async function init() {
   initTheme();
+  agentPet = mountAgentPet();
   setStatus("idle");
   const initialWorkspace =
     new URLSearchParams(window.location.search).get("workspace") === "standalone"
       ? "standalone"
       : "framework";
   switchWorkspace(initialWorkspace, false);
+  $("openAgent").addEventListener("click", (event) => {
+    if (agentPet.acceptClick(event)) showAgent($("agentPanel").hidden);
+  });
+  $("closeAgent").addEventListener("click", () => showAgent(false));
+  $("toggleAgentFullscreen").addEventListener("click", () => setAgentFullscreen(!isAgentFullscreen()));
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden) return;
+    if (!isAgentFullscreen() && !$("agentWidget").contains(event.target)) return;
+    event.preventDefault();
+    if ($("agentContextPicker").open) {
+      $("agentContextPicker").open = false;
+      $("agentContextSummary").focus({ preventScroll: true });
+    } else if (isAgentFullscreen()) {
+      setAgentFullscreen(false);
+    } else {
+      showAgent(false);
+    }
+  });
+  $("resetAgent").addEventListener("click", resetAgentConversation);
+  $("agentForm").addEventListener("submit", submitAgentAnalysis);
+  $("agentQuestion").addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      if (!$("submitAgent").disabled) $("agentForm").requestSubmit();
+    }
+  });
+  $("agentFeedback").addEventListener("change", updateAgentFeedbackSelection);
+  $("clearAgentFeedback").addEventListener("click", () => {
+    $("agentFeedback").value = "";
+    updateAgentFeedbackSelection();
+    $("agentContextSummary").focus({ preventScroll: true });
+  });
+  $("refreshAgentFeedback").addEventListener("click", loadAgentFeedback);
+  $("agentJumpLatest").addEventListener("click", () => {
+    scrollAgentMessages();
+    $("agentMessages").focus({ preventScroll: true });
+  });
+  $("agentMessages").addEventListener("scroll", updateAgentJumpButton);
+  new ResizeObserver(updateAgentJumpButton).observe($("agentMessages"));
   $("runForm").addEventListener("submit", startRun);
   $("standaloneForm").addEventListener("submit", startStandaloneRun);
   $("runForm").addEventListener("input", (event) => {
