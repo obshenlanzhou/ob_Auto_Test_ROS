@@ -3,14 +3,20 @@ from functools import partial
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import sqlite3
+import sys
 import threading
 
-from orbbec_camera_auto_test_ui import agent, agent_cli, feedback
+import pytest
+
+from orbbec_camera_auto_test_ui import agent, feedback
 from orbbec_camera_auto_test_ui import feedback_diagnostics, server
 from orbbec_camera_auto_test_ui.agent import (
     ANALYZE_PATH, ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_SUMMARY_CHARS, PET_SPRITE_PATH,
 )
+from orbbec_camera_auto_test_ui.agent_conversations import owner_key
+from orbbec_camera_auto_test_ui.wall_e_gateway import instance_home, runtime_python, stop_gateway
 from orbbec_camera_auto_test_ui.feedback import (
     ATTACHED_ISSUE_PATH, CAPTURE_PATH, DEFAULT_CATEGORY, INBOX_PAGE_SIZE, INBOX_PATH, MAX_BYTES,
     SSH_INFO_PATH, SUBMIT_PATH, SUMMARY_MAX_BYTES, TASK_SUMMARY_PATH, TEST_ISSUE_PATH, list_feedback,
@@ -31,14 +37,25 @@ def serve(handler):
             thread.join()
 
 
-def request(port, method, path, *, body=None, headers=None):
-    connection = HTTPConnection("127.0.0.1", port, timeout=3)
+def request(port, method, path, *, body=None, headers=None, timeout=3):
+    connection = HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         connection.request(method, path, body, headers or {})
         response = connection.getresponse()
         return response.status, response.read()
     finally:
         connection.close()
+
+
+def create_conversation(ui):
+    with closing(HTTPConnection("127.0.0.1", ui, timeout=3)) as connection:
+        connection.request("POST", CONVERSATIONS_PATH, "{}", {
+            "Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json",
+        })
+        with closing(connection.getresponse()) as response:
+            assert response.status == 201
+            owner = response.headers["Set-Cookie"].split(";", 1)[0]
+            return owner, json.loads(response.read())["conversation"]["id"]
 
 
 def test_agent_avatar_override_is_only_served_to_local_ui(tmp_path, monkeypatch):
@@ -74,8 +91,7 @@ def test_agent_pet_sprite_is_only_served_to_local_ui(tmp_path, monkeypatch):
             assert request(ui, "HEAD", PET_SPRITE_PATH, headers=headers)[0] == 404
 
 
-def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monkeypatch):
-    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", tmp_path)
+def test_agent_analyzes_local_feedback_with_nanobot(tmp_path, monkeypatch):
     database = tmp_path / "feedback.sqlite3"
     init_database(database)
     markdown = "# 测试报告\n" + "a" * MAX_SUMMARY_CHARS + "\n结果：丢帧"
@@ -93,27 +109,22 @@ def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monk
         monkeypatch.delenv(name, raising=False)
     calls = []
 
-    class Gateway(BaseHTTPRequestHandler):
-        def do_POST(self):
-            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            calls.append((self.path, self.headers.get("Authorization"), payload))
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(json.dumps({"content": [
-                {"type": "thinking", "thinking": "hidden"},
-                {"type": "text", "text": "优先检查丢帧。"},
-            ]}).encode())
+    @contextmanager
+    def brain(config_dir, **kwargs):
+        calls.append((config_dir, kwargs))
+        yield iter([{"type": "delta", "text": "优先检查丢帧。"}, {"type": "done", "truncated": True}])
 
-    with serve(Gateway) as gateway, serve(UiHandler) as ui:
+    monkeypatch.setattr(agent, "nanobot_stream", brain)
+    with serve(UiHandler) as ui:
         assert json.loads(request(ui, "GET", "/api/config")[1])["agent_available"] is False
         config = tmp_path / "orbbec-auto-test" / "agent.json"
         config.parent.mkdir()
-        legacy_skill = config.parent / "skills/orbbec-camera-use/SKILL.md"
-        legacy_skill.parent.mkdir(parents=True)
-        legacy_skill.write_text("---\nname: orbbec-camera-use\n---\n", encoding="utf-8")
         config.write_text(json.dumps({
-            "base_url": f"http://127.0.0.1:{gateway}", "auth_token": "test-token", "model": "test-model",
+            "base_url": "http://gateway.example", "auth_token": "test-token", "model": "test-model",
         }))
+        monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", str(tmp_path / "missing"))
+        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_available"] is False
+        monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
         status, body = request(ui, "GET", "/api/config")
         assert status == 200 and json.loads(body)["agent_available"] is True
         assert b"test-token" not in body
@@ -127,22 +138,25 @@ def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monk
         assert request(ui, "POST", ANALYZE_PATH, body=invalid_history, headers=headers)[0] == 400
         assert request(ui, "POST", ANALYZE_PATH, body='{"feedback_id":999}', headers=headers)[0] == 404
         assert not calls
-        assert request(ui, "POST", ANALYZE_PATH, body='{"question":"ROS 2?"}', headers=headers)[0] == 200
         followup = json.dumps({"feedback_id": receipt, "history": [
             {"question": "ROS 2?", "answer": "优先检查丢帧。"},
         ]})
         status, body = request(ui, "POST", ANALYZE_PATH, body=followup, headers=headers)
-        assert status == 200 and json.loads(body) == {"answer": "优先检查丢帧。", "truncated": False}
+        assert status == 200 and json.loads(body) == {"answer": "优先检查丢帧。", "truncated": True}
+        explicit = json.dumps({"question": "/orbbec-camera-use 核对深度图话题"})
+        status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=explicit, headers=headers)
+        assert status == 200 and [json.loads(line) for line in body.splitlines()] == [
+            {"type": "delta", "text": "优先检查丢帧。"}, {"type": "done", "truncated": True},
+        ]
 
-    path, auth, payload = calls[0]
-    assert (path, auth, payload["model"]) == ("/v1/messages", "Bearer test-token", "test-model")
-    assert json.loads(payload["messages"][0]["content"]) == {"question": "ROS 2?"}
-    messages = calls[1][2]["messages"]
-    assert messages[:2] == [
-        {"role": "user", "content": "ROS 2?"},
-        {"role": "assistant", "content": "优先检查丢帧。"},
+    (config_dir, first), (_, second) = calls
+    assert config_dir == config.parent
+    assert first["chat_id"] is None and first["owner_key"] == "temporary"
+    assert "auth_token" not in first
+    assert first["history"] == [
+        {"role": "user", "content": "ROS 2?"}, {"role": "assistant", "content": "优先检查丢帧。"},
     ]
-    context = json.loads(messages[-1]["content"])["feedback"]
+    context = first["feedback"]
     assert (context["id"], context["title"], context["suggestion"], context["task"]["run_id"]) == (
         receipt, "传输延迟", "检查丢帧", "latency_run",
     )
@@ -150,169 +164,181 @@ def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monk
     assert context["summary.md"].startswith("# 测试报告\n")
     assert "报告中段已省略" in context["summary.md"]
     assert context["summary.md"].endswith("结果：丢帧")
+    assert second["message"] == "/orbbec-camera-use 核对深度图话题"
 
 
-def test_agent_stream_relays_text_before_gateway_finishes(tmp_path, monkeypatch):
-    release = threading.Event()
-    calls = []
+@pytest.fixture
+def nanobot_runtime(tmp_path, monkeypatch):
+    python = runtime_python(agent.agent_config_dir())
+    if not os.environ.get("ORBBEC_NANOBOT_PYTHON") and not python.is_file():
+        pytest.skip("Install the optional WALL-E nanobot runtime to exercise the real agent loop")
+    monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", str(python))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", tmp_path)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ORBBEC_AGENT_DATA_DIR", str(tmp_path / "conversations"))
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "test-model")
+    monkeypatch.setenv("ORBBEC_NANOBOT_SERVICE_MODE", "standalone")
+    monkeypatch.setenv("ORBBEC_NANOBOT_STATE_DIR", str(tmp_path / "state"))
+    owners = []
+    try:
+        yield owners
+    finally:
+        for key in owners:
+            stop_gateway(agent.agent_config_dir(), agent.agent_data_dir(), key)
 
-    class Gateway(BaseHTTPRequestHandler):
-        def event(self, kind, **payload):
-            data = json.dumps({"type": kind, **payload}, ensure_ascii=False)
-            self.wfile.write(f"event: {kind}\r\ndata: {data}\r\n\r\n".encode())
-            self.wfile.flush()
 
+class AnthropicGateway(BaseHTTPRequestHandler):
+    def read_request(self):
+        return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+
+    @staticmethod
+    def message(blocks, reason):
+        return {
+            "id": "msg_1", "type": "message", "role": "assistant", "model": "test-model",
+            "content": blocks, "stop_reason": reason, "stop_sequence": None,
+            "usage": {"input_tokens": 10, "output_tokens": 4},
+        }
+
+    def send_message(self, blocks, reason):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(self.message(blocks, reason)).encode())
+
+    def event(self, kind, **payload):
+        data = json.dumps({"type": kind, **payload}, ensure_ascii=False)
+        self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
+        self.wfile.flush()
+
+
+def test_nanobot_gateway_streams_and_runs_the_camera_mcp(nanobot_runtime, monkeypatch):
+    release = threading.Event()
+    requests = []
+    tool_name = None
+
+    class Gateway(AnthropicGateway):
         def do_POST(self):
-            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            calls.append((self.path, self.headers["Authorization"], self.headers["Accept"], payload))
+            nonlocal tool_name
+            payload = self.read_request()
+            requests.append(payload)
+            # A real native loop and stdio MCP server run against this scripted model.
+            if len(requests) == 1:
+                tool_name = next(t["name"] for t in payload["tools"] if t["name"].endswith("list_manuals"))
+                blocks = [{"type": "tool_use", "id": "toolu_manuals", "name": tool_name, "input": {"limit": 1}}]
+                reason = "tool_use"
+            else:
+                blocks = [{"type": "text", "text": "相机手册已找到。"}]
+                reason = "end_turn"
+            if not payload.get("stream"):
+                self.send_message(blocks, reason)
+                return
             self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            self.event("message_start")
-            self.event("content_block_start", index=0, content_block={"type": "thinking", "thinking": "private"})
-            self.event("content_block_delta", index=0, delta={"type": "thinking_delta", "thinking": "private"})
-            self.event("ping")
-            self.event("content_block_start", index=1, content_block={"type": "text", "text": ""})
-            self.event("content_block_delta", index=1, delta={"type": "text_delta", "text": "首先"})
-            assert release.wait(5)
-            self.event("content_block_delta", index=1, delta={"type": "text_delta", "text": "检查曝光。"})
-            self.event("content_block_start", index=2, content_block={"type": "text", "text": "再检查帧率。"})
-            self.event("message_delta", delta={"stop_reason": "max_tokens"})
+            self.event("message_start", message=self.message([], None))
+            block = blocks[0]
+            if block["type"] == "tool_use":
+                self.event("content_block_start", index=0, content_block={**block, "input": {}})
+                self.event("content_block_delta", index=0, delta={"type": "input_json_delta",
+                                                                   "partial_json": json.dumps(block["input"])})
+            else:
+                self.event("content_block_start", index=0, content_block={"type": "text", "text": ""})
+                self.event("content_block_delta", index=0, delta={"type": "text_delta", "text": "相机手册"})
+                assert release.wait(12)
+                self.event("content_block_delta", index=0, delta={"type": "text_delta", "text": "已找到。"})
+            self.event("content_block_stop", index=0)
+            self.event("message_delta", delta={"stop_reason": reason, "stop_sequence": None}, usage={"output_tokens": 6})
             self.event("message_stop")
 
     with serve(Gateway) as gateway, serve(UiHandler) as ui:
         monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
-        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
-        monkeypatch.setenv("ANTHROPIC_MODEL", "test-model")
-        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
-        data = json.dumps({"question": "怎么排查丢帧？", "history": [{"question": "你好", "answer": "你好！"}]})
-        assert request(ui, "POST", ANALYZE_STREAM_PATH, body=data, headers={
-            **headers, "Origin": "http://example.test",
-        })[0] == 403
-        assert request(ui, "POST", ANALYZE_STREAM_PATH, body='{"feedback_id":-1}', headers=headers)[0] == 400
+        cookie, chat_id = create_conversation(ui)
+        key = owner_key(cookie.split("=", 1)[1])
+        nanobot_runtime.append(key)
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json", "Cookie": cookie}
+        data = json.dumps({"question": "/orbbec-camera-use 请列出一份相机手册", "conversation_id": chat_id})
         try:
-            with closing(HTTPConnection("127.0.0.1", ui, timeout=3)) as connection:
+            with closing(HTTPConnection("127.0.0.1", ui, timeout=60)) as connection:
                 connection.request("POST", ANALYZE_STREAM_PATH, data, headers)
                 with closing(connection.getresponse()) as response:
-                    assert response.status == 200
-                    assert response.getheader("Content-Type") == "application/x-ndjson; charset=utf-8"
-                    assert json.loads(response.readline()) == {"type": "delta", "text": "首先"}
-                    assert request(ui, "POST", ANALYZE_PATH, body=data, headers=headers)[0] == 429
+                    assert response.status == 200, response.read()
+                    events = (json.loads(line) for line in response)
+                    assert next(e for e in events if e.get("text") or e["type"] == "error") == {
+                        "type": "delta", "text": "相机手册",
+                    }
+                    assert request(ui, "POST", ANALYZE_PATH, body=data, headers=headers)[0] == 409
                     release.set()
-                    assert [json.loads(line) for line in response] == [
-                        {"type": "delta", "text": "检查曝光。"},
-                        {"type": "delta", "text": "\n\n再检查帧率。"},
-                        {"type": "done", "truncated": True},
-                    ]
+                    rest = list(events)
+                    assert rest[-1] == {"type": "done", "truncated": False}
+                    assert "".join(e["text"] for e in rest[:-1]) == "已找到。"
         finally:
             release.set()
+        tools = [t["name"] for t in requests[0]["tools"]]
+        assert tool_name in tools and "exec" not in tools
+        assert "WALL-E" in json.dumps(requests[0]["system"])
+        results = [block for message in requests[1]["messages"] if isinstance(message["content"], list)
+                   for block in message["content"] if block["type"] == "tool_result"]
+        assert any("source_url" in json.dumps(block) for block in results)
+        status, body = request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}", headers=headers, timeout=15)
+        assert status == 200
+        assert json.loads(body)["conversation"]["messages"][-1]["content"] == "相机手册已找到。"
+        assert "gateway_offline" not in json.loads(body)["conversation"]
+        assert request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}")[0] == 404
+        # A new UI process and restarted gateway should resume the same native conversation.
+        stop_gateway(agent.agent_config_dir(), agent.agent_data_dir(), key)
+        server._conversation_store.cache_clear()
+        follow = json.dumps({"question": "刚才是哪本手册？", "conversation_id": chat_id})
+        status, body = request(ui, "POST", ANALYZE_PATH, body=follow, headers=headers, timeout=60)
+        assert status == 200 and json.loads(body)["answer"] == "相机手册已找到。"
+        assert any("source_url" in json.dumps(m) for m in requests[-1]["messages"])
+        assert instance_home(agent.agent_data_dir(), key).is_dir()
 
-    [(path, token, accept, payload)] = calls
-    assert (path, token, accept) == ("/v1/messages", "Bearer test-token", "text/event-stream")
-    assert payload["model"] == "test-model" and payload["stream"] is True
-    assert payload["messages"][:2] == [
-        {"role": "user", "content": "你好"}, {"role": "assistant", "content": "你好！"},
-    ]
-    assert json.loads(payload["messages"][2]["content"]) == {"question": "怎么排查丢帧？"}
 
-
-def test_agent_routes_an_installed_skill_through_the_cli(tmp_path, monkeypatch):
-    config = tmp_path / "orbbec-auto-test"
-    checkout = tmp_path / "checkout"
-    skill = checkout / ".claude/skills/orbbec-camera-use/SKILL.md"
-    skill.parent.mkdir(parents=True)
-    skill.write_text("---\nname: orbbec-camera-use\n---\n", encoding="utf-8")
+def test_agent_stream_reports_worker_interruptions_and_releases_lock(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", checkout)
+    monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://gateway.example")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
-    calls = []
 
     @contextmanager
-    def cli(config_path, **kwargs):
-        calls.append((config_path, kwargs))
-        yield iter([{"type": "delta", "text": "请核对深度图话题。"}, {"type": "done", "truncated": False}])
+    def brain(_config_dir, **kwargs):
+        def events():
+            yield {"type": "delta", "text": "partial"}
+            raise feedback.FeedbackError(502, "模型服务中断了回复。")
+        yield events()
 
-    monkeypatch.setattr(agent, "native_agent_stream", cli)
-    request_body = json.dumps({
-        "question": "这个话题怎么查？",
-        "history": [{"question": "相机没图", "answer": "先检查话题。"}],
-    })
+    monkeypatch.setattr(agent, "nanobot_stream", brain)
     with serve(UiHandler) as ui:
         headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
-        status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=request_body, headers=headers)
-        assert status == 200 and [json.loads(line) for line in body.splitlines()] == [
-            {"type": "delta", "text": "请核对深度图话题。"}, {"type": "done", "truncated": False},
-        ]
-        status, body = request(ui, "POST", ANALYZE_PATH, body=request_body, headers=headers)
-        assert status == 200 and json.loads(body) == {"answer": "请核对深度图话题。", "truncated": False}
-        explicit = json.dumps({"question": "/orbbec-camera-use 核对深度图话题"})
-        assert request(ui, "POST", ANALYZE_PATH, body=explicit, headers=headers)[0] == 200
-    assert len(calls) == 3
-    for config_path, params in calls[:2]:
-        assert config_path == config and params["base_url"] == "http://gateway.example"
-        assert "Skill orbbec-camera-use" in params["system"]
-        assert json.loads(params["message"]) == {
-            "question": "这个话题怎么查？",
-            "conversation": [{"role": "user", "content": "相机没图"}, {"role": "assistant", "content": "先检查话题。"}],
-        }
-    command, _, payload = calls[-1][1]["message"].partition(" ")
-    assert command == "/orbbec-camera-use"
-    assert json.loads(payload) == {"question": "核对深度图话题"}
-
-
-def test_agent_stream_reports_gateway_interruptions_and_releases_lock(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", tmp_path)
-
-    class Gateway(BaseHTTPRequestHandler):
-        def do_POST(self):
-            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            question = json.loads(payload["messages"][-1]["content"])["question"]
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json" if question == "non-stream" else "text/event-stream")
-            self.end_headers()
-            self.wfile.write(b'data: {"type":"content_block_delta","index":0,\n'
-                             b'data: "delta":{"type":"text_delta","text":"partial"}}\n\n')
-            if question == "error":
-                self.wfile.write(b'event: error\ndata: {"error":{"message":"private upstream details"}}\n\n')
-
-    with serve(Gateway) as gateway, serve(UiHandler) as ui:
-        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
-        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
-        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
-        for question in ("error", "early-eof"):
-            status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=json.dumps({"question": question}),
-                                   headers=headers)
+        for _ in range(2):
+            status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body='{"question":"test"}', headers=headers)
             assert status == 200
             first, last = [json.loads(line) for line in body.splitlines()]
             assert first == {"type": "delta", "text": "partial"}
             assert last["type"] == "error" and last["error"]
-            assert b"private upstream details" not in body
-        status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body='{"question":"non-stream"}', headers=headers)
-        assert status == 502 and "没有返回流式回复" in json.loads(body)["error"]
 
 
-def test_saved_agent_resumes_native_conversation_after_server_restart(tmp_path, monkeypatch):
-    monkeypatch.setenv("ORBBEC_AGENT_DATA_DIR", str(tmp_path / "memory"))
+def test_saved_agent_resumes_old_and_new_conversations_after_restart(tmp_path, monkeypatch):
+    data_dir = tmp_path / "memory"
+    monkeypatch.setenv("ORBBEC_AGENT_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://gateway.example")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
-    monkeypatch.setattr(agent, "native_skill_installed", lambda: True)
     calls = []
 
     @contextmanager
-    def cli(_config_path, **kwargs):
+    def brain(_config_dir, **kwargs):
         calls.append(kwargs)
-        if json.loads(kwargs["message"])["question"] == "failed turn":
+        if kwargs["message"] == "failed turn":
             raise feedback.FeedbackError(502, "gateway error")
         yield iter([
             {"type": "delta", "text": f"answer {len(calls)}"},
-            {"type": "done", "truncated": False, "native_offset": len(calls) * 50},
+            {"type": "done", "truncated": False,
+             "legacy_context_sent": bool(kwargs["history"]) and kwargs["message"] != "/model"},
         ])
 
-    monkeypatch.setattr(agent, "native_agent_stream", cli)
+    monkeypatch.setattr(agent, "nanobot_stream", brain)
 
     def send(ui, owner, conversation_id, question):
         return request(ui, "POST", ANALYZE_STREAM_PATH, body=json.dumps({
@@ -320,18 +346,23 @@ def test_saved_agent_resumes_native_conversation_after_server_restart(tmp_path, 
             "history": "ignored for a saved conversation",
         }), headers={"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json", "Cookie": owner})
 
-    with serve(UiHandler) as ui, closing(HTTPConnection("127.0.0.1", ui, timeout=3)) as connection:
-        connection.request("POST", CONVERSATIONS_PATH, "{}", {
-            "Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json",
-        })
-        with closing(connection.getresponse()) as response:
-            assert response.status == 201
-            owner = response.headers["Set-Cookie"].split(";", 1)[0]
-            conversation_id = json.loads(response.read())["conversation"]["id"]
-        for question in ("remember my test device", "second", "third", "fourth", "fifth"):
-            status, body = send(ui, owner, conversation_id, question)
-            assert status == 200
-            assert json.loads(body.splitlines()[-1]) == {"type": "done", "truncated": False}
+    # Pre-existing databases have no column for nanobot's intermediate tool messages.
+    data_dir.mkdir()
+    with closing(sqlite3.connect(data_dir / "conversations.sqlite3")) as database, database:
+        database.execute("""
+            CREATE TABLE conversation_turns (
+                id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id),
+                question TEXT NOT NULL, answer TEXT NOT NULL, feedback_label TEXT, model_input TEXT
+            )
+        """)
+    with serve(UiHandler) as ui:
+        owner, conversation_id = create_conversation(ui)
+        with closing(sqlite3.connect(data_dir / "conversations.sqlite3")) as database, database:
+            database.execute("UPDATE conversations SET title='old chat', native_offset=250 WHERE id=?", (conversation_id,))
+            database.execute("INSERT INTO conversation_turns (conversation_id,question,answer) VALUES (?,?,?)",
+                             (conversation_id, "remember my test device", "old device"))
+        assert send(ui, owner, conversation_id, "/model")[0] == 200
+        assert send(ui, owner, conversation_id, "first new question")[0] == 200
         assert send(ui, owner, conversation_id, "failed turn")[0] == 502
 
     server._conversation_store.cache_clear()
@@ -346,18 +377,22 @@ def test_saved_agent_resumes_native_conversation_after_server_restart(tmp_path, 
         status, body = request(ui, "GET", path, headers={"Cookie": owner})
         assert status == 200
         conversation = json.loads(body)["conversation"]
-        assert conversation["title"] == "remember my test device" and not conversation["busy"]
-        messages = conversation["messages"]
-        assert len(messages) == 12
-        assert messages[0] == {"role": "user", "content": "remember my test device"}
-        assert messages[-2:] == [
-            {"role": "user", "content": "which device?"}, {"role": "assistant", "content": "answer 7"},
-        ]
+        assert conversation["title"] == "old chat" and not conversation["busy"]
+        assert conversation["gateway_offline"]
+        assert len(conversation["messages"]) == 8
+        assert conversation["messages"][-1]["content"] == "answer 4"
 
-    assert all(call["session_id"] == conversation_id for call in calls)
-    assert all(call["session_home"] == tmp_path / "memory" / "claude" for call in calls)
-    assert [call["session_offset"] for call in calls] == [0, 50, 100, 150, 200, 250, 250]
-    assert json.loads(calls[-1]["message"]) == {"question": "which device?"}
+        # A delivery with no active HTTP request arrives through the native thread.
+        native = {"messages": [*conversation["messages"][2:], {"role": "assistant", "content": "定时提醒"}],
+                  "busy": False}
+        monkeypatch.setattr(agent, "gateway_history", lambda *args: native)
+        restored = json.loads(request(ui, "GET", path, headers={"Cookie": owner})[1])["conversation"]
+        assert restored["messages"] == [*conversation["messages"], {"role": "assistant", "content": "定时提醒"}]
+        assert "gateway_offline" not in restored
+    assert calls[1]["history"] == [
+        {"role": "user", "content": "remember my test device"}, {"role": "assistant", "content": "old device"},
+    ]
+    assert calls[-1]["history"] == [] and calls[-1]["chat_id"] == conversation_id
 
 
 def test_database_path_prefers_checkout_and_preserves_legacy_data(tmp_path, monkeypatch):

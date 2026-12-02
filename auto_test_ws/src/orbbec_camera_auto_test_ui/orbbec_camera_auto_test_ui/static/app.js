@@ -3979,6 +3979,8 @@ let agentAwaitingReply = false;
 let agentReplyPoll = null;
 let agentReplyPollTimer;
 let agentReplyPollDeadline;
+let agentDeliveryPoll = false;
+let agentShowingCachedHistory = false;
 let agentSavedScrollTop = 0;
 let agentClosedAtLatest = true;
 let agentReplyToReveal = null;
@@ -4036,7 +4038,7 @@ function updateAgentControls(config) {
   agentAvailable = config.agent_available;
   agentPet.configure(config.agent_pet_available);
   updateAgentConversationControls();
-  setAgentStatus(agentAvailable ? "" : "请在已配置测试助手的电脑上打开本机页面。");
+  setAgentStatus(agentAvailable ? "" : config.agent_setup_hint || "请在已配置测试助手的电脑上打开本机页面。");
   $("agentContext").hidden = !agentAvailable || !config.feedback_inbox_available;
   if (!$("agentPanel").hidden) {
     if (!$("agentContext").hidden) loadAgentFeedback();
@@ -4082,6 +4084,7 @@ function showAgent(open) {
   ($("agentQuestion").disabled ? $("closeAgent") : $("agentQuestion")).focus({ preventScroll: true });
   if (!agentConversationsReady) loadAgentConversations();
   if (agentAwaitingReply) watchAgentReply();
+  else refreshAgentDeliveries();
 }
 
 function updateAgentFeedbackSelection() {
@@ -4282,10 +4285,12 @@ function displayAgentConversation(conversation) {
   $("agentTranscript").replaceChildren(transcript);
   const wasAwaitingReply = agentAwaitingReply;
   agentAwaitingReply = conversation.busy;
+  agentShowingCachedHistory = Boolean(conversation.gateway_offline);
   if (agentAwaitingReply) agentPet.setReplyState("waiting");
   else if (wasAwaitingReply) agentPet.setReplyState("idle");
   $("agentTyping").hidden = !agentAwaitingReply;
-  setAgentStatus(agentAwaitingReply ? "正在等待上一条回复…" : "");
+  setAgentStatus(agentAwaitingReply ? "正在等待上一条回复…"
+    : agentShowingCachedHistory ? "Gateway 暂未连接，正在显示本机保存的对话。" : "");
   if ($("agentPanel").hidden) agentClosedAtLatest = true;
   else scrollAgentMessages();
   updateAgentConversationControls();
@@ -4297,6 +4302,30 @@ function stopAgentReplyPolling() {
   clearTimeout(agentReplyPollDeadline);
   agentReplyPoll?.abort();
   agentReplyPoll = null;
+}
+
+async function refreshAgentDeliveries() {
+  // Heartbeat and scheduled jobs can finish while the pet is closed or the UI is offline.
+  const id = agentConversationId;
+  const idle = () => id && id === agentConversationId && !document.hidden && !$("agentPanel").hidden
+    && !agentSendingMessage && !agentLoadingConversation && !agentAwaitingReply;
+  if (agentDeliveryPoll || !idle()) return;
+  const rowCount = $("agentTranscript").childElementCount;
+  agentDeliveryPoll = true;
+  try {
+    const conversation = await readAgentConversation(id);
+    if (!idle() || conversation.gateway_offline || rowCount !== $("agentTranscript").childElementCount) return;
+    if (!conversation.busy && !agentShowingCachedHistory && conversation.messages.length <= rowCount) return;
+    const follow = isAgentNearLatest();
+    const scrollTop = $("agentMessages").scrollTop;
+    displayAgentConversation(conversation);
+    if (!follow) $("agentMessages").scrollTop = scrollTop;
+    if (!conversation.busy) agentPet.setReplyState("review");
+  } catch (_) {
+    // Keep the existing transcript visible until the gateway is back online.
+  } finally {
+    agentDeliveryPoll = false;
+  }
 }
 
 function watchAgentReply() {
@@ -4703,6 +4732,7 @@ async function init() {
   await loadRuns();
   await pollStatus();
   state.polling = setInterval(pollStatus, 1000);
+  setInterval(refreshAgentDeliveries, 30000);
 }
 
 init().catch((error) => {

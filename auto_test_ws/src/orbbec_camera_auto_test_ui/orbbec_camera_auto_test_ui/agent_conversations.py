@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import json
 import os
 import sqlite3
 from collections.abc import Iterator
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS conversations (
     title TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    native_offset INTEGER NOT NULL DEFAULT 0
+    native_offset INTEGER NOT NULL DEFAULT 0,
+    legacy_context_sent INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS conversations_by_owner
     ON conversations (owner_hash, updated_at DESC);
@@ -34,7 +36,9 @@ CREATE TABLE IF NOT EXISTS conversation_turns (
     question TEXT NOT NULL,
     answer TEXT NOT NULL,
     feedback_label TEXT,
-    model_input TEXT
+    model_input TEXT,
+    model_reply TEXT,
+    via_gateway INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS turns_by_conversation
     ON conversation_turns (conversation_id, id);
@@ -53,7 +57,7 @@ def _timestamp() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _owner_hash(owner: str) -> str:
+def owner_key(owner: str) -> str:
     return hashlib.sha256(owner.encode("utf-8")).hexdigest()
 
 
@@ -61,9 +65,10 @@ def _history(
     database: sqlite3.Connection, conversation_id: str, *, for_model: bool = False
 ) -> list[dict]:
     messages = []
+    fields = "question, answer, model_input, model_reply" if for_model else "question, answer, feedback_label"
     rows = database.execute(
-        "SELECT question, answer, feedback_label, model_input FROM conversation_turns "
-        "WHERE conversation_id = ? ORDER BY id",
+        f"SELECT {fields} FROM conversation_turns WHERE conversation_id = ? "
+        + ("AND via_gateway = 0 " if for_model else "") + "ORDER BY id",
         (conversation_id,),
     )
     for row in rows:
@@ -72,7 +77,11 @@ def _history(
             question["content"] = row["model_input"]
         if not for_model and row["feedback_label"]:
             question["feedback_label"] = row["feedback_label"]
-        messages.extend((question, {"role": "assistant", "content": row["answer"]}))
+        messages.append(question)
+        if for_model and row["model_reply"]:
+            messages.extend(json.loads(row["model_reply"]))
+        else:
+            messages.append({"role": "assistant", "content": row["answer"]})
     return messages
 
 
@@ -80,41 +89,48 @@ def _history(
 class ConversationTurn:
     store: ConversationStore
     conversation_id: str
-    native_offset: int
+    owner_key: str
     _finished: bool = field(default=False, init=False, repr=False)
 
     @property
-    def model_history(self) -> list[dict]:
+    def legacy_history(self) -> list[dict]:
         with closing(self.store._connect()) as database:
+            if database.execute(
+                "SELECT legacy_context_sent FROM conversations WHERE id = ?",
+                (self.conversation_id,),
+            ).fetchone()[0]:
+                return []
+
             return _history(database, self.conversation_id, for_model=True)
 
     def finish(
         self, question: str, answer: str, *, feedback_label: str | None = None,
-        model_input: str | None = None, native_offset: int = 0,
+        sent_legacy_context: bool = False,
     ) -> None:
         if self._finished:
             raise RuntimeError("Conversation turn was already saved")
         title = " ".join(question.split())
         if len(title) > TITLE_LENGTH:
             title = title[:TITLE_LENGTH].rstrip() + "…"
-        # A saved cursor must always correspond to a complete turn in the UI history.
+        # Native nanobot owns new transcripts. Cache only a completed, visible exchange for offline viewing.
         with closing(self.store._connect()) as database, database:
             update_title = """
                 UPDATE conversations
                 SET title = CASE WHEN NOT EXISTS (
                         SELECT 1 FROM conversation_turns WHERE conversation_id = ?
                     ) AND ? != '' THEN ? ELSE title END,
-                    updated_at = ?, native_offset = ?
+                    updated_at = ?,
+                    legacy_context_sent = legacy_context_sent OR ?
                 WHERE id = ?
             """
             database.execute(
                 update_title,
-                (self.conversation_id, title, title, _timestamp(), native_offset, self.conversation_id),
+                (self.conversation_id, title, title, _timestamp(), sent_legacy_context, self.conversation_id),
             )
             database.execute(
-                "INSERT INTO conversation_turns (conversation_id, question, answer, feedback_label, model_input) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (self.conversation_id, question, answer, feedback_label, model_input),
+                "INSERT INTO conversation_turns "
+                "(conversation_id, question, answer, feedback_label, via_gateway) VALUES (?, ?, ?, ?, 1)",
+                (self.conversation_id, question, answer, feedback_label),
             )
         self._finished = True
 
@@ -131,6 +147,14 @@ class ConversationStore:
             with closing(self._connect()) as database:
                 database.execute("PRAGMA journal_mode = WAL")
                 database.executescript(SCHEMA)
+                conversation_columns = {row["name"] for row in database.execute("PRAGMA table_info(conversations)")}
+                if "legacy_context_sent" not in conversation_columns:
+                    database.execute("ALTER TABLE conversations ADD COLUMN legacy_context_sent INTEGER NOT NULL DEFAULT 0")
+                columns = {row["name"] for row in database.execute("PRAGMA table_info(conversation_turns)")}
+                if "model_reply" not in columns:
+                    database.execute("ALTER TABLE conversation_turns ADD COLUMN model_reply TEXT")
+                if "via_gateway" not in columns:
+                    database.execute("ALTER TABLE conversation_turns ADD COLUMN via_gateway INTEGER NOT NULL DEFAULT 0")
 
     def _connect(self) -> sqlite3.Connection:
         database = sqlite3.connect(self._database)
@@ -147,7 +171,7 @@ class ConversationStore:
             database.execute(
                 "INSERT INTO conversations (id, owner_hash, title, created_at, updated_at) "
                 "VALUES (:id, :owner_hash, :title, :created_at, :updated_at)",
-                {**conversation, "owner_hash": _owner_hash(owner)},
+                {**conversation, "owner_hash": owner_key(owner)},
             )
         return conversation
 
@@ -156,7 +180,7 @@ class ConversationStore:
             rows = database.execute(
                 f"SELECT {PUBLIC_FIELDS} FROM conversations "
                 "WHERE owner_hash = ? ORDER BY updated_at DESC, id",
-                (_owner_hash(owner),),
+                (owner_key(owner),),
             )
             return [dict(row) for row in rows]
 
@@ -164,7 +188,7 @@ class ConversationStore:
         with closing(self._connect()) as database:
             row = database.execute(
                 f"SELECT {PUBLIC_FIELDS} FROM conversations WHERE owner_hash = ? AND id = ?",
-                (_owner_hash(owner), conversation_id),
+                (owner_key(owner), conversation_id),
             ).fetchone()
             if row is None:
                 return None
@@ -177,6 +201,10 @@ class ConversationStore:
                 return {
                     **dict(snapshot),
                     "messages": _history(database, row["id"]),
+                    "legacy_count": 2 * database.execute(
+                        "SELECT COUNT(*) FROM conversation_turns WHERE conversation_id = ? AND via_gateway = 0",
+                        (row["id"],),
+                    ).fetchone()[0],
                     "busy": not acquired,
                 }
 
@@ -198,16 +226,11 @@ class ConversationStore:
         with closing(self._connect()) as database:
             row = database.execute(
                 "SELECT id FROM conversations WHERE owner_hash = ? AND id = ?",
-                (_owner_hash(owner), conversation_id),
+                (owner_key(owner), conversation_id),
             ).fetchone()
         if row is None:
             raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到该对话。")
         with self._lock(row["id"]) as acquired:
             if not acquired:
                 raise FeedbackError(HTTPStatus.CONFLICT, "此对话正在处理上一条消息，请稍后重试。")
-            with closing(self._connect()) as database:
-                session = database.execute(
-                    "SELECT native_offset FROM conversations WHERE id = ?",
-                    (row["id"],),
-                ).fetchone()
-            yield ConversationTurn(self, row["id"], session["native_offset"])
+            yield ConversationTurn(self, row["id"], owner_key(owner))

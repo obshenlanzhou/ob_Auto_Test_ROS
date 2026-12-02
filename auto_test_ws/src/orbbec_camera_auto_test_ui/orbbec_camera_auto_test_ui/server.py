@@ -38,9 +38,11 @@ from orbbec_camera_auto_test.runners.transport import _package_share
 from orbbec_camera_auto_test.profile.merger import load_merged_profile_data
 from .agent import (
     ANALYZE_PATH, ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_MESSAGE_CHARS, PET_SPRITE_PATH,
-    agent_config_dir, agent_settings, analyze, read_history, stream_analysis, stream_conversation,
+    agent_config_dir, collect_answer, read_conversation, read_history, stream_analysis, stream_conversation,
 )
 from .agent_conversations import ConversationStore, agent_data_dir
+from .wall_e_config import model_configured
+from .wall_e_gateway import INSTALL_HINT, runtime_available
 from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
     CAPTURE_PATH, INBOX_PAGE_SIZE, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS,
@@ -704,7 +706,7 @@ class UiHandler(BaseHTTPRequestHandler):
         owner = self._agent_owner()
         try:
             if conversation_id is not None:
-                conversation = _conversation_store(agent_data_dir()).get(owner, conversation_id) if owner else None
+                conversation = read_conversation(_conversation_store(agent_data_dir()), owner, conversation_id) if owner else None
                 if conversation is None:
                     raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到该对话。")
                 payload, status = {"conversation": conversation}, HTTPStatus.OK
@@ -738,8 +740,7 @@ class UiHandler(BaseHTTPRequestHandler):
         receipt = payload.get("feedback_id")
         if not question and receipt is None:
             raise FeedbackError(HTTPStatus.BAD_REQUEST, "请输入问题或选择一条反馈。")
-        settings = agent_settings()
-        if settings is None:
+        if not model_configured(agent_config_dir()):
             raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "请先在测试工具服务端配置模型服务。")
         record = None
         if receipt is not None:
@@ -753,24 +754,17 @@ class UiHandler(BaseHTTPRequestHandler):
             if record is None:
                 raise FeedbackError(HTTPStatus.NOT_FOUND, "所选反馈已不存在，请刷新反馈列表。")
         if conversation_id is not None:
-            saved_stream = stream_conversation(_conversation_store(agent_data_dir()), owner, conversation_id,
-                                               settings, question, record)
-            if stream:
-                self._send_agent_stream(saved_stream, finish_on_disconnect=True)
-            else:
-                pieces = []
-                truncated = False
-                with saved_stream as events:
-                    for event in events:
-                        if event["type"] == "delta":
-                            pieces.append(event["text"])
-                        elif event["type"] == "done":
-                            truncated = event["truncated"]
-                self._send_json({"answer": "".join(pieces).strip(), "truncated": truncated})
-        elif stream:
-            self._send_agent_stream(stream_analysis(settings, question, record, history))
+            reply = stream_conversation(
+                _conversation_store(agent_data_dir()), owner, conversation_id, question, record,
+            )
         else:
-            self._send_json(analyze(settings, question, record, history))
+            reply = stream_analysis(question, record, history)
+        if stream:
+            self._send_agent_stream(reply, finish_on_disconnect=conversation_id is not None)
+        else:
+            with reply as events:
+                result = collect_answer(events)
+            self._send_json(result)
 
     def _write_agent_event(self, event: dict) -> bool:
         try:
@@ -916,6 +910,8 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._send_bytes(_read_asset(asset_path), content_type=content_type)
             elif path == "/api/config":
                 config = load_config()
+                agent_configured = self._feedback_local_client() and model_configured(agent_config_dir())
+                needs_runtime = agent_configured and not runtime_available(agent_config_dir())
                 config.update(
                     {
                         "host": RUNTIME_CONFIG.get("host", config.get("host")),
@@ -924,7 +920,8 @@ class UiHandler(BaseHTTPRequestHandler):
                         "config_path": str(CONFIG_PATH),
                         "setup_defaults": setup_defaults(),
                         "feedback_inbox_available": self._local_client() and default_database().is_file(),
-                        "agent_available": self._feedback_local_client() and agent_settings() is not None,
+                        "agent_available": agent_configured and not needs_runtime,
+                        "agent_setup_hint": INSTALL_HINT if needs_runtime else "",
                         "agent_pet_available": self._local_agent_pet() is not None,
                     }
                 )

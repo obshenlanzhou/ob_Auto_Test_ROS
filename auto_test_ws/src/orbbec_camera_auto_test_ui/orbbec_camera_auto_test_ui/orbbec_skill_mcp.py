@@ -20,29 +20,35 @@ DOCUMENTATION_TOOLS = {
 }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("skill_directory", type=Path)
-    parser.add_argument("index_directory", type=Path)
-    args = parser.parse_args()
-
-    skill_directory = args.skill_directory.resolve()
+async def documentation_server(skill_directory: Path, index_directory: Path):
+    skill_directory = skill_directory.resolve()
     retrieval_directory = skill_directory / "references" / "retrieval"
     if not (retrieval_directory / "orbbec_retrieval" / "server.py").is_file():
-        parser.error("Orbbec Skill retrieval server is missing")
+        raise ValueError("Orbbec Skill retrieval server is missing")
 
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(retrieval_directory))
     from orbbec_retrieval.server import create_server
 
-    server = create_server(skill_directory, args.index_directory.resolve())
-    registered = {tool.name for tool in asyncio.run(server.list_tools())}
+    server = create_server(skill_directory, index_directory.resolve())
+    registered = {tool.name for tool in await server.list_tools()}
     if missing := DOCUMENTATION_TOOLS - registered:
-        parser.error(f"Orbbec Skill documentation tools are missing: {', '.join(sorted(missing))}")
+        raise ValueError(f"Orbbec Skill documentation tools are missing: {', '.join(sorted(missing))}")
 
     for name in registered - DOCUMENTATION_TOOLS:
         server.remove_tool(name)
+    return server
 
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("skill_directory", type=Path)
+    parser.add_argument("index_directory", type=Path)
+    args = parser.parse_args()
+    try:
+        server = asyncio.run(documentation_server(args.skill_directory, args.index_directory))
+    except ValueError as exc:
+        parser.error(str(exc))
     server.run(transport="stdio")
 
 

@@ -1,0 +1,26 @@
+{
+  "providers": {
+    "anthropic": {
+      "apiBase": "${ANTHROPIC_BASE_URL}",
+      "apiKey": "${ANTHROPIC_AUTH_TOKEN}",
+      "extraHeaders": {"Authorization": "Bearer ${ANTHROPIC_AUTH_TOKEN}"}
+    },
+    "custom": {
+      "apiBase": "${WALL_E_COMPAT_BASE_URL}",
+      "apiKey": "${WALL_E_COMPAT_API_KEY}"
+    }
+  },
+  "modelPresets": {
+    "camera": {"provider": "anthropic", "model": "${ANTHROPIC_MODEL}"},
+    "local": {"provider": "custom", "model": "${WALL_E_COMPAT_MODEL}"}
+  },
+  "agents": {
+    "defaults": {
+      "modelPreset": "camera",
+      "timezone": "Asia/Shanghai",
+      "maxToolIterations": 12,
+      "dream": {"enabled": true, "intervalH": 2}
+    }
+  },
+  "gateway": {"heartbeat": {"enabled": true, "intervalS": 1800}}
+}
