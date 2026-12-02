@@ -1,0 +1,10 @@
+--- a/rviz_default_plugins/include/rviz_default_plugins/displays/image/image_transport_display.hpp
++++ b/rviz_default_plugins/include/rviz_default_plugins/displays/image/image_transport_display.hpp
+@@ -149,6 +149,7 @@
+   virtual void unsubscribe()
+   {
+     subscription_callback_.disconnect();
++    subscription_callback_ = message_filters::Connection();
+     subscription_.reset();
+   }
+ 

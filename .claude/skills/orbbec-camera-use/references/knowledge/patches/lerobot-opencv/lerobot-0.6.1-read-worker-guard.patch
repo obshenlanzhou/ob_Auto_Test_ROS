@@ -1,0 +1,35 @@
+--- a/src/lerobot/cameras/opencv/camera_opencv.py
++++ b/src/lerobot/cameras/opencv/camera_opencv.py
+@@ -206,6 +206,7 @@
+     def _connect_once(self, warmup: bool = True) -> None:
+         """
+         Connects to the OpenCV camera specified in the configuration.
++        Rejects a surviving read worker before creating a new native capture.
+ 
+         Initializes the OpenCV VideoCapture object, sets desired camera properties
+         (FPS, width, height), starts the background reading thread and performs initial checks.
+@@ -219,6 +220,13 @@
+             ConnectionError: If the specified camera index/path is not found or fails to open.
+             RuntimeError: If the camera opens but fails to apply requested settings.
+         """
++
++        # Never hand the mutable capture/stop-event fields to two read workers.
++        # Cleanup can clear self.thread before a blocked worker actually exits.
++        workers = (self.thread, getattr(self, "_failed_connect_thread", None),
++                   getattr(self, "_cleanup_read_thread", None))
++        if any(worker is not None and worker.is_alive() for worker in workers):
++            raise RuntimeError("Previous camera read worker is still alive; capture was not reopened.")
+ 
+         # Use 1 thread for OpenCV operations to avoid potential conflicts or
+         # blocking in multi-threaded applications, especially during data collection.
+@@ -628,6 +636,10 @@
+     def _cleanup_resources(self) -> None:
+         """Stop background reads and release the capture, including after partial setup."""
+         read_thread = self.thread
++        if read_thread is not None:
++            # Retain this reference before stop/join/release can raise or clear it.
++            # Repeated cleanup with self.thread=None must not discard a live worker.
++            self._cleanup_read_thread = read_thread
+         videocapture = self.videocapture
+ 
+         try:

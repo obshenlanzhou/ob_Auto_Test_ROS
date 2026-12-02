@@ -1,0 +1,213 @@
+diff --git a/orbbec_camera/CMakeLists.txt b/orbbec_camera/CMakeLists.txt
+index 58f3aa0..3765716 100644
+--- a/orbbec_camera/CMakeLists.txt
++++ b/orbbec_camera/CMakeLists.txt
+@@ -14,7 +14,13 @@ option(INSTALL_UDEV_RULES "Install udev rule for Orbbec cameras" ON)
+ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+     add_compile_options(-Wall -Wextra -Werror -Wno-pedantic -Wno-array-bounds)
+     add_compile_options(-Wno-error=deprecated-declarations)
+-    add_link_options("-Wl,-z,relro,-z,now,-z,defs")
++    if(NOT APPLE)
++        add_link_options("-Wl,-z,relro,-z,now,-z,defs")
++    endif()
++endif()
++
++if(APPLE)
++    add_compile_options(-Wno-error=unused-private-field -Wno-error=unused-variable)
+ endif()
+ 
+ # find dependencies
+@@ -119,7 +125,9 @@ execute_process(COMMAND getconf LONG_BIT OUTPUT_VARIABLE MACHINES_BIT)
+ message(STATUS "ORRBEC Machine : ${MACHINES}")
+ message(STATUS "ORRBEC Machine Bits : ${MACHINES_BIT}")
+ 
+-if((${MACHINES} MATCHES "x86_64") AND (${MACHINES_BIT} MATCHES "64"))
++if(APPLE)
++    set(HOST_PLATFORM "macOS")
++elseif((${MACHINES} MATCHES "x86_64") AND (${MACHINES_BIT} MATCHES "64"))
+     set(HOST_PLATFORM "x64")
+ elseif(${MACHINES} MATCHES "arm" OR (${MACHINES} MATCHES "aarch64" AND ${MACHINES_BIT} MATCHES "32"))
+     message(FATAL_ERROR "ORBBEC SDK does not support arm32")
+@@ -128,12 +136,16 @@ elseif((${MACHINES} MATCHES "aarch64") AND (${MACHINES_BIT} MATCHES "64"))
+     set(HOST_PLATFORM "arm64")
+ endif()
+ 
+-set(ORBBEC_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/SDK/${HOST_PLATFORM}")
++set(ORBBEC_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/SDK/${HOST_PLATFORM}" CACHE PATH "Orbbec SDK root")
+ set(ORBBEC_LIBS_DIR "${ORBBEC_SDK_DIR}/lib")
+ set(ORBBEC_INCLUDE_DIR "${ORBBEC_SDK_DIR}/include/")
+ 
+-set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH}:${ORBBEC_LIBS_DIR}")
+-set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_RPATH}:${ORBBEC_LIBS_DIR}")
++set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${ORBBEC_LIBS_DIR}")
++if(APPLE AND DEFINED ENV{CONDA_PREFIX})
++    list(APPEND CMAKE_BUILD_RPATH "$ENV{CONDA_PREFIX}/lib")
++    list(APPEND CMAKE_INSTALL_RPATH "$ENV{CONDA_PREFIX}/lib")
++endif()
++set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_RPATH};${ORBBEC_LIBS_DIR}")
+ if(USE_NV_HW_DECODER)
+     set(JETSON_MULTI_MEDIA_API_DIR /usr/src/jetson_multimedia_api)
+     set(JETSON_MULTI_MEDIA_API_CLASS_DIR ${JETSON_MULTI_MEDIA_API_DIR}/samples/common/classes)
+@@ -246,7 +258,7 @@ macro(add_orbbec_executable TARGET SOURCE)
+         ${OpenCV_LIBS}
+         ${PROJECT_NAME}
+         OrbbecSDK
+-        yaml-cpp
++        yaml-cpp::yaml-cpp
+     )
+ endmacro()
+ 
+@@ -280,7 +292,7 @@ target_link_libraries(${PROJECT_NAME}
+     Threads::Threads
+     ${BACKWARD_LIBRARIES}
+     rclcpp::rclcpp
+-    rt
++    $<$<PLATFORM_ID:Linux>:rt>
+     tf2::tf2
+     tf2_ros::tf2_ros
+     ${EXTRA_TARGETS}
+@@ -419,7 +431,7 @@ install(DIRECTORY config DESTINATION share/${PROJECT_NAME}/)
+ install(DIRECTORY examples DESTINATION share/${PROJECT_NAME}/)
+ install(DIRECTORY SDK/licenses/ DESTINATION share/${PROJECT_NAME}/SDK/licenses)
+ install(DIRECTORY ${ORBBEC_INCLUDE_DIR} DESTINATION include)
+-install(DIRECTORY ${ORBBEC_LIBS_DIR}/ DESTINATION lib/ FILES_MATCHING PATTERN "*.so*")
++install(DIRECTORY ${ORBBEC_LIBS_DIR}/ DESTINATION lib/ FILES_MATCHING PATTERN "*.so*" PATTERN "*.dylib")
+ # Install extensions directory with explicit file copying to avoid symlink issues
+ file(GLOB_RECURSE EXTENSION_FILES "${ORBBEC_LIBS_DIR}/extensions/*")
+ if(EXTENSION_FILES)
+diff --git a/orbbec_camera/include/orbbec_camera/ob_camera_node_driver.h b/orbbec_camera/include/orbbec_camera/ob_camera_node_driver.h
+index 2149d86..cd21d98 100644
+--- a/orbbec_camera/include/orbbec_camera/ob_camera_node_driver.h
++++ b/orbbec_camera/include/orbbec_camera/ob_camera_node_driver.h
+@@ -142,7 +142,7 @@ class OBCameraNodeDriver : public rclcpp::Node {
+   rclcpp::Service<std_srvs::srv::Empty>::SharedPtr reboot_device_srv_ = nullptr;
+   rclcpp::Service<orbbec_camera_msgs::srv::SetBagRecording>::SharedPtr set_bag_recording_srv_ =
+       nullptr;
+-  std::chrono::time_point<std::chrono::system_clock> start_time_;
++  std::chrono::time_point<std::chrono::steady_clock> start_time_;
+   std::string extension_path_;
+   static backward::SignalHandling sh;  // for stack trace
+   std::atomic<bool> delay_stream_start_after_reconnect_{false};
+diff --git a/orbbec_camera/src/ob_camera_node.cpp b/orbbec_camera/src/ob_camera_node.cpp
+index c181bd4..d0953e3 100644
+--- a/orbbec_camera/src/ob_camera_node.cpp
++++ b/orbbec_camera/src/ob_camera_node.cpp
+@@ -43,7 +43,9 @@
+ #include "orbbec_camera/jetson_nv_decoder.h"
+ #endif
+ 
++#ifdef __GLIBC__
+ #include <malloc.h>
++#endif
+ 
+ namespace orbbec_camera {
+ using namespace std::chrono_literals;
+@@ -819,15 +821,21 @@ OBCameraNode::~OBCameraNode() noexcept { clean(); }
+ 
+ void OBCameraNode::rebootDevice() {
+   RCLCPP_DEBUG_STREAM(logger_, "Cleaning before rebooting device");
++  #ifdef __GLIBC__
+   malloc_trim(0);
++  #endif
+   clean();
++  #ifdef __GLIBC__
+   malloc_trim(0);
++  #endif
+   std::lock_guard<decltype(device_lock_)> lock(device_lock_);
+   RCLCPP_INFO_STREAM(logger_, "Rebooting device");
+   if (device_) {
+     device_->reboot();
+   }
++  #ifdef __GLIBC__
+   malloc_trim(0);
++  #endif
+   RCLCPP_DEBUG_STREAM(logger_, "Reboot device complete");
+ }
+ 
+diff --git a/orbbec_camera/src/ob_camera_node_driver.cpp b/orbbec_camera/src/ob_camera_node_driver.cpp
+index 2a68094..446a246 100644
+--- a/orbbec_camera/src/ob_camera_node_driver.cpp
++++ b/orbbec_camera/src/ob_camera_node_driver.cpp
+@@ -43,7 +43,9 @@
+ 
+ #include <fstream>
+ #include <iomanip>  // For std::put_time
++#ifdef __GLIBC__
+ #include <malloc.h>
++#endif
+ #include <sstream>
+ 
+ std::string g_camera_name = "orbbec_camera";  // Assuming this is declared elsewhere
+@@ -700,7 +702,9 @@ void OBCameraNodeDriver::resetDevice() {
+       last_reset_device_completion_time_ = std::chrono::steady_clock::now();
+     }
+     reset_device_cond_.notify_all();
+-    malloc_trim(0);
++    #ifdef __GLIBC__
++  malloc_trim(0);
++  #endif
+     RCLCPP_INFO_STREAM(logger_, "Device reset complete");
+   }
+ }
+@@ -903,14 +907,32 @@ void OBCameraNodeDriver::rebootDeviceCallback(
+   (void)request;
+   (void)response;
+ 
++  #ifdef __GLIBC__
+   malloc_trim(0);
++  #endif
+   RCLCPP_INFO(logger_, "Reboot device service called");
+ 
+   struct timespec timeout;
+   clock_gettime(CLOCK_REALTIME, &timeout);
+   timeout.tv_sec += 15;
+ 
+-  int lock_result = pthread_mutex_timedlock(orb_device_lock_, &timeout);
++  int lock_result;
++#ifdef __APPLE__
++  do {
++    lock_result = pthread_mutex_trylock(orb_device_lock_);
++    if (lock_result != EBUSY) break;
++    struct timespec now;
++    clock_gettime(CLOCK_REALTIME, &now);
++    if (now.tv_sec > timeout.tv_sec ||
++        (now.tv_sec == timeout.tv_sec && now.tv_nsec >= timeout.tv_nsec)) {
++      lock_result = ETIMEDOUT;
++      break;
++    }
++    std::this_thread::sleep_for(std::chrono::milliseconds(1));
++  } while (true);
++#else
++  lock_result = pthread_mutex_timedlock(orb_device_lock_, &timeout);
++#endif
+   if (lock_result != 0) {
+     RCLCPP_WARN(logger_, "Failed to acquire process lock for reboot: %s", strerror(lock_result));
+     return;
+@@ -952,7 +974,9 @@ void OBCameraNodeDriver::rebootDeviceCallback(
+   if (reset_device_flag_) {
+     reset_device_cond_.notify_all();
+   }
++  #ifdef __GLIBC__
+   malloc_trim(0);
++  #endif
+   return;
+ }
+ 
+@@ -1305,7 +1329,7 @@ void OBCameraNodeDriver::initializeDevice(const std::shared_ptr<ob::Device> &dev
+   RCLCPP_INFO_STREAM(logger_, "device unique id: " << device_unique_id_);
+   RCLCPP_INFO_STREAM(logger_, "Current node pid: " << getpid());
+   auto time_cost = std::chrono::duration_cast<std::chrono::milliseconds>(
+-      std::chrono::high_resolution_clock::now() - start_time_);
++      std::chrono::steady_clock::now() - start_time_);
+   RCLCPP_DEBUG_STREAM(logger_, "Start device cost: " << time_cost.count() << " ms");
+ 
+   const bool should_delay_stream_start = delay_stream_start_after_reconnect_.exchange(false) &&
+@@ -1489,7 +1513,7 @@ void OBCameraNodeDriver::startDevice(const std::shared_ptr<ob::DeviceList> &list
+ 
+   RCLCPP_INFO_THROTTLE(logger_, *get_clock(), 5000, "startDevice called");
+ 
+-  start_time_ = std::chrono::high_resolution_clock::now();
++  start_time_ = std::chrono::steady_clock::now();
+   if (device_) {
+     device_.reset();
+   }

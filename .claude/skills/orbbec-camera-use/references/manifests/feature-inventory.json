@@ -1,0 +1,434 @@
+{
+  "schema_version": 1,
+  "inventory_complete": false,
+  "current_support_matrix": false,
+  "worksheet": "Gemini 300 series",
+  "source_scope": "19 behavior/delivery rows from one historical worksheet only; not all public capabilities",
+  "historical_support_cells_applied": false,
+  "input_pins": {
+    "upstream/official-guides/sdk-feature-matrix/Features-matrix.xlsx": "8dfc6acfde5b49db9eab4d7b03e5c50adfc2a64e66907865a8317767098cd5d9",
+    "upstream/official-guides/sdk-feature-matrix/cells.json": "cb6ac9d229b5fd9c51ebe4fff27d08fc378e879f67c809ab1d1bcacd2c039905",
+    "manifests/task-contracts.json": "ba24a259a3c6fa45244ae3077293f51253decca6c2c3d17a8436c19d7adfcd82"
+  },
+  "rows": [
+    {
+      "id": "FI-001",
+      "source_row": 2,
+      "source_cell": "A2",
+      "original_label": "Precompiled Binaries",
+      "title": "预编译发行物与环境",
+      "task_ids": [
+        "T-C01-001",
+        "T-C01-002",
+        "T-C01-003",
+        "T-C01-004"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/environment.md",
+          "sha256": "9491970a7e9802dc391138118f0f775e9d8704ecee322c3fa229388d79a9374b"
+        }
+      ],
+      "boundary": "交付形式须核对目标发行物，包存在不等于可运行",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-002",
+      "source_row": 3,
+      "source_cell": "A3",
+      "original_label": "Depth Streaming",
+      "title": "深度流",
+      "task_ids": [
+        "T-C03-001",
+        "T-C04-001"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/capture.md",
+          "sha256": "6249feafe5c8c604b85546a5ab7c64f00750cc5f9563a08befe8c512b10c92ff"
+        }
+      ],
+      "boundary": "按实际格式、depth scale和无效值解释负载",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-003",
+      "source_row": 4,
+      "source_cell": "A4",
+      "original_label": "Infrared Streaming",
+      "title": "IR及双IR流",
+      "task_ids": [
+        "T-C04-002",
+        "T-C03-002"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/image-formats.md",
+          "sha256": "91af5578c04b22219db0538f96a0258729f4dcbed4ee590dd2e5b2ee8d28f73f"
+        },
+        {
+          "path": "knowledge/tasks/capture.md",
+          "sha256": "6249feafe5c8c604b85546a5ab7c64f00750cc5f9563a08befe8c512b10c92ff"
+        }
+      ],
+      "boundary": "区分IR亮度、有效位数与左右流身份",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-004",
+      "source_row": 5,
+      "source_cell": "A5",
+      "original_label": "Custom Preset JSON Loading/Exporting",
+      "title": "JSON配置导入/导出",
+      "task_ids": [
+        "T-C05-007"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/advanced-configuration.md",
+          "sha256": "674fe1a96ab7ad9c5cc8012fcf66e99c79499d30b9d1b1aea4c0f507b63e926e"
+        }
+      ],
+      "boundary": "区分缓存内容、配置优先级与设备实际生效",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-005",
+      "source_row": 6,
+      "source_cell": "A6",
+      "original_label": "Preset Control",
+      "title": "预设及工作模式",
+      "task_ids": [
+        "T-C05-004",
+        "T-C05-008"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/parameters.md",
+          "sha256": "074b497f4a331ae36a8cf6a09f74438fda028e6a0454341244ffb40e04bf53b2"
+        },
+        {
+          "path": "knowledge/tasks/advanced-configuration.md",
+          "sha256": "674fe1a96ab7ad9c5cc8012fcf66e99c79499d30b9d1b1aea4c0f507b63e926e"
+        }
+      ],
+      "boundary": "深度模式和彩色预设分别查询与读回",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-006",
+      "source_row": 7,
+      "source_cell": "A7",
+      "original_label": "Per-frame Frame Metadata",
+      "title": "逐帧metadata",
+      "task_ids": [
+        "T-C18-005"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/frame-metadata.md",
+          "sha256": "e4646e0ebb464feb8d434b689ccea2d83b1f4be9e93f0cafd5e84f023d73bc68"
+        }
+      ],
+      "boundary": "支持状态与原值分开，曝光/时间单位不跨sensor套用",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-007",
+      "source_row": 8,
+      "source_cell": "A8",
+      "original_label": "Depth Post-Processing",
+      "title": "深度后处理",
+      "task_ids": [
+        "T-C07-002",
+        "T-C07-006"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/data-processing.md",
+          "sha256": "9bb984a158509542ac8407c99370c0da9ad8f1a7d7db60621b6c8fdff0bded52"
+        }
+      ],
+      "boundary": "推荐链与filter schema按设备查询；授权/模型依赖不默认具备",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-008",
+      "source_row": 9,
+      "source_cell": "A9",
+      "original_label": "Pointcloud Calculation",
+      "title": "点云计算",
+      "task_ids": [
+        "T-C07-003",
+        "T-C07-004"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/data-processing.md",
+          "sha256": "9bb984a158509542ac8407c99370c0da9ad8f1a7d7db60621b6c8fdff0bded52"
+        },
+        {
+          "path": "knowledge/tasks/ros2-consumer.md",
+          "sha256": "40ca33994ef758574688c6d53a3f2a0d92d462c8004c6f8166693f209e066267"
+        }
+      ],
+      "boundary": "核对单位、坐标系、布局与颜色来源",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-009",
+      "source_row": 10,
+      "source_cell": "A10",
+      "original_label": "Stream Alignment D2C inside the  SDK/Device)",
+      "title": "Pipeline/设备内D2C",
+      "task_ids": [
+        "T-C07-005"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/data-processing.md",
+          "sha256": "9bb984a158509542ac8407c99370c0da9ad8f1a7d7db60621b6c8fdff0bded52"
+        }
+      ],
+      "boundary": "先查询兼容profile；软件回退不算硬件D2C",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-010",
+      "source_row": 11,
+      "source_cell": "A11",
+      "original_label": "Stream Alignment (As a post-processing filter)",
+      "title": "后处理Align滤波器",
+      "task_ids": [
+        "T-C07-001",
+        "T-C06-002"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/data-processing.md",
+          "sha256": "9bb984a158509542ac8407c99370c0da9ad8f1a7d7db60621b6c8fdff0bded52"
+        },
+        {
+          "path": "knowledge/tasks/calibration.md",
+          "sha256": "c7959da291a931ad48564a625edb7732ad78aa4741260adca9dce9a1620b4641"
+        }
+      ],
+      "boundary": "与Pipeline配置分开，目标流决定D2C或C2D方向",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-011",
+      "source_row": 12,
+      "source_cell": "A12",
+      "original_label": "RGB Streaming",
+      "title": "彩色流",
+      "task_ids": [
+        "T-C04-002",
+        "T-C03-002"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/capture.md",
+          "sha256": "6249feafe5c8c604b85546a5ab7c64f00750cc5f9563a08befe8c512b10c92ff"
+        },
+        {
+          "path": "knowledge/tasks/image-formats.md",
+          "sha256": "91af5578c04b22219db0538f96a0258729f4dcbed4ee590dd2e5b2ee8d28f73f"
+        }
+      ],
+      "boundary": "记录实际编码与通道顺序",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-012",
+      "source_row": 13,
+      "source_cell": "A13",
+      "original_label": "MPEG Decoding",
+      "title": "原表MPEG Decoding行为",
+      "task_ids": [
+        "T-C04-002"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/image-formats.md",
+          "sha256": "91af5578c04b22219db0538f96a0258729f4dcbed4ee590dd2e5b2ee8d28f73f"
+        },
+        {
+          "path": "knowledge/tasks/network-camera.md",
+          "sha256": "227bbd3cb0befb18a8c5cd5a91ce504d66a2e848427d3c05319cfd3ce23d854e"
+        }
+      ],
+      "boundary": "原词没有指明codec；按实际MJPG/H.264等格式选解码器",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-013",
+      "source_row": 14,
+      "source_cell": "A14",
+      "original_label": "IMU Stream(Accel&Gyro)",
+      "title": "ACCEL/GYRO采样",
+      "task_ids": [
+        "T-C04-003"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/imu.md",
+          "sha256": "f894212d347bda971b7e6f1ccf45107a300ddd3683967e3186334e1961a0bdbb"
+        }
+      ],
+      "boundary": "采样率、量程、单位、校正和时间配对分别核对",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-014",
+      "source_row": 15,
+      "source_cell": "A15",
+      "original_label": "Hardware Timestamps",
+      "title": "设备帧时间",
+      "task_ids": [
+        "T-C14-005"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/diagnostics-and-time.md",
+          "sha256": "97e6166b69d7ee121079f34eb06d5dd572a172b0c908ff916c0658e0c7558b10"
+        },
+        {
+          "path": "knowledge/tasks/frame-metadata.md",
+          "sha256": "e4646e0ebb464feb8d434b689ccea2d83b1f4be9e93f0cafd5e84f023d73bc68"
+        }
+      ],
+      "boundary": "区分硬件时间、回退时间与曝光参考点",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-015",
+      "source_row": 16,
+      "source_cell": "A16",
+      "original_label": "Global Timestamps",
+      "title": "Global时间",
+      "task_ids": [
+        "T-C14-005"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/diagnostics-and-time.md",
+          "sha256": "97e6166b69d7ee121079f34eb06d5dd572a172b0c908ff916c0658e0c7558b10"
+        }
+      ],
+      "boundary": "先检查支持性及有效值，不直接混减不同主机时钟",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-016",
+      "source_row": 17,
+      "source_cell": "A17",
+      "original_label": "Firmware Update",
+      "title": "固件更新",
+      "task_ids": [
+        "T-C17-001",
+        "T-C17-002"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/maintenance.md",
+          "sha256": "1682350c6a0f2c8edbe9fb9da7820ba5437bd5ad0359487404b6bb988e498aa7"
+        }
+      ],
+      "boundary": "正常更新按型号条件执行；正式固件载荷是执行输入，Bootloader或失联任务另需对应恢复条件",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-017",
+      "source_row": 18,
+      "source_cell": "A18",
+      "original_label": "Multicamera Support",
+      "title": "多机运行",
+      "task_ids": [
+        "T-C02-002",
+        "T-C14-001",
+        "T-C18-003"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/multi-camera.md",
+          "sha256": "ea427c3afd872c665dd5ab0477494829818efc48aebff08ac2186bce1f3b134a"
+        },
+        {
+          "path": "knowledge/tasks/stream-evidence.md",
+          "sha256": "f36d574a5f5a717482b9b646d1cc5febf2bd6e5ee5064e70f5462a22974a7d26"
+        }
+      ],
+      "boundary": "逐机绑定身份、记录真实吞吐；目标指标按组合定义",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-018",
+      "source_row": 19,
+      "source_cell": "A19",
+      "original_label": "Multicamera Sync",
+      "title": "多机同步",
+      "task_ids": [
+        "T-C14-002",
+        "T-C14-003",
+        "T-C14-004",
+        "T-C18-007"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/multi-camera.md",
+          "sha256": "ea427c3afd872c665dd5ab0477494829818efc48aebff08ac2186bce1f3b134a"
+        },
+        {
+          "path": "knowledge/tasks/stream-evidence.md",
+          "sha256": "f36d574a5f5a717482b9b646d1cc5febf2bd6e5ee5064e70f5462a22974a7d26"
+        }
+      ],
+      "boundary": "时间戳配对不证明曝光同步；固件条件与物理证据另核对",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    },
+    {
+      "id": "FI-019",
+      "source_row": 20,
+      "source_cell": "A20",
+      "original_label": "Ethernet(stream and control)",
+      "title": "Ethernet取流与控制",
+      "task_ids": [
+        "T-C02-003",
+        "T-C18-004",
+        "T-C18-007"
+      ],
+      "guides": [
+        {
+          "path": "knowledge/tasks/network-camera.md",
+          "sha256": "227bbd3cb0befb18a8c5cd5a91ce504d66a2e848427d3c05319cfd3ce23d854e"
+        },
+        {
+          "path": "knowledge/tasks/multi-camera.md",
+          "sha256": "ea427c3afd872c665dd5ab0477494829818efc48aebff08ac2186bce1f3b134a"
+        }
+      ],
+      "boundary": "旧表No不用于335Le；按当前型号/固件资料及真实身份查询",
+      "hardware_status": "not_verified",
+      "review_state": "documented_route; runtime inputs and hardware acceptance remain task-specific"
+    }
+  ]
+}

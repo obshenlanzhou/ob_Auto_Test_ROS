@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "repairs": [
+    {
+      "combination_id": "jetpack-6.2:orin_nx_fg96",
+      "script_sha256": "ba657f8ccceaea896c20f8f0afd04689a14b22e9a6976dffba979043c8067e8a",
+      "line": 5,
+      "original": "if [ -e /lib/modules/$(uname -r)/updates/drivers/media/i2c/max96712_orb.ko];then",
+      "replacement": "if [ -e /lib/modules/$(uname -r)/updates/drivers/media/i2c/max96712_orb.ko ];then",
+      "reason": "The closing bracket must be a separate shell test argument. Original condition emits missing ] and silently skips removal in an if condition, even under bash -e."
+    },
+    {
+      "combination_id": "jetpack-6.2:orin_nx_nomtd_fg96",
+      "script_sha256": "65e0446011418e63ca576e0ad447e6a8ddfa5d79a7ec12eca004f79098b4b029",
+      "line": 5,
+      "original": "if [ -e /lib/modules/$(uname -r)/updates/drivers/media/i2c/max96712_orb.ko];then",
+      "replacement": "if [ -e /lib/modules/$(uname -r)/updates/drivers/media/i2c/max96712_orb.ko ];then",
+      "reason": "The closing bracket must be a separate shell test argument. Original condition emits missing ] and silently skips removal in an if condition, even under bash -e."
+    }
+  ],
+  "scope": "Explicit local execution repair; original upstream snapshots are unchanged. Not hardware-verified."
+}

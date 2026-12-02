@@ -3962,12 +3962,23 @@ function showFeedbackView(showInbox) {
   }
 }
 
-const agentHistory = [];
-const AGENT_HISTORY_LIMIT = 4;
+const AGENT_CONVERSATIONS_PATH = "/api/agent/conversations";
+const AGENT_CONVERSATION_STORAGE_KEY = "orbbec-agent-conversation";
+const AGENT_REPLY_POLL_INTERVAL = 1800;
+const AGENT_REPLY_POLL_LIMIT = 4 * 60 * 1000;
 const AGENT_SCROLL_THRESHOLD = 48;
 const AGENT_STREAM_LIMIT = 2 * 1024 * 1024;
 const AGENT_RENDER_INTERVAL = 80;
 let agentPet;
+let agentAvailable = false;
+let agentConversationId = "";
+let agentConversationsReady = false;
+let agentLoadingConversation = false;
+let agentSendingMessage = false;
+let agentAwaitingReply = false;
+let agentReplyPoll = null;
+let agentReplyPollTimer;
+let agentReplyPollDeadline;
 let agentSavedScrollTop = 0;
 let agentClosedAtLatest = true;
 let agentReplyToReveal = null;
@@ -4022,12 +4033,23 @@ function setAgentFullscreen(fullscreen) {
 }
 
 function updateAgentControls(config) {
-  const available = config.agent_available;
+  agentAvailable = config.agent_available;
   agentPet.configure(config.agent_pet_available);
-  $("agentQuestion").disabled = $("submitAgent").disabled = !available;
-  $("agentStatus").textContent = available ? "" : "请在已配置测试助手的电脑上打开本机页面。";
-  $("agentContext").hidden = !available || !config.feedback_inbox_available;
-  if (!$("agentPanel").hidden && !$("agentContext").hidden) loadAgentFeedback();
+  updateAgentConversationControls();
+  setAgentStatus(agentAvailable ? "" : "请在已配置测试助手的电脑上打开本机页面。");
+  $("agentContext").hidden = !agentAvailable || !config.feedback_inbox_available;
+  if (!$("agentPanel").hidden) {
+    if (!$("agentContext").hidden) loadAgentFeedback();
+    if (!agentConversationsReady) loadAgentConversations();
+  }
+}
+
+function updateAgentConversationControls() {
+  $("agentQuestion").disabled = !agentAvailable;
+  $("toggleAgentHistory").disabled = !agentAvailable || agentSendingMessage;
+  $("resetAgent").disabled = !agentAvailable || !agentConversationId || agentLoadingConversation || agentSendingMessage;
+  $("submitAgent").disabled = !agentAvailable || !agentConversationsReady
+    || agentLoadingConversation || agentSendingMessage || agentAwaitingReply;
 }
 
 function showAgent(open) {
@@ -4036,6 +4058,8 @@ function showAgent(open) {
     setAgentFullscreen(false);
     agentSavedScrollTop = messages.scrollTop;
     agentClosedAtLatest = isAgentNearLatest();
+    showAgentHistory(false);
+    stopAgentReplyPolling();
   }
   $("agentPanel").hidden = !open;
   $("openAgent").setAttribute("aria-expanded", String(open));
@@ -4049,11 +4073,15 @@ function showAgent(open) {
   if (agentReplyToReveal) {
     revealAgentReply(agentReplyToReveal);
     agentReplyToReveal = null;
+  } else if (agentClosedAtLatest) {
+    scrollAgentMessages();
   } else {
     messages.scrollTop = agentSavedScrollTop;
     updateAgentJumpButton();
   }
   ($("agentQuestion").disabled ? $("closeAgent") : $("agentQuestion")).focus({ preventScroll: true });
+  if (!agentConversationsReady) loadAgentConversations();
+  if (agentAwaitingReply) watchAgentReply();
 }
 
 function updateAgentFeedbackSelection() {
@@ -4122,30 +4150,200 @@ function setAgentStatus(message, error = false) {
   status.dataset.error = String(error);
 }
 
-function resetAgentConversation() {
-  agentHistory.length = 0;
-  agentReplyToReveal = null;
-  $("agentTranscript").replaceChildren();
-  $("agentWelcome").hidden = false;
+function rememberAgentConversation(id) {
+  agentConversationId = id;
+  try {
+    localStorage.setItem(AGENT_CONVERSATION_STORAGE_KEY, id);
+  } catch (_) {}
+}
+
+function showAgentHistory(open) {
+  $("agentHistoryPanel").hidden = !open;
+  $("toggleAgentHistory").setAttribute("aria-expanded", String(open));
+}
+
+async function readAgentConversation(id, options) {
+  const { conversation } = await api(`${AGENT_CONVERSATIONS_PATH}/${encodeURIComponent(id)}`, options);
+  return conversation;
+}
+
+function renderAgentConversationList(conversations) {
+  const items = document.createDocumentFragment();
+  for (const conversation of conversations) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-current", String(conversation.id === agentConversationId));
+    const label = document.createElement("span");
+    label.textContent = label.title = conversation.title || "新对话";
+    const updated = document.createElement("time");
+    updated.dateTime = conversation.updated_at;
+    updated.textContent = new Date(conversation.updated_at).toLocaleString("zh-CN", { hour12: false });
+    button.append(label, updated);
+    button.addEventListener("click", () => openAgentConversation(conversation.id));
+    items.append(button);
+  }
+  $("agentConversationList").replaceChildren(items);
+  $("agentHistoryStatus").textContent = conversations.length ? "" : "暂无历史对话。";
+}
+
+async function loadAgentConversations() {
+  if (!agentAvailable || agentLoadingConversation || agentSendingMessage) return;
+  agentLoadingConversation = true;
+  updateAgentConversationControls();
+  const restoring = !agentConversationsReady;
+  if (restoring) setAgentStatus("正在恢复对话…");
+  $("agentHistoryStatus").textContent = "正在读取历史对话…";
+  try {
+    const { conversations } = await api(AGENT_CONVERSATIONS_PATH);
+    if (restoring) {
+      let preferredId = null;
+      try {
+        preferredId = localStorage.getItem(AGENT_CONVERSATION_STORAGE_KEY);
+      } catch (_) {}
+      const preferred = conversations.find(item => item.id === preferredId);
+      const initial = preferredId === "" ? null : (preferred || conversations[0]);
+      if (initial) displayAgentConversation(await readAgentConversation(initial.id));
+      else {
+        rememberAgentConversation("");
+        setAgentStatus("");
+      }
+      agentConversationsReady = true;
+    }
+    renderAgentConversationList(conversations);
+  } catch (error) {
+    $("agentHistoryStatus").textContent = error.message || "读取历史对话失败。";
+    if (restoring) setAgentStatus("暂时无法恢复对话，请打开历史重试。", true);
+  } finally {
+    agentLoadingConversation = false;
+    updateAgentConversationControls();
+  }
+}
+
+function clearAgentComposer() {
   $("agentContextPicker").open = false;
   $("agentFeedback").value = "";
   updateAgentFeedbackSelection();
-  setAgentStatus("");
   $("agentQuestion").value = "";
+}
+
+async function openAgentConversation(id) {
+  if (agentLoadingConversation || agentSendingMessage) return;
+  agentLoadingConversation = true;
+  updateAgentConversationControls();
+  $("agentHistoryStatus").textContent = "正在打开对话…";
+  try {
+    const conversation = await readAgentConversation(id);
+    if (id !== agentConversationId) clearAgentComposer();
+    displayAgentConversation(conversation);
+    showAgentHistory(false);
+    if (!$("agentPanel").hidden) $("agentQuestion").focus({ preventScroll: true });
+  } catch (error) {
+    $("agentHistoryStatus").textContent = error.message || "打开对话失败。";
+  } finally {
+    agentLoadingConversation = false;
+    updateAgentConversationControls();
+  }
+}
+
+function createAgentUserMessage(message, feedbackLabel) {
+  const bubble = document.createElement("article");
+  bubble.className = "agent-message-user";
+  bubble.setAttribute("aria-label", "你的消息");
+  bubble.textContent = message;
+  if (feedbackLabel) {
+    const context = document.createElement("small");
+    context.textContent = feedbackLabel;
+    bubble.append(context);
+  }
+  return bubble;
+}
+
+function createAgentAnswer() {
+  const answer = document.createElement("article");
+  answer.className = "agent-message-answer";
+  answer.setAttribute("aria-label", "测试助手的回复");
+  return answer;
+}
+
+function displayAgentConversation(conversation) {
+  rememberAgentConversation(conversation.id);
+  agentReplyToReveal = null;
+  const transcript = document.createDocumentFragment();
+  for (const message of conversation.messages) {
+    if (message.role === "user") {
+      transcript.append(createAgentUserMessage(message.content, message.feedback_label));
+    } else if (message.role === "assistant") {
+      const answer = createAgentAnswer();
+      answer.append(feedbackReportPreview(message.content));
+      transcript.append(answer);
+    }
+  }
+  $("agentWelcome").hidden = conversation.messages.length > 0 || conversation.busy;
+  $("agentTranscript").replaceChildren(transcript);
+  const wasAwaitingReply = agentAwaitingReply;
+  agentAwaitingReply = conversation.busy;
+  if (agentAwaitingReply) agentPet.setReplyState("waiting");
+  else if (wasAwaitingReply) agentPet.setReplyState("idle");
+  $("agentTyping").hidden = !agentAwaitingReply;
+  setAgentStatus(agentAwaitingReply ? "正在等待上一条回复…" : "");
+  if ($("agentPanel").hidden) agentClosedAtLatest = true;
+  else scrollAgentMessages();
+  updateAgentConversationControls();
+  watchAgentReply();
+}
+
+function stopAgentReplyPolling() {
+  clearTimeout(agentReplyPollTimer);
+  clearTimeout(agentReplyPollDeadline);
+  agentReplyPoll?.abort();
+  agentReplyPoll = null;
+}
+
+function watchAgentReply() {
+  stopAgentReplyPolling();
+  if (!agentConversationId || !agentAwaitingReply || $("agentPanel").hidden) return;
+  const id = agentConversationId;
+  const controller = new AbortController();
+  agentReplyPoll = controller;
+  agentReplyPollDeadline = setTimeout(() => {
+    stopAgentReplyPolling();
+    setAgentStatus("暂时无法确认回复状态，请从历史重新打开此对话。", true);
+  }, AGENT_REPLY_POLL_LIMIT);
+  const poll = async () => {
+    try {
+      const conversation = await readAgentConversation(id, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!conversation.busy) {
+        const completed = conversation.messages.length > $("agentTranscript").childElementCount;
+        displayAgentConversation(conversation);
+        agentPet.setReplyState(completed ? "review" : "failed");
+        if (!completed) setAgentStatus("上一条回复没有完成，请重新发送。", true);
+        return;
+      }
+    } catch (_) {
+      if (controller.signal.aborted) return;
+    }
+    agentReplyPollTimer = setTimeout(poll, AGENT_REPLY_POLL_INTERVAL);
+  };
+  agentReplyPollTimer = setTimeout(poll, AGENT_REPLY_POLL_INTERVAL);
+}
+
+function resetAgentConversation() {
+  displayAgentConversation({ id: "", messages: [], busy: false });
+  showAgentHistory(false);
+  clearAgentComposer();
   $("agentQuestion").focus({ preventScroll: true });
-  $("resetAgent").disabled = true;
-  scrollAgentMessages();
 }
 
 async function streamAgentReply(request, receiveText) {
-  const interrupted = "回复连接中断，请重新发送。";
+  const interrupted = Object.assign(new Error("回复连接中断，请重新发送。"), { mayHaveSaved: true });
   const invalidResponse = "收到的回复格式无效，请重新发送。";
   const response = await fetch("/api/agent/analyze/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/x-ndjson" },
     body: JSON.stringify(request),
   }).catch(() => {
-    throw new Error(interrupted);
+    throw interrupted;
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
@@ -4161,9 +4359,9 @@ async function streamAgentReply(request, receiveText) {
   try {
     for (;;) {
       const { value, done } = await reader.read().catch(() => {
-        throw new Error(interrupted);
+        throw interrupted;
       });
-      if (done) throw new Error(interrupted);
+      if (done) throw interrupted;
       bytesRead += value.byteLength;
       if (bytesRead > AGENT_STREAM_LIMIT) throw new Error("回复超过大小限制，请重新发送。");
       try {
@@ -4187,7 +4385,7 @@ async function streamAgentReply(request, receiveText) {
           } else if (event?.type === "done" && typeof event.truncated === "boolean") {
             return event.truncated;
           } else if (event?.type === "error") {
-            throw new Error(event.error || interrupted);
+            throw new Error(event.error || interrupted.message);
           } else {
             throw new Error(invalidResponse);
           }
@@ -4203,8 +4401,7 @@ async function streamAgentReply(request, receiveText) {
 
 async function submitAgentAnalysis(event) {
   event.preventDefault();
-  const button = $("submitAgent");
-  if (button.disabled) return;
+  if ($("submitAgent").disabled) return;
   const input = $("agentQuestion");
   const select = $("agentFeedback");
   const draft = input.value;
@@ -4217,29 +4414,22 @@ async function submitAgentAnalysis(event) {
     return;
   }
   const message = question || "请分析这条反馈并建议后续处理步骤。";
-  const bubble = document.createElement("article");
-  bubble.className = "agent-message-user";
-  bubble.setAttribute("aria-label", "你的消息");
-  bubble.textContent = message;
-  if (feedbackId) {
-    const context = document.createElement("small");
-    context.textContent = select.selectedOptions[0].textContent;
-    bubble.append(context);
-  }
+  const bubble = createAgentUserMessage(message, feedbackId ? select.selectedOptions[0].textContent : "");
   const transcript = $("agentTranscript");
+  const previousMessageCount = transcript.childElementCount;
   const typing = $("agentTyping");
   transcript.append(bubble);
   $("agentWelcome").hidden = true;
   typing.hidden = false;
   input.value = "";
   input.focus({ preventScroll: true });
-  button.disabled = $("resetAgent").disabled = true;
+  agentSendingMessage = true;
+  updateAgentConversationControls();
+  showAgentHistory(false);
   setAgentStatus("");
   scrollAgentMessages();
   agentPet.setReplyState("waiting");
-  const answer = document.createElement("article");
-  answer.className = "agent-message-answer";
-  answer.setAttribute("aria-label", "测试助手的回复");
+  const answer = createAgentAnswer();
   answer.setAttribute("aria-busy", "true");
   let answerText = "";
   let renderedText = "";
@@ -4262,10 +4452,14 @@ async function submitAgentAnalysis(event) {
     updateAgentJumpButton();
   };
   try {
+    if (!agentConversationId) {
+      const { conversation } = await api(AGENT_CONVERSATIONS_PATH, { method: "POST", body: "{}" });
+      rememberAgentConversation(conversation.id);
+    }
     const truncated = await streamAgentReply({
       question: message,
       feedback_id: feedbackId ? Number(feedbackId) : null,
-      history: agentHistory,
+      conversation_id: agentConversationId,
     }, (delta) => {
       answerText += delta;
       if (!answer.isConnected) renderAnswer();
@@ -4276,27 +4470,32 @@ async function submitAgentAnalysis(event) {
     clearTimeout(renderTimer);
     renderAnswer();
     answer.removeAttribute("aria-busy");
-    agentHistory.push({
-      question: message,
-      answer: answerText.slice(0, 4000).replace(/[\uD800-\uDBFF]$/, ""),
-    });
-    if (agentHistory.length > AGENT_HISTORY_LIMIT) agentHistory.shift();
     agentPet.setReplyState("review");
     if (truncated) setAgentStatus("回答达到长度上限，可以发送消息请助手继续。");
   } catch (error) {
+    clearTimeout(renderTimer);
     bubble.remove();
     answer.remove();
     if (agentReplyToReveal === answer) agentReplyToReveal = null;
     $("agentContextPicker").open = false;
+    if (error.mayHaveSaved && agentConversationId) {
+      const saved = await readAgentConversation(agentConversationId).catch(() => null);
+      if (saved && (saved.busy || saved.messages.length > previousMessageCount)) {
+        displayAgentConversation(saved);
+        if (saved.busy && !input.value) input.value = draft;
+        if (!saved.busy) agentPet.setReplyState("review");
+        return;
+      }
+    }
     if (!input.value) input.value = draft;
     agentPet.setReplyState("failed");
-    $("agentWelcome").hidden = agentHistory.length > 0;
+    $("agentWelcome").hidden = transcript.childElementCount > 0;
     setAgentStatus(error.message || "回复失败，请重新发送。", true);
   } finally {
     clearTimeout(renderTimer);
-    typing.hidden = true;
-    button.disabled = false;
-    $("resetAgent").disabled = agentHistory.length === 0;
+    typing.hidden = !agentAwaitingReply;
+    agentSendingMessage = false;
+    updateAgentConversationControls();
     updateAgentJumpButton();
   }
 }
@@ -4315,11 +4514,23 @@ async function init() {
   });
   $("closeAgent").addEventListener("click", () => showAgent(false));
   $("toggleAgentFullscreen").addEventListener("click", () => setAgentFullscreen(!isAgentFullscreen()));
+  $("toggleAgentHistory").addEventListener("click", () => {
+    const open = $("agentHistoryPanel").hidden;
+    showAgentHistory(open);
+    if (open) loadAgentConversations();
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!$("agentHistoryPanel").hidden && !$("agentHistoryPanel").contains(event.target)
+        && !$("toggleAgentHistory").contains(event.target)) showAgentHistory(false);
+  });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden) return;
     if (!isAgentFullscreen() && !$("agentWidget").contains(event.target)) return;
     event.preventDefault();
-    if ($("agentContextPicker").open) {
+    if (!$("agentHistoryPanel").hidden) {
+      showAgentHistory(false);
+      $("toggleAgentHistory").focus({ preventScroll: true });
+    } else if ($("agentContextPicker").open) {
       $("agentContextPicker").open = false;
       $("agentContextSummary").focus({ preventScroll: true });
     } else if (isAgentFullscreen()) {

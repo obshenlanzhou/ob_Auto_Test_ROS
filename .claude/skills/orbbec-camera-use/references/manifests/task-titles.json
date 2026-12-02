@@ -1,0 +1,322 @@
+{
+  "T-C01-001": {
+    "source_name": "Python SDK 安装与版本取证（pyorbbecsdk wheel）",
+    "en": "Install the Python SDK wheel and verify the pyorbbecsdk version"
+  },
+  "T-C01-002": {
+    "source_name": "C++ SDK 源码构建与版本取证（树内）",
+    "en": "Build the C++ SDK from its source tree and verify its version"
+  },
+  "T-C01-003": {
+    "source_name": "ROS 2 wrapper 依赖与构建（colcon）",
+    "en": "Resolve ROS 2 wrapper dependencies and build with colcon"
+  },
+  "T-C01-004": {
+    "source_name": "安装完整性判定与版本组合记录（无实机）",
+    "en": "Check installation completeness and record compatible software versions without a camera"
+  },
+  "T-C02-001": {
+    "source_name": "Python 设备枚举与信息记录",
+    "en": "Enumerate devices and record camera information in Python"
+  },
+  "T-C02-002": {
+    "source_name": "按序列号指定设备并打开（Python / ROS）",
+    "en": "Select and open a camera by serial number in Python or ROS"
+  },
+  "T-C02-003": {
+    "source_name": "Ethernet 设备发现与连接（IP/端口指定）",
+    "en": "Discover Ethernet cameras and connect by IP address and port"
+  },
+  "T-C02-004": {
+    "source_name": "访问状态、访问模式与UVC/网络后端选择",
+    "en": "Check access status, access mode and UVC or network backend selection"
+  },
+  "T-C03-001": {
+    "source_name": "Python profile 枚举与请求一致性",
+    "en": "Enumerate Python stream profiles and verify the selected profile matches the request"
+  },
+  "T-C03-002": {
+    "source_name": "RGB+深度（+IR）多流组合配置",
+    "en": "Configure simultaneous RGB, depth and optional infrared streams"
+  },
+  "T-C03-003": {
+    "source_name": "ROS 2 按 launch 参数配置流并以 topic 验证",
+    "en": "Configure ROS 2 streams with launch arguments and verify topics"
+  },
+  "T-C03-004": {
+    "source_name": "硬件抽降和预设分辨率配置",
+    "en": "Configure hardware decimation and the corresponding preset resolution"
+  },
+  "T-C03-005": {
+    "source_name": "回调取流、有界队列与背压统计",
+    "en": "Capture frames by callback and measure bounded queue backpressure"
+  },
+  "T-C04-001": {
+    "source_name": "深度帧负载、比例与无效值",
+    "en": "Read depth frame payload, depth scale and invalid values"
+  },
+  "T-C04-002": {
+    "source_name": "彩色与 IR 帧负载",
+    "en": "Read color and infrared frame payloads"
+  },
+  "T-C04-003": {
+    "source_name": "IMU 样本与时间戳（加速度/陀螺）",
+    "en": "Read accelerometer and gyroscope samples and IMU timestamps"
+  },
+  "T-C04-004": {
+    "source_name": "ROS 2 图像消息尺寸与编码核对",
+    "en": "Check ROS 2 image message dimensions and encoding"
+  },
+  "T-C05-001": {
+    "source_name": "属性支持性与范围查询",
+    "en": "Query device property support and allowed ranges"
+  },
+  "T-C05-002": {
+    "source_name": "成像参数配置：曝光、增益、白平衡与彩色控制",
+    "en": "Configure exposure, gain, white balance and color controls"
+  },
+  "T-C05-003": {
+    "source_name": "激光/投射器能量与开关读回",
+    "en": "Set laser or projector power and enable state, then read back"
+  },
+  "T-C05-004": {
+    "source_name": "预设/深度工作模式切换与读回",
+    "en": "Switch camera presets or depth work modes and verify the active selection"
+  },
+  "T-C05-005": {
+    "source_name": "HDR采集与合并路径、输入及输出验证",
+    "en": "Capture HDR inputs, merge frames and verify the output"
+  },
+  "T-C05-006": {
+    "source_name": "HDR/交替曝光参数组读回",
+    "en": "Read back HDR or alternating exposure parameter sets"
+  },
+  "T-C05-007": {
+    "source_name": "ApplicationConfig和SDK JSON导入导出与生效确认",
+    "en": "Import or export ApplicationConfig and SDK JSON and verify applied settings"
+  },
+  "T-C05-008": {
+    "source_name": "彩色预设与AE/AWB状态锁定",
+    "en": "Select a color preset and lock auto exposure and auto white balance"
+  },
+  "T-C05-009": {
+    "source_name": "视差搜索、ROI、裁剪与像素方向配置",
+    "en": "Configure disparity search, region of interest, cropping and pixel orientation"
+  },
+  "T-C06-001": {
+    "source_name": "内外参/畸变读取与 profile 一致性",
+    "en": "Read intrinsics, extrinsics and distortion for the selected stream profile"
+  },
+  "T-C06-002": {
+    "source_name": "像素投影、坐标往返与两点测距",
+    "en": "Project pixels, check coordinate round trips and measure distance between two points"
+  },
+  "T-C06-003": {
+    "source_name": "ROS 2 CameraInfo 与 /depth_to_color 外参核对",
+    "en": "Verify ROS 2 CameraInfo and depth_to_color extrinsics"
+  },
+  "T-C07-001": {
+    "source_name": "软件 D2C 对齐（深度到彩色）",
+    "en": "Align depth to color in software"
+  },
+  "T-C07-002": {
+    "source_name": "深度滤波链（噪声去除/空间滤波）",
+    "en": "Apply a depth filter chain with noise removal and spatial filtering"
+  },
+  "T-C07-003": {
+    "source_name": "彩色点云生成与保存（PLY）",
+    "en": "Generate and save a colored point cloud in PLY format"
+  },
+  "T-C07-004": {
+    "source_name": "ROS 2 point cloud 与 align 参数",
+    "en": "Configure ROS 2 point clouds and alignment parameters"
+  },
+  "T-C07-005": {
+    "source_name": "硬件D2C支持profile查询与独立验证",
+    "en": "Query hardware depth-to-color alignment profiles and verify alignment independently"
+  },
+  "T-C07-006": {
+    "source_name": "推荐滤波链、动态schema及增强深度资源",
+    "en": "Inspect recommended filter chains, dynamic filter schemas and enhanced depth resources"
+  },
+  "T-C08-001": {
+    "source_name": "Python 会话录制与回放一致性",
+    "en": "Record and replay a Python session and compare captured data"
+  },
+  "T-C08-002": {
+    "source_name": "回放暂停/跳转/倍速",
+    "en": "Pause, seek and change playback speed"
+  },
+  "T-C08-003": {
+    "source_name": "单帧保存（raw/png）与元信息",
+    "en": "Save a single raw or PNG frame with its metadata"
+  },
+  "T-C08-004": {
+    "source_name": "C++ SDK录制与回放",
+    "en": "Record and play back camera streams with the C++ SDK"
+  },
+  "T-C09-001": {
+    "source_name": "树外 Python 工程（venv 应用）",
+    "en": "Integrate the camera into a standalone Python application and virtual environment"
+  },
+  "T-C09-002": {
+    "source_name": "树外 C++ 工程（CMake 链接 SDK）",
+    "en": "Link an out-of-tree C++ CMake application to the SDK"
+  },
+  "T-C09-003": {
+    "source_name": "公开C API样例、错误处理与资源释放",
+    "en": "Use public C API examples, handle errors and release resources"
+  },
+  "T-C10-001": {
+    "source_name": "ROS 2 topic/frame_id/时间语义核对",
+    "en": "Verify ROS 2 topic names, frame IDs and timestamps"
+  },
+  "T-C10-002": {
+    "source_name": "QoS 配置与实际订阅端匹配",
+    "en": "Match ROS 2 QoS settings to the actual subscriber"
+  },
+  "T-C10-003": {
+    "source_name": "服务调用（曝光/激光/设备信息）读回",
+    "en": "Call ROS 2 exposure, laser and device information services and read back results"
+  },
+  "T-C10-004": {
+    "source_name": "TF 树与 publish_tf",
+    "en": "Verify the TF tree and publish_tf setting"
+  },
+  "T-C10-005": {
+    "source_name": "ROS压缩图像与compressedDepth消费",
+    "en": "Consume ROS compressed images and compressedDepth"
+  },
+  "T-C10-006": {
+    "source_name": "具名服务和动态stream/profile配置",
+    "en": "Use named ROS services and change streams or profiles dynamically"
+  },
+  "T-C11-001": {
+    "source_name": "ROS 2 录包、info 与离线回放",
+    "en": "Record a ROS 2 bag, inspect its contents and replay offline"
+  },
+  "T-C11-002": {
+    "source_name": "wrapper 内置 bag 录制参数",
+    "en": "Configure the ROS 2 wrapper's built-in bag recording"
+  },
+  "T-C12-001": {
+    "source_name": "同对象 stop/start 与释放",
+    "en": "Stop, restart and release streaming on the same object"
+  },
+  "T-C12-002": {
+    "source_name": "USB热插拔事件与指定相机取流恢复",
+    "en": "Handle USB hotplug and restore streaming from the selected camera"
+  },
+  "T-C12-003": {
+    "source_name": "ROS 2 掉线诊断与重启节点",
+    "en": "Diagnose a disconnected ROS 2 camera and restart its node"
+  },
+  "T-C12-004": {
+    "source_name": "Pipeline健康状态、固件日志与ROS诊断产物",
+    "en": "Inspect pipeline health, firmware logs and ROS diagnostics"
+  },
+  "T-C13-001": {
+    "source_name": "A 层：GMSL 主机/载板/驱动只读识别",
+    "en": "Identify the GMSL host, carrier board and driver without changing the system"
+  },
+  "T-C13-002": {
+    "source_name": "B 层：支持组合部署、读回与实流",
+    "en": "Deploy a supported GMSL combination, verify configuration and capture real frames"
+  },
+  "T-C13-003": {
+    "source_name": "C 层：无现成支持包的驱动/设备树适配与目标验证",
+    "en": "Adapt the driver and device tree for a new carrier board and verify the target"
+  },
+  "T-C14-001": {
+    "source_name": "单机每流实测吞吐合同",
+    "en": "Measure throughput separately for every stream on one camera"
+  },
+  "T-C14-002": {
+    "source_name": "软件触发/设备间同步模式设置与读回",
+    "en": "Configure software trigger and inter-device synchronization modes and read back"
+  },
+  "T-C14-003": {
+    "source_name": "GMSL 触发同步取流",
+    "en": "Capture synchronized streams from GMSL cameras using hardware triggers"
+  },
+  "T-C14-004": {
+    "source_name": "Ethernet PTP对时与外部曝光同步分别验收",
+    "en": "Verify Ethernet PTP clock synchronization and external exposure synchronization separately"
+  },
+  "T-C14-005": {
+    "source_name": "时钟域、global timestamp、PPS和时间重置",
+    "en": "Check clock domains, global timestamps, PPS and timestamp reset"
+  },
+  "T-C14-006": {
+    "source_name": "DDS、CPU与总线资源调优对照",
+    "en": "Compare DDS, CPU and bus resource tuning"
+  },
+  "T-C15-001": {
+    "source_name": "跨机三维对应点外参求解与独立点验证",
+    "en": "Estimate extrinsics between cameras from 3D corresponding points and validate on independent points"
+  },
+  "T-C16-001": {
+    "source_name": "LeRobot三条相机路线与版本边界",
+    "en": "Select a LeRobot camera backend and check version-specific support across three routes"
+  },
+  "T-C17-001": {
+    "source_name": "固件版本查询（只读）",
+    "en": "Read the current firmware version"
+  },
+  "T-C17-002": {
+    "source_name": "固件升级、恢复条件与升级后读回",
+    "en": "Update firmware, check recovery prerequisites and verify the resulting version"
+  },
+  "T-C17-003": {
+    "source_name": "可选深度预设更新与深度工作模式版本",
+    "en": "Update optional depth presets and inspect the depth work mode version"
+  },
+  "T-C17-004": {
+    "source_name": "标定读取、用户标定存储与设备端维护边界",
+    "en": "Read calibration and distinguish user calibration storage from device maintenance"
+  },
+  "T-C17-005": {
+    "source_name": "设备授权、扩展与私有滤波器激活",
+    "en": "Manage device authorization, extensions and private filter activation"
+  },
+  "T-C17-006": {
+    "source_name": "客户数据存储和原始命令通道",
+    "en": "Access customer data storage and the raw command channel"
+  },
+  "T-C18-001": {
+    "source_name": "置信度帧与深度对应",
+    "en": "Match confidence frames to their corresponding depth frames"
+  },
+  "T-C18-002": {
+    "source_name": "激光交替/帧交替模式",
+    "en": "Configure alternating laser or frame interleave modes"
+  },
+  "T-C18-003": {
+    "source_name": "多网口相机命名空间部署",
+    "en": "Deploy multiple Ethernet cameras in separate namespaces"
+  },
+  "T-C18-004": {
+    "source_name": "ForceIP 设备地址设置",
+    "en": "Set device network addresses with ForceIP"
+  },
+  "T-C18-005": {
+    "source_name": "元数据（曝光/增益/时间戳）读取",
+    "en": "Read exposure, gain and timestamp metadata"
+  },
+  "T-C18-006": {
+    "source_name": "日志级别与输出路径",
+    "en": "Configure log severity and output paths"
+  },
+  "T-C18-007": {
+    "source_name": "Gemini 335Le Ethernet Group Actions触发与逐机结果核验",
+    "en": "Trigger Gemini 335Le Ethernet Group Actions and verify each camera's result"
+  },
+  "T-C18-008": {
+    "source_name": "Physis 257g/157g公开规格与使用条件核对",
+    "en": "Check public specifications and deployment conditions for Physis 257g and 157g"
+  },
+  "T-C18-009": {
+    "source_name": "OrbbecViewer公开使用与诊断入口",
+    "en": "Use OrbbecViewer for camera operation and diagnostics"
+  }
+}

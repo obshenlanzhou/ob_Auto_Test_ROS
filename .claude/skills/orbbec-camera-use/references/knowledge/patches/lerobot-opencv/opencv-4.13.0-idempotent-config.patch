@@ -1,0 +1,20 @@
+--- a/modules/videoio/src/cap_dshow.cpp
++++ b/modules/videoio/src/cap_dshow.cpp
+@@ -3498,7 +3498,7 @@
+     case CAP_PROP_FPS:
+     {
+         int fps = cvRound(propVal);
+-        if (fps != g_VI.getFPS(m_index))
++        if (fps != cvRound(g_VI.getFPS(m_index)))
+         {
+             g_VI.stopDevice(m_index);
+             g_VI.setIdealFramerate(m_index, fps);
+@@ -3551,7 +3551,7 @@
+         // a stream setting
+         if (m_width > 0 && m_height > 0)
+         {
+-            if (m_width != g_VI.getWidth(m_index) || m_height != g_VI.getHeight(m_index) || m_fourcc != g_VI.getFourcc(m_index) )
++            if (m_width != g_VI.getWidth(m_index) || m_height != g_VI.getHeight(m_index) || (m_fourcc != -1 && m_fourcc != g_VI.getFourcc(m_index)) )
+             {
+                 int fps = static_cast<int>(g_VI.getFPS(m_index));
+                 g_VI.stopDevice(m_index);

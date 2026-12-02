@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(usb_sync_primary LANGUAGES CXX)
+find_package(OrbbecSDK CONFIG REQUIRED)
+add_executable(usb_sync_primary main.cpp)
+target_compile_features(usb_sync_primary PRIVATE cxx_std_17)
+target_link_libraries(usb_sync_primary PRIVATE ob::OrbbecSDK)

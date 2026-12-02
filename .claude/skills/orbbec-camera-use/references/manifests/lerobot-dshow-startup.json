@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "status": "source_candidate_not_target_validated",
+  "guide": "knowledge/tasks/lerobot-dshow-startup.md",
+  "source_pair": [
+    {
+      "repository": "https://github.com/huggingface/lerobot",
+      "commit": "7e241bd630a3719a56157a497ce5d08f244784f1",
+      "path": "knowledge/patches/lerobot-opencv/lerobot-0.6.1-dshow-startup.patch",
+      "target": "src/lerobot/cameras/opencv/camera_opencv.py",
+      "preimage_sha256": "5a89d7e04438b441900a11b7ff5a4fb654d5a81504cb9b42464ec012c56d1046",
+      "postimage_sha256": "9abc5e7224c9aaa688d2393494438849365a18af4c3d81a1bbc25cca88f8ff47",
+      "patch_sha256": "b332571dab1def562182a09b317d0df39db28285650064c0cf237d277caa139c",
+      "apply_check": true,
+      "exact_postimage": true,
+      "duplicate_rejected": true,
+      "reverse_exact": true,
+      "mismatch_rejected": true
+    },
+    {
+      "repository": "https://github.com/opencv/opencv",
+      "tag": "4.13.0",
+      "path": "knowledge/patches/lerobot-opencv/opencv-4.13.0-initial-dshow.patch",
+      "target": "modules/videoio/src/cap_dshow.cpp",
+      "preimage_sha256": "f99b47c8ae95207c2999014f72c8914372b88d7ae210e74d135265becb87d27c",
+      "postimage_sha256": "43ad77d070bba39af8cb494ee4612fb56f8ba64eda3d87c8e2abf1b6921b4233",
+      "patch_sha256": "66559745bece4c49b02cc3a8aa1f9b613b1c5a533cca6f758cd8db045c9d7b5d",
+      "apply_check": true,
+      "exact_postimage": true,
+      "duplicate_rejected": true,
+      "reverse_exact": true,
+      "mismatch_rejected": true
+    }
+  ],
+  "application": "Each diff applies directly to its exact public preimage. Do not stack on the separate read-status or idempotent-config patches.",
+  "included": [
+    "strict DSHOW grab/retrieve status",
+    "reset requested configuration before each attempt",
+    "initial dimensions and optional integer FPS for explicit Windows DSHOW",
+    "shared opt-in first-frame acceptance deadline",
+    "at most one cleanup retry for eligible TimeoutError"
+  ],
+  "not_included": [
+    "unspecified FOURCC comparison guard from the separate minimal patch",
+    "atomic configuration of FOURCC and all other properties",
+    "hard connect duration bound",
+    "leading guard against a prior failed read worker on a later independent connect"
+  ],
+  "lifecycle_condition": "The original complete candidates retain the prior-worker condition. For later reconnects, apply the separately pinned read_worker_guard or an equivalent reviewed policy; same-instance serialized calls only, no full hang or hardware recovery claim.",
+  "native_build_executed": false,
+  "device_executed": false,
+  "customer_agent_executed": false,
+  "original_warmup_api_alternative": {
+    "path": "knowledge/patches/lerobot-opencv/lerobot-0.6.1-dshow-initial.patch",
+    "target": "src/lerobot/cameras/opencv/camera_opencv.py",
+    "preimage_sha256": "5a89d7e04438b441900a11b7ff5a4fb654d5a81504cb9b42464ec012c56d1046",
+    "postimage_sha256": "7999549e5ba268c8e24ddb2b936b940be00521c38c43336502bf799df4792b1c",
+    "patch_sha256": "aab3211b977e4ca7df2df8f605e56b38f26b9e5ff90f345769803dd4294db242",
+    "apply_check": true,
+    "exact_postimage": true,
+    "duplicate_rejected": true,
+    "reverse_exact": true,
+    "mismatch_rejected": true,
+    "companion_native_source": "knowledge/patches/lerobot-opencv/opencv-4.13.0-initial-dshow.patch",
+    "first_frame_timeout_keyword": false,
+    "lifecycle_condition_unchanged": true,
+    "application": "Alternative full diff from the same public LeRobot preimage; do not stack with the startup-keyword variant or minimal patches."
+  },
+  "read_worker_guard": {
+    "path": "knowledge/patches/lerobot-opencv/lerobot-0.6.1-read-worker-guard.patch",
+    "patch_sha256": "9d30a1071e5bc40d458a7b0df13971bf190af7d4cc633309883d1cfe757b9529",
+    "status": "source_candidate_offline_checked_not_target_validated",
+    "variants": [
+      {
+        "variant": "startup",
+        "target": "src/lerobot/cameras/opencv/camera_opencv.py",
+        "preimage_sha256": "9abc5e7224c9aaa688d2393494438849365a18af4c3d81a1bbc25cca88f8ff47",
+        "postimage_sha256": "5f8a9a75672c00907325722465b1b53b05fbe6fabe2783d82ac885791df931ab",
+        "apply_check": true,
+        "exact_postimage": true,
+        "duplicate_rejected": true,
+        "reverse_exact": true,
+        "original_source_rejected": true,
+        "mismatch_rejected": true
+      },
+      {
+        "variant": "initial",
+        "target": "src/lerobot/cameras/opencv/camera_opencv.py",
+        "preimage_sha256": "7999549e5ba268c8e24ddb2b936b940be00521c38c43336502bf799df4792b1c",
+        "postimage_sha256": "7f47b42444aa94298c558fd73be1d05591e22afb384682b33d733d9f62066971",
+        "apply_check": true,
+        "exact_postimage": true,
+        "duplicate_rejected": true,
+        "reverse_exact": true,
+        "original_source_rejected": true,
+        "mismatch_rejected": true
+      }
+    ],
+    "application": "Apply after exactly one complete backend candidate; verify the matching complete-candidate postimage before this add-on. Reverse this add-on before reversing that complete candidate.",
+    "scope": "Sequential lifecycle calls on one camera instance. Blocks a new capture while an earlier read worker is alive; does not terminate workers or guarantee native release, a hard deadline, cross-object ownership or thread safety.",
+    "verification": "Seven isolated tests over both complete variants; six pre-guard live-worker subcases fail the new safety criterion. Real Python thread exit checked without native camera code."
+  }
+}

@@ -6,9 +6,11 @@ import json
 import sqlite3
 import threading
 
-from orbbec_camera_auto_test_ui import feedback
+from orbbec_camera_auto_test_ui import agent, agent_cli, feedback
 from orbbec_camera_auto_test_ui import feedback_diagnostics, server
-from orbbec_camera_auto_test_ui.agent import ANALYZE_PATH, ANALYZE_STREAM_PATH, MAX_SUMMARY_CHARS, PET_SPRITE_PATH
+from orbbec_camera_auto_test_ui.agent import (
+    ANALYZE_PATH, ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_SUMMARY_CHARS, PET_SPRITE_PATH,
+)
 from orbbec_camera_auto_test_ui.feedback import (
     ATTACHED_ISSUE_PATH, CAPTURE_PATH, DEFAULT_CATEGORY, INBOX_PAGE_SIZE, INBOX_PATH, MAX_BYTES,
     SSH_INFO_PATH, SUBMIT_PATH, SUMMARY_MAX_BYTES, TASK_SUMMARY_PATH, TEST_ISSUE_PATH, list_feedback,
@@ -73,6 +75,7 @@ def test_agent_pet_sprite_is_only_served_to_local_ui(tmp_path, monkeypatch):
 
 
 def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", tmp_path)
     database = tmp_path / "feedback.sqlite3"
     init_database(database)
     markdown = "# 测试报告\n" + "a" * MAX_SUMMARY_CHARS + "\n结果：丢帧"
@@ -105,6 +108,9 @@ def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monk
         assert json.loads(request(ui, "GET", "/api/config")[1])["agent_available"] is False
         config = tmp_path / "orbbec-auto-test" / "agent.json"
         config.parent.mkdir()
+        legacy_skill = config.parent / "skills/orbbec-camera-use/SKILL.md"
+        legacy_skill.parent.mkdir(parents=True)
+        legacy_skill.write_text("---\nname: orbbec-camera-use\n---\n", encoding="utf-8")
         config.write_text(json.dumps({
             "base_url": f"http://127.0.0.1:{gateway}", "auth_token": "test-token", "model": "test-model",
         }))
@@ -146,9 +152,11 @@ def test_agent_analyzes_local_feedback_through_configured_gateway(tmp_path, monk
     assert context["summary.md"].endswith("结果：丢帧")
 
 
-def test_agent_stream_relays_text_before_gateway_finishes(monkeypatch):
+def test_agent_stream_relays_text_before_gateway_finishes(tmp_path, monkeypatch):
     release = threading.Event()
     calls = []
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", tmp_path)
 
     class Gateway(BaseHTTPRequestHandler):
         def event(self, kind, **payload):
@@ -210,7 +218,55 @@ def test_agent_stream_relays_text_before_gateway_finishes(monkeypatch):
     assert json.loads(payload["messages"][2]["content"]) == {"question": "怎么排查丢帧？"}
 
 
-def test_agent_stream_reports_gateway_interruptions_and_releases_lock(monkeypatch):
+def test_agent_routes_an_installed_skill_through_the_cli(tmp_path, monkeypatch):
+    config = tmp_path / "orbbec-auto-test"
+    checkout = tmp_path / "checkout"
+    skill = checkout / ".claude/skills/orbbec-camera-use/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("---\nname: orbbec-camera-use\n---\n", encoding="utf-8")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", checkout)
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://gateway.example")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
+    calls = []
+
+    @contextmanager
+    def cli(config_path, **kwargs):
+        calls.append((config_path, kwargs))
+        yield iter([{"type": "delta", "text": "请核对深度图话题。"}, {"type": "done", "truncated": False}])
+
+    monkeypatch.setattr(agent, "native_agent_stream", cli)
+    request_body = json.dumps({
+        "question": "这个话题怎么查？",
+        "history": [{"question": "相机没图", "answer": "先检查话题。"}],
+    })
+    with serve(UiHandler) as ui:
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
+        status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=request_body, headers=headers)
+        assert status == 200 and [json.loads(line) for line in body.splitlines()] == [
+            {"type": "delta", "text": "请核对深度图话题。"}, {"type": "done", "truncated": False},
+        ]
+        status, body = request(ui, "POST", ANALYZE_PATH, body=request_body, headers=headers)
+        assert status == 200 and json.loads(body) == {"answer": "请核对深度图话题。", "truncated": False}
+        explicit = json.dumps({"question": "/orbbec-camera-use 核对深度图话题"})
+        assert request(ui, "POST", ANALYZE_PATH, body=explicit, headers=headers)[0] == 200
+    assert len(calls) == 3
+    for config_path, params in calls[:2]:
+        assert config_path == config and params["base_url"] == "http://gateway.example"
+        assert "Skill orbbec-camera-use" in params["system"]
+        assert json.loads(params["message"]) == {
+            "question": "这个话题怎么查？",
+            "conversation": [{"role": "user", "content": "相机没图"}, {"role": "assistant", "content": "先检查话题。"}],
+        }
+    command, _, payload = calls[-1][1]["message"].partition(" ")
+    assert command == "/orbbec-camera-use"
+    assert json.loads(payload) == {"question": "核对深度图话题"}
+
+
+def test_agent_stream_reports_gateway_interruptions_and_releases_lock(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(agent_cli, "CHECKOUT_ROOT", tmp_path)
+
     class Gateway(BaseHTTPRequestHandler):
         def do_POST(self):
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -237,6 +293,71 @@ def test_agent_stream_reports_gateway_interruptions_and_releases_lock(monkeypatc
             assert b"private upstream details" not in body
         status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body='{"question":"non-stream"}', headers=headers)
         assert status == 502 and "没有返回流式回复" in json.loads(body)["error"]
+
+
+def test_saved_agent_resumes_native_conversation_after_server_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORBBEC_AGENT_DATA_DIR", str(tmp_path / "memory"))
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://gateway.example")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-token")
+    monkeypatch.setattr(agent, "native_skill_installed", lambda: True)
+    calls = []
+
+    @contextmanager
+    def cli(_config_path, **kwargs):
+        calls.append(kwargs)
+        if json.loads(kwargs["message"])["question"] == "failed turn":
+            raise feedback.FeedbackError(502, "gateway error")
+        yield iter([
+            {"type": "delta", "text": f"answer {len(calls)}"},
+            {"type": "done", "truncated": False, "native_offset": len(calls) * 50},
+        ])
+
+    monkeypatch.setattr(agent, "native_agent_stream", cli)
+
+    def send(ui, owner, conversation_id, question):
+        return request(ui, "POST", ANALYZE_STREAM_PATH, body=json.dumps({
+            "conversation_id": conversation_id, "question": question,
+            "history": "ignored for a saved conversation",
+        }), headers={"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json", "Cookie": owner})
+
+    with serve(UiHandler) as ui, closing(HTTPConnection("127.0.0.1", ui, timeout=3)) as connection:
+        connection.request("POST", CONVERSATIONS_PATH, "{}", {
+            "Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json",
+        })
+        with closing(connection.getresponse()) as response:
+            assert response.status == 201
+            owner = response.headers["Set-Cookie"].split(";", 1)[0]
+            conversation_id = json.loads(response.read())["conversation"]["id"]
+        for question in ("remember my test device", "second", "third", "fourth", "fifth"):
+            status, body = send(ui, owner, conversation_id, question)
+            assert status == 200
+            assert json.loads(body.splitlines()[-1]) == {"type": "done", "truncated": False}
+        assert send(ui, owner, conversation_id, "failed turn")[0] == 502
+
+    server._conversation_store.cache_clear()
+    with serve(UiHandler) as ui:
+        path = f"{CONVERSATIONS_PATH}/{conversation_id}"
+        assert request(ui, "GET", path)[0] == 404
+        assert request(ui, "GET", path, headers={"Cookie": owner, "Sec-Fetch-Site": "cross-site"})[0] == 403
+        status, body = request(ui, "GET", CONVERSATIONS_PATH, headers={"Cookie": owner})
+        assert status == 200
+        assert [item["id"] for item in json.loads(body)["conversations"]] == [conversation_id]
+        assert send(ui, owner, conversation_id, "which device?")[0] == 200
+        status, body = request(ui, "GET", path, headers={"Cookie": owner})
+        assert status == 200
+        conversation = json.loads(body)["conversation"]
+        assert conversation["title"] == "remember my test device" and not conversation["busy"]
+        messages = conversation["messages"]
+        assert len(messages) == 12
+        assert messages[0] == {"role": "user", "content": "remember my test device"}
+        assert messages[-2:] == [
+            {"role": "user", "content": "which device?"}, {"role": "assistant", "content": "answer 7"},
+        ]
+
+    assert all(call["session_id"] == conversation_id for call in calls)
+    assert all(call["session_home"] == tmp_path / "memory" / "claude" for call in calls)
+    assert [call["session_offset"] for call in calls] == [0, 50, 100, 150, 200, 250, 250]
+    assert json.loads(calls[-1]["message"]) == {"question": "which device?"}
 
 
 def test_database_path_prefers_checkout_and_preserves_legacy_data(tmp_path, monkeypatch):

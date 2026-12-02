@@ -794,7 +794,8 @@ h3 {
   color: var(--text);
 }
 
-.agent-header-actions .agent-fullscreen-toggle[aria-pressed="true"] {
+.agent-header-actions .agent-fullscreen-toggle[aria-pressed="true"],
+.agent-header-actions #toggleAgentHistory[aria-expanded="true"] {
   border-color: var(--primary-line);
   background: var(--primary-soft);
   color: var(--primary-bright);
@@ -814,6 +815,72 @@ h3 {
   min-height: 0;
   flex: 1 1 auto;
   background: var(--section-bg);
+}
+
+.agent-history-panel {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: var(--chat-padding);
+  inset-block-start: 8px;
+  width: min(310px, calc(100% - 2 * var(--chat-padding)));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 5px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+}
+
+#agentHistoryStatus {
+  margin: 0;
+  padding: 9px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#agentHistoryStatus:empty,
+.agent-history-list:empty {
+  display: none;
+}
+
+.agent-history-list {
+  display: grid;
+  gap: 3px;
+}
+
+.agent-history-list button {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 7px 8px;
+  background: transparent;
+  text-align: start;
+}
+
+.agent-history-list button:hover {
+  background: var(--surface-hover);
+}
+
+.agent-history-list button[aria-current="true"] {
+  border-color: var(--primary-line);
+  background: var(--primary-soft);
+  color: var(--primary-bright);
+}
+
+.agent-history-list button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-history-list button time {
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .agent-messages {
@@ -1175,8 +1242,8 @@ html:has(.agent-widget.is-chat-fullscreen) {
   padding-bottom: max(13px, env(safe-area-inset-bottom));
 }
 
-.is-chat-fullscreen .agent-jump-latest {
-  right: max(var(--chat-gutter), env(safe-area-inset-right));
+.is-chat-fullscreen :is(.agent-history-panel, .agent-jump-latest) {
+  inset-inline-end: max(var(--chat-gutter), env(safe-area-inset-right));
 }
 
 @media (max-width: 480px) {

@@ -119,13 +119,17 @@ ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_te
 
 ## 主页面测试助手
 
-从运行测试工具的电脑打开本机 Web UI，点击主页面右下角的头像打开对话。输入问题，或展开输入框上方的「关联反馈」选择一条近期反馈，再点击「发送」。追问时会携带当前对话最近四轮消息。点击「新对话」可清空当前记录。
+从运行测试工具的电脑打开本机 Web UI，点击主页面右下角的头像打开对话。输入问题，或展开输入框上方的「关联反馈」选择一条近期反馈，再点击「发送」。同一对话复用原有 Claude Code 会话，保留之前的消息和资料查询上下文。点击「新对话」可另开一个会话，原对话可从「历史」重新打开。
+
+对话默认保存在仓库根目录的 `.wall-e/conversations.sqlite3`，Claude Code 会话保存在 `.wall-e/claude/`。可以通过 `ORBBEC_AGENT_DATA_DIR` 指定其他持久化目录。同一浏览器保留站点数据时，刷新页面或重启服务后可继续已有对话。
 
 点击聊天框顶部的「全屏」可扩大阅读区域，点击「退出全屏」或按 Esc 可回到悬浮聊天框。
 
 使用 Wall‑E 时，可以拖动机器人到页面任一位置。右键点击机器人或点击对话里的「动作」，可预览九种动作。等待回复、收到回复和测试运行时，机器人会切换动作。
 
 选择反馈后，工具将反馈描述、测试任务和 `summary.md` 随问题发送给模型服务。较长的报告保留首尾内容。回复会随生成进度在对话中逐步显示，并支持 Markdown 排版。
+
+将 `orbbec-camera-use` 安装到仓库根目录的 `.claude/skills/orbbec-camera-use/`，保留原包的 `SKILL.md` 和 `references/`。测试助手通过本机 Claude Code CLI 发现和调用仓库里的 Skill，并用随包的只读 MCP 工具检索离线资料。也可以输入 `/orbbec-camera-use` 后接问题来直接调用。CLI 沿用测试助手的内网模型配置。MCP Python 环境位于 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/skills/.mcp-venv`，资料索引按 Skill 的绝对路径存放在用户缓存目录。
 
 将 Petdex 原始雪碧图保存为 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent-pet.webp`，页面会直接读取其中的动作帧。也可以将 WebP 头像保存为同目录下的 `agent-avatar.webp`，用于没有雪碧图的页面。
 

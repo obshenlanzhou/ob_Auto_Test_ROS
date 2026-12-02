@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "scope": "Maintained Windows WMF source compatibility candidates; no claim of official release inclusion or binary validation",
+  "guide": "knowledge/tasks/windows-wmf-startup.md",
+  "patches": [
+    {
+      "id": "wmf-first-image-2.10.6",
+      "path": "knowledge/patches/windows-wmf/wmf-first-image-2.10.6.patch",
+      "sha256": "b0851fd2c93930fcbecad839bdde435c5107c9f068217f82a39e8016be5db976",
+      "sdk_version": "2.10.6",
+      "source_commit": "575347ca742d219ef61b1e214e97043f17f48d23",
+      "source_url": "https://github.com/orbbec/OrbbecSDK_v2/tree/575347ca742d219ef61b1e214e97043f17f48d23",
+      "target": "src/platform/usb/uvc/WmfUvcDevicePort.cpp",
+      "input_sha256": "e26cddd88362021adcf9202c48cf264204f508b5142238b5752b1c1bbeb1b797",
+      "output_sha256": "a687fe70753153a62804ddb0c7d3729f238e53a062e8f95d7f30e4a30333c374",
+      "requires": [],
+      "use": "Signal startup only after copied nonempty image fields are set; wake failed HRESULT and throw on first-image timeout so existing bounded rebuild can run.",
+      "status": "source_application_checked; Windows build and current camera acceptance pending"
+    },
+    {
+      "id": "wmf-first-image-2.9.3",
+      "path": "knowledge/patches/windows-wmf/wmf-first-image-2.9.3.patch",
+      "sha256": "4f04b2f06e0a7bb41d95361985cfc1bc9914ad9e64cb362c3381bf0327b82c40",
+      "sdk_version": "2.9.3",
+      "source_commit": "2f6561c28255d805b34aa00a690199ce40e96c81",
+      "source_url": "https://github.com/orbbec/OrbbecSDK_v2/tree/2f6561c28255d805b34aa00a690199ce40e96c81",
+      "target": "src/platform/usb/uvc/WmfUvcDevicePort.cpp",
+      "input_sha256": "121d8dd9413bbd925f6e98f89ecee85d670ad8ef6a42990a2b1a08d57122f4f4",
+      "output_sha256": "482175861d7d1dcbd158cbddbc2c3ff5067f85b45a44150993c1b53c7ef5b48c",
+      "requires": [],
+      "use": "Signal startup only after copied nonempty image fields are set; wake failed HRESULT and throw on first-image timeout so existing bounded rebuild can run.",
+      "status": "source_application_checked; Windows build and current camera acceptance pending"
+    },
+    {
+      "id": "wmf-rebuild-delay-2.9.3",
+      "path": "knowledge/patches/windows-wmf/wmf-rebuild-delay-2.9.3.patch",
+      "sha256": "ef85ff2446b27cc624afccb58a5516f83659d0d7b6fc6e08bcd3e7f14f3a7899",
+      "sdk_version": "2.9.3",
+      "source_commit": "2f6561c28255d805b34aa00a690199ce40e96c81",
+      "source_url": "https://github.com/orbbec/OrbbecSDK_v2/tree/2f6561c28255d805b34aa00a690199ce40e96c81",
+      "target": "src/platform/usb/uvc/WmfUvcDevicePort.cpp",
+      "input_sha256": "482175861d7d1dcbd158cbddbc2c3ff5067f85b45a44150993c1b53c7ef5b48c",
+      "output_sha256": "595caf5f933a24598b4f0393ea3d3ec8662762e97b5937bd380e9e522e8c0b4d",
+      "requires": [
+        "wmf-first-image-2.9.3"
+      ],
+      "use": "Optional 500ms delay only during failed-start reader rebuild; retain failure and task latency checks.",
+      "status": "source_application_checked; Windows build and current camera acceptance pending"
+    }
+  ],
+  "license": "knowledge/patches/windows-wmf/LICENSE.txt",
+  "application_policy": "Exact source commit plus patch, preimage and postimage SHA256 required; apply in listed prerequisite order. No fuzzy/forced application or unchecked DLL replacement."
+}

@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import signal
 import shutil
 import sqlite3
@@ -15,11 +16,14 @@ import tempfile
 import threading
 import uuid
 from collections import deque
+from contextlib import AbstractContextManager
+from functools import lru_cache
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Iterator
 from urllib.parse import parse_qs, unquote, urlparse
 
 import yaml
@@ -33,9 +37,10 @@ from orbbec_camera_auto_test.core.transport_config import prepare_transport_conf
 from orbbec_camera_auto_test.runners.transport import _package_share
 from orbbec_camera_auto_test.profile.merger import load_merged_profile_data
 from .agent import (
-    ANALYZE_PATH, ANALYZE_STREAM_PATH, MAX_MESSAGE_CHARS, PET_SPRITE_PATH, AgentSettings, agent_config_dir,
-    agent_settings, analyze, read_history, stream_analysis,
+    ANALYZE_PATH, ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_MESSAGE_CHARS, PET_SPRITE_PATH,
+    agent_config_dir, agent_settings, analyze, read_history, stream_analysis, stream_conversation,
 )
+from .agent_conversations import ConversationStore, agent_data_dir
 from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
     CAPTURE_PATH, INBOX_PAGE_SIZE, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS,
@@ -84,6 +89,25 @@ UI_INSTANCE = uuid.uuid4().hex
 REPOSITORY_UPDATE = RepositoryUpdate(AUTO_TEST_WS.parent)
 UI_PACKAGE_DIR = Path(__file__).resolve().parent
 RUNTIME_CONFIG: Dict[str, Any] = load_config()
+AGENT_OWNER_COOKIE = "orbbec_wall_e_owner"
+
+
+@lru_cache(maxsize=4)
+def _conversation_store(data_dir: Path) -> ConversationStore:
+    try:
+        return ConversationStore(data_dir)
+    except (OSError, sqlite3.Error) as exc:
+        raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法打开对话记录。") from exc
+
+
+def _agent_conversation_id(value: object) -> str:
+    if isinstance(value, str):
+        try:
+            if str(uuid.UUID(value)) == value:
+                return value
+        except ValueError:
+            pass
+    raise FeedbackError(HTTPStatus.BAD_REQUEST, "对话编号无效。")
 
 
 def _read_asset(relative_path: str) -> bytes:
@@ -599,7 +623,7 @@ class UiHandler(BaseHTTPRequestHandler):
 
     def _send_bytes(
         self, body: bytes, status: int = 200, content_type: str = "application/octet-stream",
-        download_filename: str = "",
+        download_filename: str = "", *, set_cookie: str = "",
     ) -> None:
         try:
             self.send_response(status)
@@ -608,16 +632,19 @@ class UiHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             if download_filename:
                 self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
+            if set_cookie:
+                self.send_header("Set-Cookie", set_cookie)
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             return
 
-    def _send_json(self, payload: Any, status: int = 200) -> None:
+    def _send_json(self, payload: Any, status: int = 200, *, set_cookie: str = "") -> None:
         self._send_bytes(
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             status=status,
             content_type="application/json; charset=utf-8",
+            set_cookie=set_cookie,
         )
 
     def do_HEAD(self) -> None:  # noqa: N802
@@ -659,12 +686,55 @@ class UiHandler(BaseHTTPRequestHandler):
         sprite = agent_config_dir() / "agent-pet.webp"
         return sprite if sprite.is_file() else None
 
-    def _analyze_agent_request(self, *, stream: bool) -> None:
+    def _require_local_agent(self) -> None:
         if not self._feedback_local_client():
             raise FeedbackError(HTTPStatus.FORBIDDEN, "请在测试工具的本机主页面打开测试助手。")
+
+    def _agent_owner(self) -> str | None:
+        try:
+            owner = SimpleCookie(self.headers.get("Cookie", "")).get(AGENT_OWNER_COOKIE)
+        except CookieError:
+            return None
+        return owner.value if owner and re.fullmatch(r"[0-9a-f]{64}", owner.value) else None
+
+    def _agent_conversations(self, conversation_id: str | None = None, *, create: bool = False) -> None:
+        self._require_local_agent()
+        if create:
+            read_feedback_json(self, require_origin=True, limit=1024)
+        owner = self._agent_owner()
+        try:
+            if conversation_id is not None:
+                conversation = _conversation_store(agent_data_dir()).get(owner, conversation_id) if owner else None
+                if conversation is None:
+                    raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到该对话。")
+                payload, status = {"conversation": conversation}, HTTPStatus.OK
+            elif create:
+                owner = owner or secrets.token_hex(32)
+                payload = {"conversation": _conversation_store(agent_data_dir()).create(owner)}
+                status = HTTPStatus.CREATED
+            else:
+                conversations = _conversation_store(agent_data_dir()).list(owner) if owner else []
+                payload, status = {"conversations": conversations}, HTTPStatus.OK
+                owner = owner or secrets.token_hex(32)
+        except (OSError, sqlite3.Error) as exc:
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取或创建对话。") from exc
+        self._send_json(
+            payload, status, set_cookie=f"{AGENT_OWNER_COOKIE}={owner}; Path=/api/agent; "
+            "Max-Age=31536000; HttpOnly; SameSite=Strict",
+        )
+
+    def _analyze_agent_request(self, *, stream: bool) -> None:
+        self._require_local_agent()
         payload = read_feedback_json(self, require_origin=True, limit=220_000)
         question = read_field(payload.get("question", ""), MAX_MESSAGE_CHARS)
-        history = read_history(payload.get("history", []))
+        conversation_id = payload.get("conversation_id")
+        if conversation_id is not None:
+            conversation_id = _agent_conversation_id(conversation_id)
+            owner = self._agent_owner()
+            if owner is None:
+                raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到该对话。")
+        else:
+            history = read_history(payload.get("history", []))
         receipt = payload.get("feedback_id")
         if not question and receipt is None:
             raise FeedbackError(HTTPStatus.BAD_REQUEST, "请输入问题或选择一条反馈。")
@@ -682,8 +752,23 @@ class UiHandler(BaseHTTPRequestHandler):
                 raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取所选反馈。") from exc
             if record is None:
                 raise FeedbackError(HTTPStatus.NOT_FOUND, "所选反馈已不存在，请刷新反馈列表。")
-        if stream:
-            self._send_agent_stream(settings, question, record, history)
+        if conversation_id is not None:
+            saved_stream = stream_conversation(_conversation_store(agent_data_dir()), owner, conversation_id,
+                                               settings, question, record)
+            if stream:
+                self._send_agent_stream(saved_stream, finish_on_disconnect=True)
+            else:
+                pieces = []
+                truncated = False
+                with saved_stream as events:
+                    for event in events:
+                        if event["type"] == "delta":
+                            pieces.append(event["text"])
+                        elif event["type"] == "done":
+                            truncated = event["truncated"]
+                self._send_json({"answer": "".join(pieces).strip(), "truncated": truncated})
+        elif stream:
+            self._send_agent_stream(stream_analysis(settings, question, record, history))
         else:
             self._send_json(analyze(settings, question, record, history))
 
@@ -697,11 +782,13 @@ class UiHandler(BaseHTTPRequestHandler):
         return True
 
     def _send_agent_stream(
-        self, settings: AgentSettings, question: str, record: dict | None, history: list[dict[str, str]],
+        self, stream: AbstractContextManager[Iterator[dict]], *, finish_on_disconnect: bool = False,
     ) -> None:
         started = False
+        connected = True
+        completed = None
         try:
-            with stream_analysis(settings, question, record, history) as events:
+            with stream as events:
                 self.close_connection = True
                 try:
                     self.connection.settimeout(30)
@@ -711,15 +798,23 @@ class UiHandler(BaseHTTPRequestHandler):
                     self.send_header("Connection", "close")
                     self.end_headers()
                 except OSError:
-                    return
+                    connected = False
                 started = True
                 for event in events:
-                    if not self._write_agent_event(event):
+                    if event["type"] == "done":
+                        completed = event
+                        break
+                    if connected:
+                        connected = self._write_agent_event(event)
+                    if not connected and not finish_on_disconnect:
                         return
+            if connected and completed is not None:
+                self._write_agent_event(completed)
         except FeedbackError as exc:
             if not started:
                 raise
-            self._write_agent_event({"type": "error", "error": str(exc)})
+            if connected:
+                self._write_agent_event({"type": "error", "error": str(exc)})
 
     def _send_feedback_inbox(self, cursor: str | None) -> None:
         if not self._feedback_local_client():
@@ -784,6 +879,10 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._send_bytes(_read_asset("templates/feedback.html"), content_type="text/html; charset=utf-8")
             elif path == INBOX_PATH:
                 self._send_feedback_inbox((query.get("before") or [None])[0])
+            elif path == CONVERSATIONS_PATH:
+                self._agent_conversations()
+            elif path.startswith(f"{CONVERSATIONS_PATH}/"):
+                self._agent_conversations(_agent_conversation_id(path.removeprefix(f"{CONVERSATIONS_PATH}/")))
             elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/(diagnostics|summary\.md)", path):
                 self._download_feedback_diagnostics(int(match[1]), match[2])
             elif path in {CAPTURE_PATH, SSH_INFO_PATH, TASK_SUMMARY_PATH}:
@@ -864,6 +963,9 @@ class UiHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         try:
+            if parsed.path == CONVERSATIONS_PATH:
+                self._agent_conversations(create=True)
+                return
             if parsed.path in {ANALYZE_PATH, ANALYZE_STREAM_PATH}:
                 self._analyze_agent_request(stream=parsed.path == ANALYZE_STREAM_PATH)
                 return

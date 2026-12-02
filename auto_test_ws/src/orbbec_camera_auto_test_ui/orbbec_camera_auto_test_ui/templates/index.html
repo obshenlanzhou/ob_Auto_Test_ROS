@@ -674,12 +674,17 @@
             </div>
             <div class="agent-header-actions">
               <button type="button" id="showAgentPetActions" aria-controls="agentPetActions" aria-expanded="false" hidden>动作</button>
+              <button type="button" id="toggleAgentHistory" aria-controls="agentHistoryPanel" aria-expanded="false" disabled>历史</button>
               <button type="button" id="resetAgent" disabled>新对话</button>
               <button type="button" id="toggleAgentFullscreen" class="agent-fullscreen-toggle" aria-controls="agentPanel" aria-pressed="false">全屏</button>
               <button type="button" class="agent-close" id="closeAgent" aria-label="收起对话">×</button>
             </div>
           </header>
           <div class="agent-chat-body">
+            <section id="agentHistoryPanel" class="agent-history-panel" aria-label="历史对话" hidden>
+              <p id="agentHistoryStatus" role="status"></p>
+              <div id="agentConversationList" class="agent-history-list"></div>
+            </section>
             <div class="agent-messages" id="agentMessages" tabindex="-1" aria-label="对话内容">
               <div id="agentWelcome" class="agent-welcome">
                 <span class="agent-portrait" aria-hidden="true"></span>

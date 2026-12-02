@@ -1,0 +1,32 @@
+# Environment Setup
+
+## SDK Download
+
+Visit the official Orbbec GitHub repository [OrbbecSDK_v2 releases](https://github.com/orbbec/OrbbecSDK_v2/releases) to download a precompiled version of the SDK, You can also download the [source code](https://github.com/orbbec/OrbbecSDK_v2), and build it. For build instructions, refer to: [build orbbec sdk](https://github.com/orbbec/OrbbecSDK_v2/blob/main/docs/tutorial/building_orbbec_sdk.md).
+
+
+The image below shows an example using version v2.8.6. Go to the [OrbbecSDK_v2 GitHub release page](https://github.com/orbbec/OrbbecSDK_v2/releases/tag/v2.8.6) and download the precompiled SDK and OrbbecViewer tool from the Assets section.
+
+![image.png](https://raw.githubusercontent.com/orbbec/docs/69fe5cab24d50ba6198efb053bb4dc3c2335f878/OrbbecSDKv2_API_User_Guide/_images/Download-SDK.png)
+
+
+
+## Device Support Verification
+
+Before using the SDK, be sure to check the list of supported devices to verify that your device is compatible and ensure proper functionality.
+
+
+This page provides an overview of all supported [platforms](https://github.com/orbbec/OrbbecSDK_v2?tab=readme-ov-file#13-supported-platforms) and [devices](https://github.com/orbbec/OrbbecSDK_v2?tab=readme-ov-file#14-supported-devices).
+
+
+## Development Environment Configuration
+
+Use Windows as an example to set up your development environment. Visual Studio 2019 is recommended as the IDE. Make sure that CMake, Visual Studio 2017 or later, GCC, OpenCV, and other necessary dependencies are properly installed.
+
+To ensure the SDK samples render and display correctly, OpenCV must be installed. Otherwise, This samples may fail to run or display incorrectly.
+
+![image.png](https://raw.githubusercontent.com/orbbec/docs/69fe5cab24d50ba6198efb053bb4dc3c2335f878/OrbbecSDKv2_API_User_Guide/_images/Need_Opencv_Sample.png)
+
+
+You can download OpenCV from:[https://opencv.org/releases/](https://opencv.org/releases/).
+

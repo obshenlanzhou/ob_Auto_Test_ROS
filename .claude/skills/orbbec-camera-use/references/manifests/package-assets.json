@@ -1,0 +1,2146 @@
+{
+  "schema_version": 1,
+  "policy": "download-only",
+  "assets": {
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/Max9296_csi_connect.png": {
+      "sha256": "9e5165be9f82f354ae40c2708f278182df98043a0100a3e81911ef5e6887b569",
+      "bytes": 107112,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/Max9296_csi_connect.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/Max96712_2x4.png": {
+      "sha256": "2122040b00a1ade3b820d2011cbb6d17cb39149d845f545f2f5cee22c34332d7",
+      "bytes": 106898,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/Max96712_2x4.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/Max96712_4x2.png": {
+      "sha256": "96d266b44900846191dc36aa3e31fa5245ee80c77b6c70daa03b5f7450755cd7",
+      "bytes": 110003,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/Max96712_4x2.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/Max96712_csi_connect.png": {
+      "sha256": "9c8727040f709397076a430e8bf7950fffa45ca9e55f02c603a50e01bcb8fb20",
+      "bytes": 335964,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/Max96712_csi_connect.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/flowchart.png": {
+      "sha256": "8e0dfb9a1aa28ed36919b5ae28dcee6bc402203d36b9a0b5c16414528628685e",
+      "bytes": 57360,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/flowchart.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/hardware_integration.png": {
+      "sha256": "5c7fb9d686f370b4bd7d490d405567c69001a5244976c4f90a43acb10dbd741d",
+      "bytes": 831419,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/hardware_integration.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/liucheng.png": {
+      "sha256": "ae07d055a3075427746fd520a0f6a1b868c97771ce8ffe3628e5c8e8b61535c6",
+      "bytes": 37473,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/liucheng.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/max9296_gmsl_software_flowchat.png": {
+      "sha256": "6f24c8eb6d570cca6e36120e80dfc82d75f3655e569d0a0d3dc1e95982afa7f9",
+      "bytes": 441133,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/max9296_gmsl_software_flowchat.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/doc/image/max96712_gmsl_software_flowchat.png": {
+      "sha256": "1515fc454910048ac709e2c69b04792b3d639f94845f06a38bd00a6282404633",
+      "bytes": 513927,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/image/max96712_gmsl_software_flowchat.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/tools/multi-devices-sync/images/multi-devices-sync.png": {
+      "sha256": "d0c83e7abbf63c45a47341058acca4498f86c52b0f2a9fef7486cb7d7b1a815d",
+      "bytes": 1704266,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/tools/multi-devices-sync/images/multi-devices-sync.png"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/tools/timestamp_tracker/images/globalTimestampDiff.jpg": {
+      "sha256": "e76b549719698a3da608a2bb8df845d71d238cfee8a6ac4eef5177b034a92868",
+      "bytes": 39942,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/tools/timestamp_tracker/images/globalTimestampDiff.jpg"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/tools/timestamp_tracker/images/timestampDiff.jpg": {
+      "sha256": "5f9fc71e439680403aaa2f715d062fa14e4c787b78630bd2f418eb0a3ef3c960",
+      "bytes": 38615,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/tools/timestamp_tracker/images/timestampDiff.jpg"
+    },
+    "upstream/MIPI_Camera_Platform_Driver/tools/timestamp_tracker/images/timestampsList.jpg": {
+      "sha256": "472696018a87681f9e82690444e503299887bff9da47ce9e907a75223a38107d",
+      "bytes": 47356,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/tools/timestamp_tracker/images/timestampsList.jpg"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemin305g_MultiDeviceSync.png": {
+      "sha256": "6ef8a2098b6568bfbb3e100783c46f2df67eb5133a10d68c0c58f0d3c2d65c9e",
+      "bytes": 516010,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemin305g_MultiDeviceSync.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemin335Lg_MultiDeviceSync.png": {
+      "sha256": "d3e727cd12acf3d9a6df15a3b55d76b8dfb07be2f20588f4f213c15ec7d19390",
+      "bytes": 184949,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemin335Lg_MultiDeviceSync.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305HardwareSync.png": {
+      "sha256": "d196180bd76ce9f13a063492b4d1e33c038d24850509ff79b067777f84847976",
+      "bytes": 20731,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305HardwareSync.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305TriggerConfig.png": {
+      "sha256": "86ede11645cbca661416956b147b1791a0ec70575d353d15358df252fdc727c7",
+      "bytes": 28917,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305TriggerConfig.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305USBPin.png": {
+      "sha256": "a81108acc18ba47bcf31f0db0b83ee785ec63d48a78e375fc126095160786d0e",
+      "bytes": 42132,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305USBPin.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305gHardwareSync.png": {
+      "sha256": "5d426f4e17ea44f4d416c9206fbf6f88225064ec93d76a5d0eee7248382d69c6",
+      "bytes": 75516,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305gHardwareSync.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305gNoTrigger.png": {
+      "sha256": "a9e35c06039ec18c1d26c41e8332935d99fa1a9f9693cecc44870153342ca700",
+      "bytes": 1439698,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305gNoTrigger.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305gSecondarySync.png": {
+      "sha256": "bffd9e63196dbb0a47eaa854f5d98d9c0353915e3c31dbecd55868653a9f164f",
+      "bytes": 1355018,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305gSecondarySync.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini305g_HardwareTrigger.png": {
+      "sha256": "51ba20ad582c850fba7b66f78382abc30e63c75d4bfd45fb5145a59c59c58fd6",
+      "bytes": 1218504,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini305g_HardwareTrigger.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini335Le_MultiSync.png": {
+      "sha256": "4319300751dd482346311f6d30ec0832e354753a8271ba0aecda280fd8a81562",
+      "bytes": 132284,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini335Le_MultiSync.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini335Le_Pin_Placement.png": {
+      "sha256": "e9def7cc2f2b2a71eda2eb6d38b66541c4926a86acc6dea0898016f16e657e18",
+      "bytes": 68674,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini335Le_Pin_Placement.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini335Le_Sync_Interface.png": {
+      "sha256": "2888a4c3d20acbb55f6beec48742828743fc293b32a6a00ac981ebeb1da01429",
+      "bytes": 47193,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini335Le_Sync_Interface.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini435Le_Pin_Placement.png": {
+      "sha256": "4db8a81cbc74a98a6d5717556a0bd4af538510b76898550dc55ec5fe9a2fc420",
+      "bytes": 73190,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini435Le_Pin_Placement.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/Gemini435Le_Sync_Interface.png": {
+      "sha256": "fba829e5372bf072560bd323dc127aeb0087dec323dfb25e1c192b110fcc4803",
+      "bytes": 101165,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/Gemini435Le_Sync_Interface.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/code_framework.png": {
+      "sha256": "39bc5475dda1873d5023917e5090e5fc5f19df9f18f2bfd999fbbbe8404a6f0d",
+      "bytes": 42968,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/code_framework.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/connection_topology_diagram.png": {
+      "sha256": "4d9fde43a5743b62caed0620527f64f576cecaddf5219ca9d160b41edd8cfc92",
+      "bytes": 44680,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/connection_topology_diagram.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/linux_net_1.png": {
+      "sha256": "429f25e25a215eebc186d3eb5461a3f83ee65b4b030f5f89c94888fe1e3e556b",
+      "bytes": 53158,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/linux_net_1.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/linux_net_2.png": {
+      "sha256": "fb688c8f653cae7753e69d9a178b09fbd9312e950135857d1812b46e181c3511",
+      "bytes": 54756,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/linux_net_2.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/synchronous_hub_0.png": {
+      "sha256": "e4a9e911349c25be187e64864af24080e21b0d938d475d64d14b4248090a5917",
+      "bytes": 657662,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/synchronous_hub_0.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/synchronous_hub_1.png": {
+      "sha256": "2a2afbffab8ace9a8e24d23b3c96d40a74755ca1e43f0133dd26d48969fbadca",
+      "bytes": 258532,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/synchronous_hub_1.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/synchronous_hub_2.png": {
+      "sha256": "bb8cc791f66487b8ce77b858857173a1612776ef823bd476ece92882b7763e58",
+      "bytes": 596587,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/synchronous_hub_2.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/synchronous_trigger_line_0.png": {
+      "sha256": "b454a04d9b74faebd89fe5831f0cf2f9652872d76028f3f0ef1e9e9c54b66b82",
+      "bytes": 1165234,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/synchronous_trigger_line_0.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/synchronous_trigger_line_1.png": {
+      "sha256": "dd991f5fb25028a313ff3d02ab6ed14f274892ec66ecbc2ef40c1350018ee6e6",
+      "bytes": 307515,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/synchronous_trigger_line_1.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/synchronous_trigger_line_2.png": {
+      "sha256": "faa70dbb94b2cc675d0aed93f872377b72f3a066fc9b492b454157b0a1109b7f",
+      "bytes": 146767,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/synchronous_trigger_line_2.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/sysnc_table.png": {
+      "sha256": "bad8d161bb2b1e2bf86e673b893046975bc255bc9124549240bfcefe50daab00",
+      "bytes": 44113,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/sysnc_table.png"
+    },
+    "upstream/Multi-Device-Synchronization-Example/res/image/windows_sync.png": {
+      "sha256": "fcd8be8021f9444cb54e4d0555e3cab7d7ce5b94f2c86cc9ae47ece7e7e91a10",
+      "bytes": 12818,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/Multi-Device-Synchronization-Example/4423e8e6ea96dcfaab004619ca720da5eac6efdc/res/image/windows_sync.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/Default_Flowchart.png": {
+      "sha256": "e368a768f57b0ee3c826cddb4aabb85ee546e6c3d7a047ad14a7983cff3c3d64",
+      "bytes": 213443,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/Default_Flowchart.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/Soft_Architecture.png": {
+      "sha256": "11e3ca499c77debad56a0d3241163c1390d40db4776d4abc5e310a5bc2aee000",
+      "bytes": 320671,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/Soft_Architecture.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/Standard_Flowchart.png": {
+      "sha256": "7354fafdcb86f2646958ad7cdc1e543e1b89301b38b5076477a29b256f087798",
+      "bytes": 61651,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/Standard_Flowchart.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/application_guide/image0.png": {
+      "sha256": "995976a1af38802fbfb99a2d02db705bebecd036df80186c447e7a66f548df6d",
+      "bytes": 128973,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/application_guide/image0.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/application_guide/image1.png": {
+      "sha256": "968bd6696f9de7781d9fe4a6b227b336daecce904f7a62c89f18f35ff0fe004f",
+      "bytes": 262492,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/application_guide/image1.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/application_guide/image2.png": {
+      "sha256": "21ad7fd688e97c23c56e35072febb860b6981648131c83d445b9419df9f50c87",
+      "bytes": 114062,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/application_guide/image2.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/application_guide/image3.png": {
+      "sha256": "e31a41dd873735a2afa3cd0048af193aeea55a82b711e387c063792ee46f4cb1",
+      "bytes": 157685,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/application_guide/image3.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/application_guide/image4.png": {
+      "sha256": "204f8b9846767be98caf06e9a49cdd9f8c3576974d451963fee64e39426d099e",
+      "bytes": 133987,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/application_guide/image4.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/disparity_search_offset/search_offset0.png": {
+      "sha256": "52f2ea91365d4d39a388aad7a7289d732b0769bcf2ff42c176c44732c589f741",
+      "bytes": 11471,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/disparity_search_offset/search_offset0.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/multi_camera_synced/multi_camera_synced1.png": {
+      "sha256": "7ba03c2c269c2f16bc6398d566845ae9741af532be3d60317eae9eafab82a42c",
+      "bytes": 23342,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/multi_camera_synced/multi_camera_synced1.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/python_principle.png": {
+      "sha256": "c69fd7569f2c70a9cbce59f67cb8bf3da9de5390d9eb9102ade1c38e0abfd3c5",
+      "bytes": 6509,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/python_principle.png"
+    },
+    "upstream/OrbbecSDK_ROS2-docs/docs/en/source/camera_devices/image/quick_start.png": {
+      "sha256": "357eb87327bf6a2e437ef9a51f89e084bfbbe259c9251a47bcbc1f6629adac42",
+      "bytes": 15523,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_ROS2/1dc26fae834466aa2b6e274cacf2e1614f325172/docs/en/source/camera_devices/image/quick_start.png"
+    },
+    "upstream/OrbbecSDK_v2/docs/resource/Overview.jpg": {
+      "sha256": "df50461784c81fb077398174c7fc9f2d362a0ed41d4ad63d5b859d3372796122",
+      "bytes": 24414,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/docs/resource/Overview.jpg"
+    },
+    "upstream/OrbbecSDK_v2/docs/resource/SyncAlign.jpg": {
+      "sha256": "b1139f19c972ce45d85cc49714c941385ba9d01225737c053399a3af5a8fa58d",
+      "bytes": 133774,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/docs/resource/SyncAlign.jpg"
+    },
+    "upstream/OrbbecSDK_v2/docs/resource/System Architecture Design.jpg": {
+      "sha256": "b968bbfeec8cbb34df2e9eb7ed6f4d6fb9fac676704f68b80cab25ed0fb4ba25",
+      "bytes": 176491,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/docs/resource/System%20Architecture%20Design.jpg"
+    },
+    "upstream/OrbbecSDK_v2/docs/resource/coordinate_transform.jpg": {
+      "sha256": "c6de6fe52866d742a542b1e9f6a176946d6db0b737f98ad699c2ffcf12289abf",
+      "bytes": 77976,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/docs/resource/coordinate_transform.jpg"
+    },
+    "upstream/OrbbecSDK_v2/tools/benchmark/image/libuvc_summary.png": {
+      "sha256": "a3e2688c9a88e33c378d92bcf1ee1da2a6009607a9726e720f3ca50af10b567a",
+      "bytes": 8692,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/tools/benchmark/image/libuvc_summary.png"
+    },
+    "upstream/OrbbecSDK_v2/tools/benchmark/image/linux_benchmark.png": {
+      "sha256": "34bb29c8516b222fdb54b8262c4bc9a9673afaac60cd334f39ad543ef3f0943d",
+      "bytes": 30169,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/tools/benchmark/image/linux_benchmark.png"
+    },
+    "upstream/OrbbecSDK_v2/tools/benchmark/image/v4l2_summary.png": {
+      "sha256": "abb48976ce231594442e435596f4d89c8da4c869b0864deee287b83b53722f58",
+      "bytes": 8381,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/tools/benchmark/image/v4l2_summary.png"
+    },
+    "upstream/OrbbecSDK_v2/tools/benchmark/image/windows_benchmark.png": {
+      "sha256": "929ac664658f98437bf10cfc634a138026ab0e67599f868eb1418e0159bda25c",
+      "bytes": 28946,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/OrbbecSDK_v2/f5d59930ccb9a189f200e58fba4e2ae42664792d/tools/benchmark/image/windows_benchmark.png"
+    },
+    "upstream/manuals/manual-005f46e6c49b0ea8/original.pdf": {
+      "sha256": "005f46e6c49b0ea88282914b8437f405708d34532b71497d965cd42b7ba2e203",
+      "bytes": 2167538,
+      "remote": true
+    },
+    "upstream/manuals/manual-0102ecfe60c51d5b/original.pdf": {
+      "sha256": "0102ecfe60c51d5bbef66831ed1a69c3f10c8c4554925d0383ea78eb46cbb14a",
+      "bytes": 1247872,
+      "remote": true
+    },
+    "upstream/manuals/manual-067442ff9806d585/original.pdf": {
+      "sha256": "067442ff9806d585a82d70185d8dbc18bd5d6bf5bd7d5a2272840b6c98acad15",
+      "bytes": 342708,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110257R03_Orbbec_G40351-191_TPCH.pdf"
+    },
+    "upstream/manuals/manual-07b7c32d79bd256e/original.pdf": {
+      "sha256": "07b7c32d79bd256e1eb8a987ffc772751ffe3288286e02f6e3242dc12e7b4421",
+      "bytes": 4021657,
+      "remote": true
+    },
+    "upstream/manuals/manual-0bad4b85c9243b59/original.pdf": {
+      "sha256": "0bad4b85c9243b59033dafe6d9a07b66acc984205c1121c92919dab9c09cfd3d",
+      "bytes": 4252063,
+      "remote": true
+    },
+    "upstream/manuals/manual-12bff76566214363/original.pdf": {
+      "sha256": "12bff76566214363e4eb1d791d501ccaa7df824bb43218a6b2e48858457b48a3",
+      "bytes": 530836,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/15032017/TPCH_Orbbec-Gemini-33xx.pdf"
+    },
+    "upstream/manuals/manual-159b6c5e8a283b1a/original.pdf": {
+      "sha256": "159b6c5e8a283b1a334a5b3df7e6f86a9b5d2585ec986fb7f214430aa2c56170",
+      "bytes": 92695,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084855/CE_Orbbec_Gemini-335Le.pdf"
+    },
+    "upstream/manuals/manual-15ba1905dcd21775/original.pdf": {
+      "sha256": "15ba1905dcd21775e4bde78a0d182af04005f44070bdd83e678238fc578bc3f5",
+      "bytes": 1271288,
+      "remote": true
+    },
+    "upstream/manuals/manual-15d70c3dadc584a8/original.pdf": {
+      "sha256": "15d70c3dadc584a8f0474c5aee3d2f6bde5fad87b25f566233a41f23427cd282",
+      "bytes": 1911158,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133633/SZ24040099R02_Orbbec_Gemini-335_REACH.pdf"
+    },
+    "upstream/manuals/manual-165c465c54f7c377/original.pdf": {
+      "sha256": "165c465c54f7c377fff8228322203f981a32d2818d07566055a699eea8d2f6d5",
+      "bytes": 2804569,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/xin/wp-content/uploads/2026/11/Orbbec-Gemini-305g%E4%BA%A7%E5%93%81%E8%A7%84%E6%A0%BC%E4%B9%A6-V1.0.pdf"
+    },
+    "upstream/manuals/manual-183561d58a6573f3/original.pdf": {
+      "sha256": "183561d58a6573f30f63c6a84fdc7e47884ef39daa11efaf7b9ec18b50c717ab",
+      "bytes": 2680134,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/15032019/TSCA_Orbbec-Gemini-33xx.pdf"
+    },
+    "upstream/manuals/manual-19a59c7458a05640/original.pdf": {
+      "sha256": "19a59c7458a056403c8b2b48064e74c6adae4cf62237ea6d0af19689d3a68421",
+      "bytes": 1202530,
+      "remote": true
+    },
+    "upstream/manuals/manual-1c10eb8e770b7826/original.pdf": {
+      "sha256": "1c10eb8e770b7826845f57e002677fb02ec2dc9bf1b0229572db477da6a58e44",
+      "bytes": 50532415,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260330/d9a2fba97954e22415f9530c1d637c2d.pdf"
+    },
+    "upstream/manuals/manual-1c6440608bb87ce5/original.pdf": {
+      "sha256": "1c6440608bb87ce565169d7f1a513d0f04c0f33c2f565499ca79d81a01261784",
+      "bytes": 731944,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/GMSL%20Camera%20Board%20Hardware%20Design%20Guide.pdf"
+    },
+    "upstream/manuals/manual-1d73c75a6fdacc43/original.pdf": {
+      "sha256": "1d73c75a6fdacc43ca5983d69dfab3757cfa7347a37bbbeb58c326a9eb185e3e",
+      "bytes": 468240,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/15032021/Package-directive_Orbbec-Gemini-33xx.pdf"
+    },
+    "upstream/manuals/manual-22e8edb1fdc95ce6/original.pdf": {
+      "sha256": "22e8edb1fdc95ce62adcb258709b097ed33785332fbd63979545f80550fa35e6",
+      "bytes": 112920,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/04121846/IC_Orbbec-Gemini-335Lg.pdf"
+    },
+    "upstream/manuals/manual-249eed01c07b40c3/original.pdf": {
+      "sha256": "249eed01c07b40c348623fb3bbefa3b215842e10c58dac09b6f4fe9e2164b4e6",
+      "bytes": 2804010,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Orbbec%20Gemini%20330%20Serise%20Datasheet%20for%20Ethernet%20Devices_V1.0.pdf"
+    },
+    "upstream/manuals/manual-2568da986651724e/original.pdf": {
+      "sha256": "2568da986651724ef7fc19a377c3347e26e1c54761601950e3faef6c32f9bd53",
+      "bytes": 376155,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/KC_Orbbec_Gemini%C2%A0335Le.pdf"
+    },
+    "upstream/manuals/manual-2a95ed53b598ebd3/original.pdf": {
+      "sha256": "2a95ed53b598ebd3b5711a25d6b496be914f03422b57a5c80f6e1bfc42250c8c",
+      "bytes": 66749,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/IC%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-2bafdfbf304c88e8/original.pdf": {
+      "sha256": "2bafdfbf304c88e8cb504b398a4b5b5de7dcc41bc7b495364cfb81b4faf39525",
+      "bytes": 3560504,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/21033453/SZ24080135R01_Orbbec_G40055_ROHS.pdf"
+    },
+    "upstream/manuals/manual-2c41b6956d71fbdf/original.pdf": {
+      "sha256": "2c41b6956d71fbdfb4122f92f17bb18e240ad660d6d118258f133903a407173a",
+      "bytes": 2011978,
+      "remote": true
+    },
+    "upstream/manuals/manual-35c10140ef8f05d3/original.pdf": {
+      "sha256": "35c10140ef8f05d3c2caec8b520a565b4f095277c32c79f47cfe1f935d927a00",
+      "bytes": 1700190,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/08/13053448/Gemini-210-series-Datasheet-V1.4.pdf"
+    },
+    "upstream/manuals/manual-35e9d9a8397ed35c/original.pdf": {
+      "sha256": "35e9d9a8397ed35c285b8f421e3cb2964903706312884cb613c4d9788c6f40b4",
+      "bytes": 2890473,
+      "remote": true
+    },
+    "upstream/manuals/manual-38634216613cb1af/original.pdf": {
+      "sha256": "38634216613cb1af3953ce00980ae4773531c214640feea008c55efc737158ba",
+      "bytes": 66617,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ26060269C01_CE_VoC.pdf"
+    },
+    "upstream/manuals/manual-38fb6587a2374a19/original.pdf": {
+      "sha256": "38fb6587a2374a191b608c44d0ed303e8a159365fb7d07574c6dcfadba2ea7f2",
+      "bytes": 2417002,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/06/04011158/Orbbec-Gemini-435Le-Datasheet-V1.pdf"
+    },
+    "upstream/manuals/manual-39c75007e40bd5cc/original.pdf": {
+      "sha256": "39c75007e40bd5cc0bb6f6d5befc9ff411f6997d7eb8255220145a3b66de68cb",
+      "bytes": 3388733,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084847/ROHS_Orbbec_Gemini-335Le.pdf"
+    },
+    "upstream/manuals/manual-412723f05faac3fa/original.pdf": {
+      "sha256": "412723f05faac3fa3fd22c146cbc9582ce9225a17c28780949c87944be510431",
+      "bytes": 1706346,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110255R02_Orbbec_G40351-191_REACH.pdf"
+    },
+    "upstream/manuals/manual-4157e5cb72caa2a0/original.pdf": {
+      "sha256": "4157e5cb72caa2a01ba3d6765c5daddf3958eebf5fc49c29b81973102f5989ba",
+      "bytes": 997334,
+      "remote": true
+    },
+    "upstream/manuals/manual-449ac9f9ef79f07a/original.pdf": {
+      "sha256": "449ac9f9ef79f07a781234de258c32e2a616816dc895b1a6d8b5162b3f534405",
+      "bytes": 1744709,
+      "remote": true
+    },
+    "upstream/manuals/manual-4662eac38c037ef0/original.pdf": {
+      "sha256": "4662eac38c037ef02ad38a6a40851e3467d50da1cab4acb9778fe6b7b5987935",
+      "bytes": 1577491,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/TSCA%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-47e51f2f09d91230/original.pdf": {
+      "sha256": "47e51f2f09d912307783e83b94edd20945cab772963f2b1efb7d363082cdec95",
+      "bytes": 4767391,
+      "remote": true
+    },
+    "upstream/manuals/manual-4d5229f3abc8f9e3/original.pdf": {
+      "sha256": "4d5229f3abc8f9e34d7d022f233a8fb94888e714a5805089cba610bfedb0b990",
+      "bytes": 9203502,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250422/fa9480bb72bd788196829d1711a0e08d.pdf"
+    },
+    "upstream/manuals/manual-50810d009eaf92e1/original.pdf": {
+      "sha256": "50810d009eaf92e16ad94a315fdffa55ad1841188a67fa77c503adc3204bcf0d",
+      "bytes": 5047637,
+      "remote": true
+    },
+    "upstream/manuals/manual-5096f98d60741e70/original.pdf": {
+      "sha256": "5096f98d60741e70fe9f16e7572b978c292e6264b6d8281bc4b7916424fe622f",
+      "bytes": 631570,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/doc/%E8%A7%A3%E4%B8%B2%E6%9D%BF%E7%A1%AC%E4%BB%B6%E8%AE%BE%E8%AE%A1%E6%8C%87%E5%8D%97.pdf"
+    },
+    "upstream/manuals/manual-50fb75c4a943d9fd/original.pdf": {
+      "sha256": "50fb75c4a943d9fd5764ee76dfc9eab539edea7f6bd13cebf0d6430b45f6017a",
+      "bytes": 2587294,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Orbbec%20Gemini%20330%20Series%20GMSL%20Datasheet-V1.2.pdf"
+    },
+    "upstream/manuals/manual-546c7a68a0d7e1f0/original.pdf": {
+      "sha256": "546c7a68a0d7e1f050e9dcb71f9b50089cdf3bdf0dc7c07da29ea70b1e9a8f0e",
+      "bytes": 2303902,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Orbbec_Gemini%20305g%E4%BA%A7%E5%93%81%E8%A7%84%E6%A0%BC%E4%B9%A6%20V1.0%20.pdf"
+    },
+    "upstream/manuals/manual-54fbd5ad90d73431/original.pdf": {
+      "sha256": "54fbd5ad90d734314b3d5a889e060acca4741b5b62987560ac87ccdec3cb4e7c",
+      "bytes": 7059115,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250624/8fe633e6be05236f4bbaa556c7b059e4.pdf"
+    },
+    "upstream/manuals/manual-5b74a6af8f6cdced/original.pdf": {
+      "sha256": "5b74a6af8f6cdced2021a1a33d1b410b8bb85edcd134d76bc7b5473da2767e39",
+      "bytes": 640656,
+      "remote": true
+    },
+    "upstream/manuals/manual-5c588664d74d3761/original.pdf": {
+      "sha256": "5c588664d74d3761a65a1b5a4149e7d86e8f49e8e3e8503d7e11b4888f26044c",
+      "bytes": 350727,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Gemini%20305%20Series%20Firmware_changelog.pdf"
+    },
+    "upstream/manuals/manual-638e94d2183cb215/original.pdf": {
+      "sha256": "638e94d2183cb2156bb528156db41540f757ef320b3d82ae40d276e3ee6373e1",
+      "bytes": 376374,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/1dbda6c138936df5fb53de481a4de7f8.pdf"
+    },
+    "upstream/manuals/manual-66322480e1974813/original.pdf": {
+      "sha256": "66322480e197481388da95d4358befe93040853cc029406e47dac0d9a4e7ad8a",
+      "bytes": 869624,
+      "remote": true
+    },
+    "upstream/manuals/manual-6a84315013a6ac80/original.pdf": {
+      "sha256": "6a84315013a6ac80d5f593c13001aa0258516260eda25218716e6c62af343f69",
+      "bytes": 1253889,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084843/WEEE_Orbbec_Gemini-335Le.pdf"
+    },
+    "upstream/manuals/manual-717d9fe5680c2b8b/original.pdf": {
+      "sha256": "717d9fe5680c2b8b8e3779a9432732e541e1b56fcc50a07dc73c9b67e81f98b5",
+      "bytes": 2382047,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/xin/wp-content/uploads/2026/11/Orbbec-Gemini-305%E4%BA%A7%E5%93%81%E8%A7%84%E6%A0%BC%E4%B9%A6-V1.1.pdf"
+    },
+    "upstream/manuals/manual-727c833f226d1449/original.pdf": {
+      "sha256": "727c833f226d1449f844b818fa363ae14cd0dd2ffa506278203883c3bc9aed9b",
+      "bytes": 3457045,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Gemini%20330%20series%20Datasheet-V1.8.pdf"
+    },
+    "upstream/manuals/manual-7359f268b033341e/original.pdf": {
+      "sha256": "7359f268b033341e24e871e2f6b47582eb6eae63cc9e0eac5d52c953f0a45457",
+      "bytes": 3414729,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084850/REACH_Orbbec_Gemini-335Le.pdf"
+    },
+    "upstream/manuals/manual-7c3acd713b1f357d/original.pdf": {
+      "sha256": "7c3acd713b1f357d0cc500174c21403849b71eba4abdd10fe106088d8a56b623",
+      "bytes": 310558,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110257R02_Orbbec_G40351-191_package%20directive.pdf"
+    },
+    "upstream/manuals/manual-7c802018542de038/original.pdf": {
+      "sha256": "7c802018542de03874d50dc4925c700621e7b0dc1fe0f45cb6f6054bfde6c49f",
+      "bytes": 2050470,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133342/SZ24040099R01_Orbbec_Gemini-335_ROHS.pdf"
+    },
+    "upstream/manuals/manual-7d0f3da54058d4b1/original.pdf": {
+      "sha256": "7d0f3da54058d4b187bcd3bb201b00cea16b4da17f23c9e97d62d8f636485fe0",
+      "bytes": 114756,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133200/SZ24040106C01_IC_VOC.pdf"
+    },
+    "upstream/manuals/manual-81cf45df058e2ffa/original.pdf": {
+      "sha256": "81cf45df058e2ffabb48ab01b358f2fda51a7d062356e4a3abcc7667dc1ff155",
+      "bytes": 375666,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/KC%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-81fe807bc7f77c38/original.pdf": {
+      "sha256": "81fe807bc7f77c380fd4c5ebe1b7a84098168bcc6b9c751f9cb32857ab8941df",
+      "bytes": 14564564,
+      "remote": true
+    },
+    "upstream/manuals/manual-8b797281821f2bab/original.pdf": {
+      "sha256": "8b797281821f2babedfa84b1194f39dfe2265030141e31569c993289e2449706",
+      "bytes": 189042,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/21033447/SZ24080133_FCC-SDoC.pdf"
+    },
+    "upstream/manuals/manual-8cf026d27b779cfa/original.pdf": {
+      "sha256": "8cf026d27b779cfa8b84f32f994e807a21045f6abc7815574779762893b3c73e",
+      "bytes": 1292607,
+      "remote": true
+    },
+    "upstream/manuals/manual-8de70958f6c2ca22/original.pdf": {
+      "sha256": "8de70958f6c2ca226f1b46fc91cb473451c3d1f16c1cdc5c9e5fd1f368aba540",
+      "bytes": 622804,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084045/Class1_Orbbec_Gemini-33xxx.pdf"
+    },
+    "upstream/manuals/manual-8f3d3d386c6f0ec4/original.pdf": {
+      "sha256": "8f3d3d386c6f0ec4510ad6bcc7f08a05fa84810bb29df3d5ed507cc4e648c50c",
+      "bytes": 1099276,
+      "remote": true
+    },
+    "upstream/manuals/manual-8f468e345d73a2ab/original.pdf": {
+      "sha256": "8f468e345d73a2abda853765cdf00a334964380ab1dd5b446374778c8c6aaafe",
+      "bytes": 2489650,
+      "remote": true
+    },
+    "upstream/manuals/manual-8fb64a5541972cd3/original.pdf": {
+      "sha256": "8fb64a5541972cd34146daa7964c8fe31a8b66cb0ed9102001d84d3850e87edd",
+      "bytes": 2306052,
+      "remote": true
+    },
+    "upstream/manuals/manual-9059a0ee83cd45b2/original.pdf": {
+      "sha256": "9059a0ee83cd45b2fa5a6fab3bd970cd340c47f82d4b9ecf0da5182c2c37f4f2",
+      "bytes": 2899258,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Orbbec%20GMSL%E7%B3%BB%E5%88%97%E4%BC%A0%E6%84%9F%E5%99%A8%E5%A4%9A%E6%9C%BA%E5%90%8C%E6%AD%A5%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%20.pdf"
+    },
+    "upstream/manuals/manual-92ce28a2221ca1cd/original.pdf": {
+      "sha256": "92ce28a2221ca1cd1c7f98ca6c596e3ec9d990cccf2daf723b2dd17bb7234f94",
+      "bytes": 3637793,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260724/cd2b5d456a6d9a12e4ccf547a62a1ff8.pdf"
+    },
+    "upstream/manuals/manual-95beacc889aae1f5/original.pdf": {
+      "sha256": "95beacc889aae1f5e17a7b6ab992918f7d96d40122bd8610acbdce78b0e6d026",
+      "bytes": 160040,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133940/SZ24040102C01_CE_VoC.pdf"
+    },
+    "upstream/manuals/manual-964aa742ba4a8db6/original.pdf": {
+      "sha256": "964aa742ba4a8db68272a350fcaa12706d19ca2869965d20890a869df07ca9e5",
+      "bytes": 1699324,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133600/SZ24040099R03_Orbbec_Gemini-335_WEEE.pdf"
+    },
+    "upstream/manuals/manual-967e25c05a421e22/original.pdf": {
+      "sha256": "967e25c05a421e229a950df6270f01d3a7a1ba02d0d01be9c1b0c5239b5f72e7",
+      "bytes": 110818,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110252C01_CE_VoC.pdf"
+    },
+    "upstream/manuals/manual-99e8b56e83bfbc56/original.pdf": {
+      "sha256": "99e8b56e83bfbc56ac7277136b707f37197120a32f42dfd016ece2ce0f1dc13f",
+      "bytes": 666818,
+      "remote": true
+    },
+    "upstream/manuals/manual-a202253914350914/original.pdf": {
+      "sha256": "a202253914350914c13fc31d99a967e1f0975671fa65b1ca079b62ef9b39b9a1",
+      "bytes": 1692984,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Orbbec_Gemini%20305%20Datasheet%20V1.0_20260105.pdf"
+    },
+    "upstream/manuals/manual-a4ff34c81a80b544/original.pdf": {
+      "sha256": "a4ff34c81a80b544ac09154b258b4ce545c4e7fa3b096880e73370ba6f743191",
+      "bytes": 265238,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084034/RCM_Orbbec-Gemini-33xL.pdf"
+    },
+    "upstream/manuals/manual-a5a8c7d3e3853e97/original.pdf": {
+      "sha256": "a5a8c7d3e3853e97c6b962d13d11b6563b35b2606152955614733c715c901afc",
+      "bytes": 161893,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/21033502/SZ24080254C01_UKCA_VOC.pdf"
+    },
+    "upstream/manuals/manual-a8d0ac44f40c2189/original.pdf": {
+      "sha256": "a8d0ac44f40c2189c6992ad578175147dbec565845c7f32b5fc2cda5878d7381",
+      "bytes": 1419925,
+      "remote": true
+    },
+    "upstream/manuals/manual-a8d36fbb2ff81d48/original.pdf": {
+      "sha256": "a8d36fbb2ff81d48ce9e40dd3b886bbf6c0c30c6c0987bcc69d742ed4e719966",
+      "bytes": 598770,
+      "remote": true
+    },
+    "upstream/manuals/manual-a98ab49db75fc2af/original.pdf": {
+      "sha256": "a98ab49db75fc2af99e607e7413897d6b4adc2bcfad730ed4c5cdf584ba35bf3",
+      "bytes": 1742308,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26134320/SZ24040100R03_Orbbec_Gemini-335L_WEEE.pdf"
+    },
+    "upstream/manuals/manual-ab6304a93f74ec6b/original.pdf": {
+      "sha256": "ab6304a93f74ec6b59befae343057227d842a6d505699367abaca1cc1cf98fd8",
+      "bytes": 413349,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/27054345/%EC%A0%81%ED%95%A9%EB%93%B1%EB%A1%9D%ED%95%84%EC%A6%9D_Orbbec-Inc._G40155-170_240522.pdf"
+    },
+    "upstream/manuals/manual-ad34976044370055/original.pdf": {
+      "sha256": "ad349760443700550d1452b1c059f6e5261a51421c34ecd23d96e91964c7a7d8",
+      "bytes": 227287,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110253_FCC%20SDoC.pdf"
+    },
+    "upstream/manuals/manual-aede61991322c0d2/original.pdf": {
+      "sha256": "aede61991322c0d2f9af374cb7131bcda6c93d05fc92c39773833b0d68bc1626",
+      "bytes": 1235809,
+      "remote": true
+    },
+    "upstream/manuals/manual-b3fe4c4f8baaf55b/original.pdf": {
+      "sha256": "b3fe4c4f8baaf55bf5d6c0eed2576c1236befd53b88057adfef93aebef5127bd",
+      "bytes": 1958446,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/ROHS%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-b4d4f28e398833fe/original.pdf": {
+      "sha256": "b4d4f28e398833fe37b35af2d3218c91b1ad3d4da600a26a2956fc2e7d430e9c",
+      "bytes": 235145,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Firmware_changelog.pdf"
+    },
+    "upstream/manuals/manual-b4e147096e4d29bf/original.pdf": {
+      "sha256": "b4e147096e4d29bf58475c4646bd68f855df7759bea296447f83b0884db19115",
+      "bytes": 227286,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/FCC%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-b6a95e5c1a9b9464/original.pdf": {
+      "sha256": "b6a95e5c1a9b9464ef1698eecaf0df4b1b88182afce8c046c7b793249c41844e",
+      "bytes": 163176,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133937/SZ24040102C02_UKCA_VOC.pdf"
+    },
+    "upstream/manuals/manual-bbb37b0065020779/original.pdf": {
+      "sha256": "bbb37b0065020779744077095e397dcbcb22ea2a0368e6c9dcba6be0e50db65a",
+      "bytes": 1748890,
+      "remote": true
+    },
+    "upstream/manuals/manual-bcb3acb725c3d906/original.pdf": {
+      "sha256": "bcb3acb725c3d9064c196150d8545592b6500dc30d8476e36ee82c1b0fb9a009",
+      "bytes": 2007235,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26141705/FCC_Gemini-33x.pdf"
+    },
+    "upstream/manuals/manual-be3ef0398522ac93/original.pdf": {
+      "sha256": "be3ef0398522ac9342d5a399cd10dee6c353d91f94a9ea7d49426d84afa57686",
+      "bytes": 265491,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084039/RCM_Orbbec-Gemini-33x.pdf"
+    },
+    "upstream/manuals/manual-be79317ca82fe25e/original.pdf": {
+      "sha256": "be79317ca82fe25e9a6593db322c3ba670a6ab47951e016568857f34a90ca87b",
+      "bytes": 908051,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110255R03_Orbbec_G40351-191_WEEE.pdf"
+    },
+    "upstream/manuals/manual-c068e22651b8291d/original.pdf": {
+      "sha256": "c068e22651b8291ddb02346fabf74707d4fb70f453bb765fb3e861cad49f187f",
+      "bytes": 2020915,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/REACH%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-c2e8e0595f944716/original.pdf": {
+      "sha256": "c2e8e0595f944716e850dfd40ab299f86d991c487cff7df0b7f3c82defc40419",
+      "bytes": 673634,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/WEEE%20Orbbec%20Gemini%20338Lg.pdf"
+    },
+    "upstream/manuals/manual-c41df6dadc247627/original.pdf": {
+      "sha256": "c41df6dadc247627072df612e2d77f2f9683d6964633160337455efc82d773cd",
+      "bytes": 1990017,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26141702/FCC_Gemini-33xL.pdf"
+    },
+    "upstream/manuals/manual-c52c096c6a4a468a/original.pdf": {
+      "sha256": "c52c096c6a4a468a4fb76e07bdaa6f42f212e23fab8c7e5d5f418713b495a146",
+      "bytes": 160265,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26132900/SZ24040105C01_CE_VoC.pdf"
+    },
+    "upstream/manuals/manual-c62c1888174cbf44/original.pdf": {
+      "sha256": "c62c1888174cbf4489e000be76d089825537cb9996d7595c89ea9adf8efa3459",
+      "bytes": 3094633,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260724/8fd84e45534eed56889a32e69b431ef0.pdf"
+    },
+    "upstream/manuals/manual-c73e8d3dc7c531e3/original.pdf": {
+      "sha256": "c73e8d3dc7c531e399ab12cabe9722c309b5e675b7d4541470f6c0d124b51fa2",
+      "bytes": 36379729,
+      "remote": true
+    },
+    "upstream/manuals/manual-c838b223ca3a3e82/original.pdf": {
+      "sha256": "c838b223ca3a3e828d165674d77668f614ea76697d88fc1fbfd284623fefd253",
+      "bytes": 464360,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/22084853/FCC_Orbbec_Gemini-335Le.pdf"
+    },
+    "upstream/manuals/manual-c901e08be94aecd2/original.pdf": {
+      "sha256": "c901e08be94aecd2d5e10aea218338e57a7c2cc094fa98560eda3a769fb45525",
+      "bytes": 1114241,
+      "remote": true
+    },
+    "upstream/manuals/manual-caede43a83de8ca0/original.pdf": {
+      "sha256": "caede43a83de8ca0709810d421f6d143430d26a2a81c40ca8f874df40ffb8f6f",
+      "bytes": 2156775,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26134324/SZ24040100R01_Orbbec_Gemini-335L_ROHS.pdf"
+    },
+    "upstream/manuals/manual-cc7a6b1efa60f560/original.pdf": {
+      "sha256": "cc7a6b1efa60f560ddc931db90e61d95427707698166f9a95a5d1a4240d8239b",
+      "bytes": 1615370,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110255R01_Orbbec_G40351-191_ROHS.pdf"
+    },
+    "upstream/manuals/manual-d21a8d9617a1d292/original.pdf": {
+      "sha256": "d21a8d9617a1d2922ea8f5b7c8d50b81632bdd9a233416bf3c52a4ec31ed097a",
+      "bytes": 5774857,
+      "remote": true
+    },
+    "upstream/manuals/manual-d2a780dee3aa2374/original.pdf": {
+      "sha256": "d2a780dee3aa23748e3c3ef67c205d9a9bcb584c864add91ede0b8846c4800e3",
+      "bytes": 909991,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/SZ25110257R01_Orbbec_G40351-191_TSCA.pdf"
+    },
+    "upstream/manuals/manual-d2a9875dad191415/original.pdf": {
+      "sha256": "d2a9875dad1914151be77772e9d5cd885bd816617fc329497394a11035c10acc",
+      "bytes": 1444615,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/21033500/SZ24080135R03_Orbbec_G40055_WEEE.pdf"
+    },
+    "upstream/manuals/manual-d3a16925c75ba964/original.pdf": {
+      "sha256": "d3a16925c75ba9643cabbca0c33189edfb623ce094065b21f3ae73155ea79770",
+      "bytes": 2024168,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26134328/SZ24040100R02_Orbbec_Gemini-335L_REACH.pdf"
+    },
+    "upstream/manuals/manual-d3f3ff3090e15aa5/original.pdf": {
+      "sha256": "d3f3ff3090e15aa5985433073d6192d080e628bce2b9d830a6b34c4215cad596",
+      "bytes": 2069390,
+      "remote": true
+    },
+    "upstream/manuals/manual-d5fe33370f40678e/original.pdf": {
+      "sha256": "d5fe33370f40678ee946a460d2996e2e237bf3804b399c2ea21f5602c94228e5",
+      "bytes": 2043310,
+      "remote": true,
+      "official_url": "https://orbbec-debian-repos-aws.s3.amazonaws.com/product/Orbbec_Gemini%20305g%20Datasheet%20V1.0.pdf"
+    },
+    "upstream/manuals/manual-d7d1911a5661b4e1/original.pdf": {
+      "sha256": "d7d1911a5661b4e11c11e89d87600a786aae5c6edf152ca93ada768cdf31cb93",
+      "bytes": 1287844,
+      "remote": true
+    },
+    "upstream/manuals/manual-d8013fc4df34fb98/original.pdf": {
+      "sha256": "d8013fc4df34fb987fe70507b4db6eaef714a716115e804c99f2698e4f09a094",
+      "bytes": 3470917,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/04/22062452/Gemini-330-series-Datasheet-V1.6.pdf"
+    },
+    "upstream/manuals/manual-d8eaf497ffd47dd3/original.pdf": {
+      "sha256": "d8eaf497ffd47dd301dc9def10a8cc2bda3a3ecf8ea4320ae349d564b0dc70db",
+      "bytes": 3379581,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/21033456/SZ24080135R02_Orbbec_G40055_REACH-241.pdf"
+    },
+    "upstream/manuals/manual-e103c9161a966c84/original.pdf": {
+      "sha256": "e103c9161a966c84dc8337e681a0f4810b58dab70db34e765de78775a8af42c3",
+      "bytes": 5031623,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260106/a225e903ad7fde57be2683470d6c16d5.pdf"
+    },
+    "upstream/manuals/manual-e2ec5cf47d005f1a/original.pdf": {
+      "sha256": "e2ec5cf47d005f1a668f3afa838428ad9d03d5ce424c91368a0f8a7e92461eea",
+      "bytes": 3173486,
+      "remote": true
+    },
+    "upstream/manuals/manual-e2ff7bad6466be68/original.pdf": {
+      "sha256": "e2ff7bad6466be68b4b8cfe6bfd9a4efba0b2e7348d7ed9075aa570071a5d07c",
+      "bytes": 114773,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133932/SZ24040103C01_IC_VOC.pdf"
+    },
+    "upstream/manuals/manual-e43dd3b036e639df/original.pdf": {
+      "sha256": "e43dd3b036e639df66bee8b9cbe69f416f1a7ff8fd866351b844d55bcad813b3",
+      "bytes": 1621121,
+      "remote": true
+    },
+    "upstream/manuals/manual-f03326e53cc96f36/original.pdf": {
+      "sha256": "f03326e53cc96f36a4aae4a3f013abee70ad7702839f68336d6c0f32034d66f2",
+      "bytes": 412918,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/27054347/%EC%A0%81%ED%95%A9%EB%93%B1%EB%A1%9D%ED%95%84%EC%A6%9D_Orbbec-Inc._G40055-170_240522.pdf"
+    },
+    "upstream/manuals/manual-f268118a2cefe331/original.pdf": {
+      "sha256": "f268118a2cefe3311ad65bbee8674be5725285a6b4ec85db9cb27580091d1152",
+      "bytes": 1665717,
+      "remote": true
+    },
+    "upstream/manuals/manual-f38112f7955661fc/original.pdf": {
+      "sha256": "f38112f7955661fcaf898d249792a15fd5e5aad4d6c8a9490bc58577401b204e",
+      "bytes": 10175287,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20251120/43f38e9d39250d47e992736b54708041.pdf"
+    },
+    "upstream/manuals/manual-f3afa110fdd733da/original.pdf": {
+      "sha256": "f3afa110fdd733da298905a7c483b247f63f92804a508c6ad55e3dd3b30c7e75",
+      "bytes": 163181,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/26133050/SZ24040105C02_UKCA_VOC.pdf"
+    },
+    "upstream/manuals/manual-f475b572a761fbd6/original.pdf": {
+      "sha256": "f475b572a761fbd6e3ac9748ce060d68620886a0c3c6058be581bf9fcad22bf6",
+      "bytes": 701796,
+      "remote": true,
+      "official_url": "https://d1cd332k3pgc17.cloudfront.net/wp-content/uploads/2023/08/ORBBEC_Datasheet_Multi-Camera-Sync-Hub-2.pdf"
+    },
+    "upstream/manuals/manual-faacc643da81f243/original.pdf": {
+      "sha256": "faacc643da81f2430d69173bbc24818226e6929ffafcd04b36d157dc6c90f877",
+      "bytes": 158897,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/21033449/SZ24080134C01_CE_VoC.pdf"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_00.png": {
+      "sha256": "0046faef3d55f231a09d955e64284cb3c2e1c59d4dc0345869d98d4845b6e571",
+      "bytes": 23245,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110142/image001-8.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_01.png": {
+      "sha256": "87ad8ab0a303a77b8c16baa6b645368014966316d0e76fa1e85e32df51c804fc",
+      "bytes": 27325,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110147/image003-8-1024x239.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_02.png": {
+      "sha256": "9f1365a91c7a3380f5e2367ba6a1d0697e3c8dc3d868e4b188fae2d8b93c8589",
+      "bytes": 38798,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110152/image005-7.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_03.png": {
+      "sha256": "c3e5e60356668efe401a24ed224cb40f290b3ee1d1c1458faacdb76b28cc4721",
+      "bytes": 14261,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110157/image007-6.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_04.png": {
+      "sha256": "3679a7f483f256ded763bb7ebd6d034083db1988af2316ef8bb85d0e89ebc57c",
+      "bytes": 9828,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110202/image009-6.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_05.gif": {
+      "sha256": "55444f9a3e9599a923ae509c78692ec7fbcca61d5bff37f152b044a5efb786df",
+      "bytes": 62323,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110208/image011.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_06.gif": {
+      "sha256": "d99602630ea8483d265f6528ae001fbff83efc3e840b6054975e04b657d83c27",
+      "bytes": 19015,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110213/image013.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_07.gif": {
+      "sha256": "5031fd94ba846c583e54a46c15126efece17670145588f6085330d8d81fe599a",
+      "bytes": 55776,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110219/image015.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_08.gif": {
+      "sha256": "8f9b595c7a15d87d07082e2d2b56772035021851c18a731b4ee3340414744fe1",
+      "bytes": 129430,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110225/image017.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_09.gif": {
+      "sha256": "f855d742457459297544d4171aba6a4f108e8a9e1a14f4532c9f026a64fe2e42",
+      "bytes": 82197,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110231/image019.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_10.gif": {
+      "sha256": "192eaae81fe82c2765273d2d89efcdc3b5973b06a4967d2fb544780da14456a3",
+      "bytes": 75317,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110236/image021.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_11.gif": {
+      "sha256": "4e3b4ae47cf0631eecd88a13b79a8ff6da944075123813cc7386e8333463eee8",
+      "bytes": 198360,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110242/image023.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_12.gif": {
+      "sha256": "7612a269dabe64a5e1a0a424a53a90b7cac8c58bc9335ed64a388c3a148a7e9e",
+      "bytes": 157457,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110249/image025.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_13.gif": {
+      "sha256": "ca67da69a0a95d80db6b91c9171f8f9d78c655fb463b0b9bd6a001979c716e71",
+      "bytes": 164127,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110256/image027.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_14.gif": {
+      "sha256": "defacc909a433d92568ef93794436d823b08be35e19f19b430b11396360cc57e",
+      "bytes": 171247,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110302/image029.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_15.gif": {
+      "sha256": "32fccbd05e4cf8ddd5d3ec2c6132a50a0082e6795a3a887d4879e0450d270767",
+      "bytes": 164476,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110308/image031.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_16.gif": {
+      "sha256": "de61922d3edc3066fb0fe0e8627c53ee5dc4798bf6d2368269cffa299484f236",
+      "bytes": 16007,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110315/image033.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url1_17.gif": {
+      "sha256": "5716cd860fb3bba3f97176a30892f12d976bb8928c7866e4068675e456653f3d",
+      "bytes": 118859,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/31110320/image035.gif"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url2_00.png": {
+      "sha256": "031ad41506cadcbe485884e602d248f9b627322c83ffed7a2baac520db1be5a6",
+      "bytes": 211317,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/10115937/DOC202504107.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url2_01.png": {
+      "sha256": "d583283467b216bcb9778b85fa0cd84c4ab52bf62cc1e686c39e77e54372de4a",
+      "bytes": 93986,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/10115930/DOC202504108.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url2_02.png": {
+      "sha256": "bfa644b0977073d93c2865bc43e5821e2dd36113b79d739f2b1a1b405c341aef",
+      "bytes": 100927,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/10115455/DOC202504105.png"
+    },
+    "upstream/official-guides/gemini330-maintenance/images/url2_03.png": {
+      "sha256": "bfa7f075d18b8420673a8a5241d120daa948110c2f3f7770c563ca8be57641b4",
+      "bytes": 95065,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/10115448/DOC202504106.png"
+    },
+    "upstream/official-guides/physis-product/images/ai-depth.jpg": {
+      "sha256": "7aa42d50a5727f624a2790139558e335a484607037c20adbb0772de9f0859d0d",
+      "bytes": 1473643,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260818/32d780ca02e5b321f5ef58b686a1f18b.jpg"
+    },
+    "upstream/official-guides/physis-product/images/connection.jpg": {
+      "sha256": "650272c815cbb1f2222ba85c342d31808b5e7e3c5bf768480b0ad649de1ad648",
+      "bytes": 1600602,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260818/cf491a379f87cc306a9ce6f81afef704.jpg"
+    },
+    "upstream/official-guides/physis-product/images/specifications.jpg": {
+      "sha256": "62dfd57ebae7ed4c3d97a0292846ad3f038b0a264f0a3672efad4a7ac94ac66e",
+      "bytes": 399972,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260818/08eaed22680fa658348c226450fc321e.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-bolt-cn-01.jpg": {
+      "sha256": "f5ec8e08b3df6891a35203ceec0097786dea82ee150c79f44143946eb27f7045",
+      "bytes": 374421,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20231018/6934ade28d15f555a2122fe02cb886a4.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-bolt-cn-02.png": {
+      "sha256": "27768c848bf0084038a9571ab58eae9fff38f0c6f3e2f1635d4bf13c9cfe280a",
+      "bytes": 745593,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20231015/694bcf8a7d66805d5a1bb206f756794a.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-bolt-cn-03.png": {
+      "sha256": "e402f3d570b93fae14c5324e9cbe605e2c62f9bc589a2308d910769ebc1e11a7",
+      "bytes": 707146,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20231016/652ced4de3c49.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-bolt-en-01.jpg": {
+      "sha256": "3f933f90a446431896770fd8a051b62b903c6e1f8fe515424e4859d2a812d4ee",
+      "bytes": 99371,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2023/12/04083713/20231204-scaled.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-bolt-en-02.png": {
+      "sha256": "a73fe142b50873ffc6e7ee5de519de52473af926657dacaa64e6c0b66f1b36e4",
+      "bytes": 11617,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2023/12/04083718/202312041-e1701679272579.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-bolt-en-03.png": {
+      "sha256": "7c67e7ceecd5d35871e0ba229810df004b07875add45270bcda3e94070224d16",
+      "bytes": 744572,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2023/12/04083723/202312042.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-mega-cn-01.png": {
+      "sha256": "3811bf37140985c47ac406148bd29db4eda8c060fd3d940223464dd28657f2d8",
+      "bytes": 80066,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240107/6591d538d0c01d5c4c44bd982bf74b14.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-mega-cn-02.png": {
+      "sha256": "27768c848bf0084038a9571ab58eae9fff38f0c6f3e2f1635d4bf13c9cfe280a",
+      "bytes": 745593,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240107/708f5eb80003f272071fcddd36dcbb6f.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-mega-cn-03.png": {
+      "sha256": "e402f3d570b93fae14c5324e9cbe605e2c62f9bc589a2308d910769ebc1e11a7",
+      "bytes": 707146,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240107/dbb97e1ac6ec7f833f0c64bda54981cb.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-mega-en-01.png": {
+      "sha256": "3811bf37140985c47ac406148bd29db4eda8c060fd3d940223464dd28657f2d8",
+      "bytes": 80066,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/01/05015211/image-2.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-mega-en-02.png": {
+      "sha256": "a73fe142b50873ffc6e7ee5de519de52473af926657dacaa64e6c0b66f1b36e4",
+      "bytes": 11617,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2023/12/04083718/202312041-e1701679272579.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/femto-mega-en-03.png": {
+      "sha256": "7c67e7ceecd5d35871e0ba229810df004b07875add45270bcda3e94070224d16",
+      "bytes": 744572,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2023/12/04083723/202312042.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-01.png": {
+      "sha256": "dce5fb5ad3f9637672b4e3e5657eb009b7c9b5b5e59e6344176a2992738f26ef",
+      "bytes": 95271,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/e691b49d02a8db0e3f3aaa4766f89a3e.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-02.png": {
+      "sha256": "1188a219d8195fc432d99b9a983765883f8cd76e69b4e666343ee81966cdc94e",
+      "bytes": 77863,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc481f59.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-03.png": {
+      "sha256": "c2ab2fc1cfb863dd41fe7ac217446ef009f7ae101410301a7902ff6d893c1728",
+      "bytes": 75585,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc50007e.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-04.png": {
+      "sha256": "cc26ac6cdcdf2c08172bff8a12a975f65b326a47d3a98908497f3b118b54f22c",
+      "bytes": 5676,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc55d82a.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-05.png": {
+      "sha256": "0d4e40fb23a577975ab4a878d1230c2c16ef03a39c9eda999c01f70f481e0464",
+      "bytes": 75923,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc5d44ce.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-06.png": {
+      "sha256": "e860b502cfc1926b1017f64fdd0cdb7ef44d5018c804c601d34e23c0b579ff2b",
+      "bytes": 22250,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc64144c.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-07.png": {
+      "sha256": "2fba40cd143eb45c74e5fdabdd369185037b174696653936ebecfe3b4d9b146e",
+      "bytes": 100783,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc6a386b.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-08.png": {
+      "sha256": "7b252125e323a4fc6ac7653b32e4fa32f0592997f6e06ca33b8d4b61a6e0fa81",
+      "bytes": 86343,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc72208d.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-09.png": {
+      "sha256": "097856980a22bff552bd1f39b2e8298e83f0ccede084872818489f3e6c0d01d7",
+      "bytes": 187243,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc798859.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-10.png": {
+      "sha256": "e6701d2a477e94976400bdbc08f4aec71e0d1d7217928eea9a8d01e15a6fa0ab",
+      "bytes": 234515,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc82ba71.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-11.png": {
+      "sha256": "a49847aed7da3105bd389b4286d063a887b7535df4cb7ce9ab2293340d7b734e",
+      "bytes": 119508,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc8979f1.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-12.png": {
+      "sha256": "5afa6365bba7832ebee86177633c8e6574f683429e4430ee84dcffa83718a13b",
+      "bytes": 1407146,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250320/67dbadc94963b.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-13.jpg": {
+      "sha256": "5bb321265e37e9290b302bb8d7f8aafeda4f367e03e4f58225336945bccd6dd6",
+      "bytes": 48774,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/8d98590d52d3200459d38fba1293e470.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-14.jpg": {
+      "sha256": "06488a0ed3f32a2785452be31ccfc0ee44edf90ae618f099bfb202a5095f3a66",
+      "bytes": 70191,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/f73189d5781feec187847157f29c5a3c.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-15.jpg": {
+      "sha256": "57b5eedb034bcbe5774ed457eaf0af7ba830af5337b0e960bfebcc0bad19cd17",
+      "bytes": 81757,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/c9dc12f46709a94435bae81ef396cb6d.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-16.jpg": {
+      "sha256": "479dc8355025995ae789f67eb0ba2ca6259830fdf232e678c3d2090a72efc74f",
+      "bytes": 38316,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/c7eea5c9929fe9ff6f2ac996cf175c03.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-17.jpg": {
+      "sha256": "8fb80f9fc894c4fe7f2576ada140aa3a167e861b535a9d4dc38a190474643985",
+      "bytes": 80459,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/d19c368a1261f28444d6a6616e950f06.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-18.jpg": {
+      "sha256": "b781bdc92fb819e235f86dd3fe558f24265b64d62454b5756333f1f02ccdc27a",
+      "bytes": 119193,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/3c44e0a33cb7fcce9608b9a61ea374d3.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-19.jpg": {
+      "sha256": "1dc0731b35b9d9308190889f8366df896a7b28ff4d10c4ce9de24c35e7a1afe2",
+      "bytes": 130338,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/9075b4f391ea57fa995d7bad9f5a031c.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-cn-20.png": {
+      "sha256": "360609cc6f83306586c4016acaac625fcb1cabdfab52212d702431f9dc21c65a",
+      "bytes": 9178,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250711/efc24eef268c49176f5568d2113ee15a.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-01.png": {
+      "sha256": "40aeb4027e87c2367520d483471a414145639c77e72ae60d5f1718510c139948",
+      "bytes": 104235,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085605/image202503161.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-02.png": {
+      "sha256": "2b3d4f287a36bc855e493725ac61b65b27a4c3a5699ac248cf0ef3e12d03c60e",
+      "bytes": 97497,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085613/image202503162.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-03.png": {
+      "sha256": "99a6ec9cde5db38e5eabadd3e5c5595bb9206b286b7381ecdb683d097ab78bd7",
+      "bytes": 303853,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2026-04/scaled-1680-/G5Cimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-04.png": {
+      "sha256": "ab59c0534e37deb510059431ec257d46ef809000a2c37feb0d053ef78385929b",
+      "bytes": 72144,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085620/image202503163.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-05.png": {
+      "sha256": "bd8821192a6955b8aee8f2bab1471538e1d65d617d855ba0b5fab81805f88be5",
+      "bytes": 335239,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2026-04/scaled-1680-/M21image.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-06.png": {
+      "sha256": "cde27fbb0ed03e5c2354f7c58fb427e9688785011af4968ec4790aad9e54a78d",
+      "bytes": 70050,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085626/image202503164.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-07.png": {
+      "sha256": "5e9e50a688f426aa36d903fd30a43bcc9bb990a01af6459e89f386b0b8443370",
+      "bytes": 16566,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085631/image202503165.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-08.png": {
+      "sha256": "86177b1d042711920bfbf2d1cbe4d1b261ef876e7696947901a521059591965a",
+      "bytes": 9658,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085635/image202503166.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-09.png": {
+      "sha256": "7e04638dba81f9bc8d79edae8f00985b0e3f3ee2900f65f700c079dbb3d8681d",
+      "bytes": 89894,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085727/image2025031614.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-10.png": {
+      "sha256": "2f8ae7d697a1bf6d35c53a59cb2e229646009396307de98f25d36f1fed02ff9b",
+      "bytes": 25378,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085731/image2025031615.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-11.png": {
+      "sha256": "07d3352649c7bb1aa434c782e96cf6aa46f4fbf28fa227b99b6933910880a66b",
+      "bytes": 114443,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085737/image2025031616.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-12.png": {
+      "sha256": "bd3c47f0b7d4a0ee1c85a27fa8c20dd3930f8f8b3ecf98b42360ca662bfe1212",
+      "bytes": 107294,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085742/image2025031617.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-13.png": {
+      "sha256": "40c5712a3cca748f5922bac7b6eebbbf928fc3497f7381af2cae7230e43cae4d",
+      "bytes": 135442,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085750/image2025031618.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-14.png": {
+      "sha256": "5afa6365bba7832ebee86177633c8e6574f683429e4430ee84dcffa83718a13b",
+      "bytes": 1407146,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/17111741/G335Le1.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-15.png": {
+      "sha256": "fd64b8b9de4454aa0196226adc771db655d7036a70ffb55d0a904beacdf769d4",
+      "bytes": 18639,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18022913/CD15D553-E5B3-4197-ADF5-8FA52D7FB974.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-16.png": {
+      "sha256": "53d75a8003a95c94e101a45f8c6914519ce046ec1b2c096f07147f3c01058185",
+      "bytes": 25217,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18023024/727e135c532cdd728d7cd610a511454b.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-17.png": {
+      "sha256": "903a0a56544a2107313a0a6b79e5a746d42c98763e7506f48414147d84108ba8",
+      "bytes": 55369,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18023051/image.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-18.png": {
+      "sha256": "a310e036846fa9257f0e493611bc6ba404a6a6b1301e921d78c853c7033adf7b",
+      "bytes": 50877,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18023126/image20250618.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-19.png": {
+      "sha256": "31838dbf3b3e64a193c6ea11db45cbd46b81cb85fbfc5bb32a668f5ec993d3d2",
+      "bytes": 28095,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18023202/670DBE52-D267-426a-B3BA-D9B188746225.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-20.png": {
+      "sha256": "813a6b216f5404a3c7701c34ba360090cb5a3a2607510f1849b1fdd850cb5e1c",
+      "bytes": 170256,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18023229/image202506182.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-ethernet-en-21.png": {
+      "sha256": "fefbba1ab74ee7b6d510fb3daee3bd902442bf555f23a23b188d0018c7596e72",
+      "bytes": 172003,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/18023251/image202506183.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-01.gif": {
+      "sha256": "27ae67a47291968d4825000bbbe577a96e0adf0e5b6e284452b298267c70ede8",
+      "bytes": 89909,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/28f0bf7bf04bc714c8c2ddc4dc85d2c8.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-02.jpg": {
+      "sha256": "f50f59565b536dc293d4d031175a7e2c455f2b8e89319fc659a58ce8048e8b7b",
+      "bytes": 17040,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/da280627eaaaa53f6319df2a4e60e1ec.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-03.gif": {
+      "sha256": "9a3ba4884a061ff041e3bcca7cba209a89c6ea852be1ef8a075feb225b430330",
+      "bytes": 107454,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/2511ec2d51dd418f73ed9a67c5995b3d.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-04.jpg": {
+      "sha256": "b69d876a6dc5594f8e998b6369f80178a1a7b8a1a56d79be3a04e349b7d5d45f",
+      "bytes": 17579,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/7b88d26919446524351685efcf559d66.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-05.gif": {
+      "sha256": "973731d2e06af481dc819f1c53249936082e51bbcb7408d5f5673654ffec9120",
+      "bytes": 114822,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/d96f5ecc4cfe15dc7f67acf57fc3c0e0.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-06.gif": {
+      "sha256": "95f9614cff4b8da43f871ec8e335e33e1ed3ede04bcc2fb7a0857428e8ad7adb",
+      "bytes": 98167,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/8b5b6f0e8ae815a537e642fa20513b92.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-07.gif": {
+      "sha256": "ed55103989a4ffaee038feb8528ccaa41d442212ef5b91b19855fe0e404908d6",
+      "bytes": 96353,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/4418f4b6b5d3c19c292da26dc57aa7b7.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-08.jpg": {
+      "sha256": "dac657d418f7103a477f568b0c3453153a627926f216dd9c448f3b9ef56974c8",
+      "bytes": 32116,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/4fdb18bad8e3fc75cc083994eea5474e.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-09.gif": {
+      "sha256": "2fb2a1c027ac1116dfc58538ea2b77a5833854f99020a8b399731753ff35a281",
+      "bytes": 33617,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/500a98782099c2543a3bc4d515aad929.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-10.gif": {
+      "sha256": "927c8b36a911064cecd6e7be7111e5020a9821bff6a618b569fe4a84c3dbbf5b",
+      "bytes": 45007,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/a745a754be6962cb9594f121547e941c.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-11.gif": {
+      "sha256": "7b0bde65a90ee0be07c546a8e907abf9671091af3eab16063a24e301a60acccb",
+      "bytes": 44188,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/bf833ebee4fbcd704d58b5cc8a958242.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-12.gif": {
+      "sha256": "819b48df6a222b74a1b5c7107cd1dfae9ac880817110a26baccb96c3648618e6",
+      "bytes": 86945,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/fea457eed7532cdca95c312c9da444f0.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-13.gif": {
+      "sha256": "eab48e65f96bed6fa4f8c9adc6154266e53b4292df09ee84271cbad5f6e3e276",
+      "bytes": 71828,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/9aad3ad14edfe85a194494a81265627d.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-14.gif": {
+      "sha256": "852ed31f0a298a40ce820c8ed8967d8d1d14e86d665f491b4e09f3fbff924c30",
+      "bytes": 72565,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/dd3a1223586a860cb37b6bb232744b71.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-15.gif": {
+      "sha256": "c2f8640c26379c6db5bf9be31b7013bb4052bd34496c619859d689ab71348bfa",
+      "bytes": 33298,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/5e96a48b96c42bbe3c521b215bc8c28e.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-16.gif": {
+      "sha256": "f798bfa583ad14a8a7d93201c79ba5a91b6457a9ac99ea9fbe75f7f4a9dc8f55",
+      "bytes": 91900,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/20c4d21da200439a2ebdfe7a1d744644.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-17.gif": {
+      "sha256": "6e18ea09b3b6e557d01ffa4ed8acf5eaca4a0c4c68fc9611d36761489ef47663",
+      "bytes": 105399,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/eb1b0d9762eb355e07b01d48f5e8f66d.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-cn-18.gif": {
+      "sha256": "e19beb5899e377e0cb68c100eba514ee00b4c607125cc70dc3cb9755a53c8f1e",
+      "bytes": 182049,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20250815/2c17e3da2b41164e49f6e30737533671.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-01.gif": {
+      "sha256": "d20eb9581b9f3b75314e69c725ae5e5b96d0057e76ad59e8ef848d6c955e5aa5",
+      "bytes": 120809,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095815/image002.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-02.jpg": {
+      "sha256": "d35ca82a4948aefbdc1de5edae532bf1f2afacfc8ea41d0ff9f3df603b0bf931",
+      "bytes": 14942,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095820/image004.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-03.gif": {
+      "sha256": "5109cb74dfa1c6bbd122a301cbb0a9e4ec3c845a5676abbf9b066258f24515cd",
+      "bytes": 102856,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095826/image006.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-04.jpg": {
+      "sha256": "15bc4ee67f20b2f59897d0830adf57f8664757e460e54d9e508de2da2aab806d",
+      "bytes": 15978,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095832/image008.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-05.gif": {
+      "sha256": "93e9a4b0f455da2e5570811bd30cbd3f1d7b3887461b59aac0ba3bd7095e7e84",
+      "bytes": 113398,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095837/image010.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-06.gif": {
+      "sha256": "413965d4e85bff3dd402db92004cc86cdc36f227e59f29255c09a1a062337b39",
+      "bytes": 132758,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095844/image012.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-07.gif": {
+      "sha256": "676eda871d0bb2de622f7f277c1d8561a630ca705881d5b994b2dca17279f5c0",
+      "bytes": 96170,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095851/image014.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-08.jpg": {
+      "sha256": "e309b6e37f6398f65168e5f4916216f68897ffecd96d9cd8ee097175813c1328",
+      "bytes": 28198,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095857/image016.jpg"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-09.gif": {
+      "sha256": "f9f63744edd89bfe64b7b171ab61c8faeb47b1ce837bfd05450638a6537b11ef",
+      "bytes": 33723,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095903/image018.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-10.gif": {
+      "sha256": "e1d5d27262e9f85be8ab31333757c1ea57107adc06f7dd79b4a125fb744f5147",
+      "bytes": 46076,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095909/image020.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-11.gif": {
+      "sha256": "a89608c08ab923d9cacef6fa72bbec1ac9f00077679c1279f644144be490ffb6",
+      "bytes": 71239,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095917/image022.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-12.gif": {
+      "sha256": "ee21ec494c5ef5117db550e8a50a41496ccffcc1de56670550814b608ae2a617",
+      "bytes": 95835,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095923/image024.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-13.gif": {
+      "sha256": "050f8803314acf6166dd71c79854be0669b8e6ba2e474b2241542b75df27b7a8",
+      "bytes": 49846,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095929/image026.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-14.gif": {
+      "sha256": "680071a55c183483fe11630df522327393488db9f265c4e9aa75e4ce675852b0",
+      "bytes": 61229,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095935/image028.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-15.gif": {
+      "sha256": "cee92cf9c80c282546108dad7ff514de55737f9b87a9bb28239dee0cefa680de",
+      "bytes": 45176,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095943/image030.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-16.gif": {
+      "sha256": "b88f9f1c4911ec136e480a603fb07e0226a6fb52776d8cbb0e98c185a35801c2",
+      "bytes": 106168,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095949/image032.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-17.gif": {
+      "sha256": "8a850f25373504b854a8f5b3688d6ea704f21481389170486ddd5cdee6452540",
+      "bytes": 131070,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15095954/image034.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-gmsl-en-18.gif": {
+      "sha256": "8462f600217ed6a6876f9612e0015242d74bdc15cd3d56de01fa8dca60c480ce",
+      "bytes": 151971,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/10/15100001/image036.gif"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-01.png": {
+      "sha256": "77e21766f3648b88b888df9278377dca106896eac5fc1dda83793462b9e861a0",
+      "bytes": 209342,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/5224a39106e2e0fc747144782b69aea1.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-02.png": {
+      "sha256": "c71bf6a44aa748135fa2beaca0c8106337a3ef86439d5f3b1ddfac2ce11395cf",
+      "bytes": 152796,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/ee6ab745f52a83d98d64c8adebc8d626.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-03.png": {
+      "sha256": "67abab40a236622fdbd60eb034ed194aca165d6782dee0bb09b5c68af5bc2087",
+      "bytes": 189195,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/ba51428cc9338f3503e7ec3684010027.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-04.png": {
+      "sha256": "8731f2becce6be167adb2e61290af582f9a628adcfad12dfb0c5ef4e5cf29d27",
+      "bytes": 342564,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/66e790464189fd46f4ed5efb51b81cdc.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-05.png": {
+      "sha256": "bc53eadaf287ae671574b7f98d23e4ceb253093f6ba012a82c282c6519186dba",
+      "bytes": 187218,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/c44d4dc874b4f0ec7d5ce5878d9f40df.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-06.png": {
+      "sha256": "c71bf6a44aa748135fa2beaca0c8106337a3ef86439d5f3b1ddfac2ce11395cf",
+      "bytes": 152796,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/896cb1bbc89a45213c548cc5e85b1e96.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-07.png": {
+      "sha256": "60b9ee903cdf8b2860845e13231ea08f91607917c8ce9fd3f2f1ec05a003b6c4",
+      "bytes": 179766,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/4b1f44f064f33a9b45938f54db029641.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-08.png": {
+      "sha256": "8731f2becce6be167adb2e61290af582f9a628adcfad12dfb0c5ef4e5cf29d27",
+      "bytes": 342564,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/0a9992f22d3803ef90be7a2c7bef2d4f.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-09.png": {
+      "sha256": "638d63358a54b4dbcc11e627c3b33d64356905c3430a361be10ef000c69cc027",
+      "bytes": 1333513,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/9eebd5e0bb892eba322059994630f485.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-10.png": {
+      "sha256": "e1c9300e6161f430d797acf4b71362bb45d6d053d514d53c692123955b77bfb8",
+      "bytes": 219945,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/5148203ea06b7bdd06b4ddec65647673.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-11.png": {
+      "sha256": "3c1c4091d361436b454335e6cf1b84318d80e281fd701f808e3c0c04862c323a",
+      "bytes": 78972,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/9dcd909144bcabb54096b43f0e78bc6d.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-12.png": {
+      "sha256": "54d6503686103feffc27d6f6f9590082cdda1138d89d70d51b0da51ee6e3302b",
+      "bytes": 70908,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/85f55957f96515d784476b0dc2c05db1.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-13.png": {
+      "sha256": "eaaebe86f754edc22f9529ce75b5e9247e914a81ae4b16e15a39e6e2f1cee86d",
+      "bytes": 53842,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/33bd7c5bf4046d44a14bdeeae9fd099f.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-14.png": {
+      "sha256": "7415ae05a0f5bce7cfa4e87065438c04db705eb6813a082d33130a95d967ab2c",
+      "bytes": 58174,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/cdb025b0436399485ec9d9a7bad6a395.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-15.png": {
+      "sha256": "5d64f962768981d1279e12cafd3be4dd2d0215bcfba34928cbd6b82e35b005b2",
+      "bytes": 2245510,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/eb819a2dd5b717250d5408128f8772aa.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-16.png": {
+      "sha256": "70a3fb7dfab7545c1ceeeed08a56822ce4f84c6c1cf3390f135d7481c5da0fdc",
+      "bytes": 2253388,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/ed95942537ba2aa885f3260fe8f9a6bd.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-17.png": {
+      "sha256": "bacd0353688901ad3e2207d4baaa716b00aa338f1abdedf0d2384dac10d84e08",
+      "bytes": 2249455,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/9daedf926394338fb3eb2882e2a30bc8.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-18.png": {
+      "sha256": "57c83ab774e47e5384cda091078338a2a3c629ba5e9e9765a3e2c28c3cc6ecbf",
+      "bytes": 2249455,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/13c58b4dd758ff54e964f46fd65f2a69.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-19.png": {
+      "sha256": "0618526b740af8438c3b644c08b3bd01bfc297b6f07497b311a623d041f43a78",
+      "bytes": 2253388,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/640efab502d227f81f85693b796ef806.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-20.png": {
+      "sha256": "410efabf7ef08096afc7b838f419947978f34bae3916733709fda6e92101f0d5",
+      "bytes": 2109,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240517/4d014005534f22aecb6b38f303afb9cf.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-21.png": {
+      "sha256": "db069c83a6bc1852ead5acd202265021c828c7ffb8e56b4bbb39cfeae6d72ea8",
+      "bytes": 2249455,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/ddb5d32b2d46a9bf78c15d98f1588177.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-22.png": {
+      "sha256": "0e1fe49340d68bc4e9a00f18b23a08289da6a08a37c8f32739e333f9919440a0",
+      "bytes": 2249455,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/3338708d651368a3e5416be91afcfcfc.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-23.png": {
+      "sha256": "c6f056b1579230c7dc3ac806cf3d00902b3d11b6da9cacb7b5f4ce86ffd6ac3b",
+      "bytes": 2249455,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240511/c8c21edcfd2e1100084d637c4ae1187d.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-24.png": {
+      "sha256": "0766873c410f1e7cac6f86ced0da2765ec5935bb690ce500658eb2909862bc3b",
+      "bytes": 19172,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240517/77056d3d2151a98aa99614d8f1d030d2.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-cn-25.png": {
+      "sha256": "1a5689ee30cd94f1733c5fffb9d47e630d91ab93c1bd847d9ef45e5354eec8cc",
+      "bytes": 2741,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20240521/e233e8f17a105688ab29e41839cbf52d.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-01.png": {
+      "sha256": "dba8e822a6d4861cd9ddf0d778394646f17dff7fee73c4af7673cfd87f2f8855",
+      "bytes": 84265,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20062836/quick-start-1.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-02.png": {
+      "sha256": "e3f4ffa16c2b09f443c326027ed4f157ac611b8528de1ecfe621c2d192c90320",
+      "bytes": 81696,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20062841/quick-start-2.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-03.png": {
+      "sha256": "14c7961e21742b95e7f4c0d4cd09ee951484276ca498252148c6bf900b44ad04",
+      "bytes": 69524,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20063804/image014.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-04.png": {
+      "sha256": "8bc5fc475f96b195a4410e37befee2dc4f5fa64fc9c32f9a9b3ce620289c5b80",
+      "bytes": 99916,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20063815/image016-1024x420.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-05.png": {
+      "sha256": "e18a8a859ae4e0bf393365d8e3ab95e37dd7137c32995bb0d4f6c91a0515818a",
+      "bytes": 51899,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20063843/quick-start-5-1024x187.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-06.png": {
+      "sha256": "bb8f91cc87d5626ee0067654649babb94663420ef62156b33375871163313394",
+      "bytes": 36927,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064018/image026-1024x548.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-07.png": {
+      "sha256": "ee797152e2d7e23c147a9d455adfb8610bcc66f203e585d4a61ba22ccbb6c31e",
+      "bytes": 223233,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064029/image028-1024x548.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-08.png": {
+      "sha256": "723922679fe6337d94113db765d3ab396a8188dc7e0c3dd7008bc840dbdd7b51",
+      "bytes": 293978,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064038/image030-1024x549.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-09.png": {
+      "sha256": "354ee82106c67006e8b0be7de76e5bbe228032d48e1f17d97be22124da780605",
+      "bytes": 507023,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064049/image032-1024x549.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-10.png": {
+      "sha256": "22765af1b572b48928361b3da203b7d0724d11e44b8b5ee13d2a077a40044db4",
+      "bytes": 321642,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064058/image034-1024x550.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-11.png": {
+      "sha256": "fb3afb6cf7ba21b247df968c0f727921a3445c1cb532d3920b653188b9f016a3",
+      "bytes": 427,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064224/image036.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-12.png": {
+      "sha256": "ce091ce0a75cba969236145cd91247beb5cb260d2271926fd363fc8a718e6fe6",
+      "bytes": 382664,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064250/image038-1024x548.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-13.png": {
+      "sha256": "95bef4a216acf839a13f3db7eb4c52988231ccc6c811c820ea7c9af96438ce99",
+      "bytes": 709323,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064259/image040-1024x549.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-14.png": {
+      "sha256": "4cc0eb8523218d9661e788d179a4a12184ca5c96c4d7e8b362edb1cd768fb8ba",
+      "bytes": 586130,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064310/image042-1024x549.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-15.png": {
+      "sha256": "571675746d859a57bf4a8b92401f6bf7dacef7352ab0de64a051ceb8c47c8807",
+      "bytes": 55567,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064316/image044.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/g330-usb-en-16.png": {
+      "sha256": "1a5689ee30cd94f1733c5fffb9d47e630d91ab93c1bd847d9ef45e5354eec8cc",
+      "bytes": 2741,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/04/20064318/image046.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-01.png": {
+      "sha256": "ce9e462f133052b4666414f56285b62924aac0d5dd1327fd1cd2aa1e7c0ae681",
+      "bytes": 70211,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101607/G215-doc-peitu1-1024x397.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-02.png": {
+      "sha256": "97bb8ca6ad6cd74e94d68c9d072d449a1dcb40cd267ff3fe6c8c8cb9d87fc2cc",
+      "bytes": 34490,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101614/G215-doc-peitu2-1024x291.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-03.png": {
+      "sha256": "6380c3820d559041f69da6f7930859a0a7bcd101b957e911ed90d6af54841076",
+      "bytes": 48057,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101621/G215-doc-peitu3-1024x179.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-04.png": {
+      "sha256": "2d3006bd72f240f417e971ad0b470ac1e1be5428e97f912376ff45bba19b3c59",
+      "bytes": 62490,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101630/G215-doc-peitu4-1024x485.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-05.png": {
+      "sha256": "4b4b44448db115ca530cb925b22cfc4109440eb7b145f92a7d67ec9dbeea1e01",
+      "bytes": 154026,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101640/G215-doc-peitu5-1024x556.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-06.png": {
+      "sha256": "0543a9d4b75b642644afafb12c674a3a87e399f323d72937c76aafb480ca7757",
+      "bytes": 272285,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101651/G215-doc-peitu6-1024x557.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-07.png": {
+      "sha256": "48f3bd06fae972360e9c48b23bce176a8b964f89e1a48b7dc23afe7e8fffc867",
+      "bytes": 284196,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101701/G215-doc-peitu7-1024x556.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-08.png": {
+      "sha256": "6ae6a7098f8af092d042267fb4550f4761f8d0236dc5d203efedf5ad8312a645",
+      "bytes": 321886,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101711/G215-doc-peitu8-1024x556.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini215-09.png": {
+      "sha256": "9939290da01d98dd617dfc4d8fb36f6452b7586280b9dd59bf95e77739198212",
+      "bytes": 286724,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2024/12/25101721/G215-doc-peitu9-1024x557.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-01.png": {
+      "sha256": "d13ddf54334c87ffada4c8f046ab02ea77cb88cec7d4136b6096eb6cf82bfb3f",
+      "bytes": 21825,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/RYXimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-02.png": {
+      "sha256": "7863fa0a611a5cda3f2ee4b283f670cb64b964f8e5a434fd7d265e2eba13a009",
+      "bytes": 53555,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/yqrimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-03.png": {
+      "sha256": "191a601f5dd2317f76d92a645f6bc66f7ba7d43e459d030e77c67d57b02b4dbf",
+      "bytes": 39123,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/Ffbimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-04.png": {
+      "sha256": "2ab03ce703f1e1382036601d3005c9d72e1c0a40e93dfa2178b3f862aa0dbfdb",
+      "bytes": 35890,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/NGMimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-05.png": {
+      "sha256": "189b2d513558a5a0e68bdd78e26b921de42417b0a06b54e9dcaa85808babf518",
+      "bytes": 42187,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/382image.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-06.png": {
+      "sha256": "5e9e50a688f426aa36d903fd30a43bcc9bb990a01af6459e89f386b0b8443370",
+      "bytes": 16566,
+      "remote": true,
+      "official_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/03/16085631/image202503165.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-07.png": {
+      "sha256": "7ca9d2a8d73a7d3505887838ea08927b81cfd0a07ba542a3a53e240f0f85e91d",
+      "bytes": 9827,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/0XAimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-08.png": {
+      "sha256": "014d49dd3d46ed56ddeee40597df8f0e58ed4332ddae2e095b40fd103dcf5215",
+      "bytes": 76085,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/NQaimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-09.png": {
+      "sha256": "a99391475adf269b2568bfe9615cc26f740ca0933bf7833a08eccb48471598d3",
+      "bytes": 48785,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/wRtimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-10.png": {
+      "sha256": "3ddc65e51f17b981d1283c03478a90e9169c30b1cb6adf266391644916cea24b",
+      "bytes": 107262,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/EMfimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-11.png": {
+      "sha256": "f04125e04fc7d80c46e74451cdf133fd015b9e758910909494e1c5f08dedf7be",
+      "bytes": 81124,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/zscimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-12.png": {
+      "sha256": "15ec4830937b029d5db1dfeaaeaa7c19209a7cd074cf515ab05f86cb98715b6b",
+      "bytes": 80895,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/Bitimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-13.png": {
+      "sha256": "c779a2e75b391170d946fd4da4a22a9089726e8049e8c9655671e2080a5ec0ee",
+      "bytes": 99308,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/dhEimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-14.png": {
+      "sha256": "a095d01f605473dbfa84f8a0a09476b3766097db1569a21472e08f0c8a1cb93c",
+      "bytes": 62761,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/01oimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-15.png": {
+      "sha256": "993882cedbbc0f55e84cdef7881c6257d95fd1ddee94e944ea146f36a4972a6b",
+      "bytes": 165805,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/x7Himage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-16.png": {
+      "sha256": "2f6a838b18e1229ba236725bf38cef439f10786b0d28a19c77880ea62c1afd25",
+      "bytes": 32797,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/lZpimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-17.png": {
+      "sha256": "9cb54db5178507459534ba44ad782fad3c1fe8795120f31073d0e180a0b08627",
+      "bytes": 69286,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/LqZimage.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-18.png": {
+      "sha256": "706e974d5d978e20a5a6a05378f03ce95b92484fff114d054e890472dc177ed4",
+      "bytes": 157496,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/xZ2image.png"
+    },
+    "upstream/official-guides/product-quickstarts/images/gemini435le-19.png": {
+      "sha256": "46d05fc169ed06489d6ed866722753395e555802f905a321b23baa1d5b31ac34",
+      "bytes": 158779,
+      "remote": true,
+      "official_url": "https://doc.orbbec.com/uploads/images/gallery/2025-12/scaled-1680-/VIoimage.png"
+    },
+    "upstream/official-guides/product-spec-zh/images/ccedd311a727d230-1.jpg": {
+      "sha256": "0035895d1f42eec2094943a4bb5a9115179c89c8130e7d7b1480bd9e27d83644",
+      "bytes": 1571493,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20261106/4ac9feb28d6c435bbe8a18b1c276b833.jpg"
+    },
+    "upstream/official-guides/product-spec-zh/images/dd97e7591ebe7163-1.jpg": {
+      "sha256": "ac617086e138484dbb9887d47140a26993b05d5abdd69580e295d49319cdbe03",
+      "bytes": 1247319,
+      "remote": true,
+      "official_url": "https://www.orbbec.com.cn/uploads/20260723/63c34fd48a4e8871c30a614fe7c1e997.jpg"
+    },
+    "upstream/pyorbbecsdk/docs/_images/Default_Flowchart.png": {
+      "sha256": "e368a768f57b0ee3c826cddb4aabb85ee546e6c3d7a047ad14a7983cff3c3d64",
+      "bytes": 213443,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/Default_Flowchart.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/Soft_Architecture.png": {
+      "sha256": "11e3ca499c77debad56a0d3241163c1390d40db4776d4abc5e310a5bc2aee000",
+      "bytes": 320671,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/Soft_Architecture.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/Standard_Flowchart.png": {
+      "sha256": "7354fafdcb86f2646958ad7cdc1e543e1b89301b38b5076477a29b256f087798",
+      "bytes": 61651,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/Standard_Flowchart.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/graphviz-273828a95cab3d54e847d7e21d22d5f5e99484cb.png": {
+      "sha256": "d76cd0ac101c0dca2b5e06bca56590859404680d07d3a6e7b13a0928b4522b1b",
+      "bytes": 33548,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/graphviz-273828a95cab3d54e847d7e21d22d5f5e99484cb.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/graphviz-7cc920d92fdb942974dd49418d139ea7699cc44b.png": {
+      "sha256": "44ae01436d125a3d58e5176b3538b1726d5b9e56910ad7c0ab28b09349a7530b",
+      "bytes": 23996,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/graphviz-7cc920d92fdb942974dd49418d139ea7699cc44b.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/graphviz-8fa0b3c85d5a087ec25223c7c328965091460526.png": {
+      "sha256": "00985186cb7fa1c1e6094239f2bb8b1e73859323d298044078babbbd29b76b83",
+      "bytes": 21470,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/graphviz-8fa0b3c85d5a087ec25223c7c328965091460526.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/graphviz-a33e19edf1fb2b6d4c5f3ccfa5e297523aff8f5f.png": {
+      "sha256": "25cf2fbaab9b49e0488cea4474011dfc4b253fa4888960596aeb301380991cba",
+      "bytes": 17355,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/graphviz-a33e19edf1fb2b6d4c5f3ccfa5e297523aff8f5f.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/graphviz-b9263f6cb03d5859922bdd4c938337b3e1bdd042.png": {
+      "sha256": "cc264f11b7ce5c322ce6eeee447a6887ba26149889efaa7dd1a749a6950e62d4",
+      "bytes": 57044,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/graphviz-b9263f6cb03d5859922bdd4c938337b3e1bdd042.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/python_principle.png": {
+      "sha256": "c69fd7569f2c70a9cbce59f67cb8bf3da9de5390d9eb9102ade1c38e0abfd3c5",
+      "bytes": 6509,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/python_principle.png"
+    },
+    "upstream/pyorbbecsdk/docs/_images/quick_start.png": {
+      "sha256": "357eb87327bf6a2e437ef9a51f89e084bfbbe259c9251a47bcbc1f6629adac42",
+      "bytes": 15523,
+      "remote": true,
+      "official_url": "https://raw.githubusercontent.com/orbbec/pyorbbecsdk/68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2/docs/_images/quick_start.png"
+    }
+  }
+}

@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "manual_id": "manual-d8013fc4df34fb98",
+  "original_pdf_sha256": "d8013fc4df34fb987fe70507b4db6eaef714a716115e804c99f2698e4f09a094",
+  "source_url": "https://new-orbbec3d-s3.s3.amazonaws.com/wp-content/uploads/2025/04/22062452/Gemini-330-series-Datasheet-V1.6.pdf",
+  "document_version": "V1.6",
+  "interfaces": [
+    "USB"
+  ],
+  "models": [
+    "Gemini 335",
+    "Gemini 336",
+    "Gemini 335L",
+    "Gemini 336L"
+  ],
+  "unit": "mm",
+  "value_kind": "nominal_manual_reference_not_device_calibration",
+  "tables": [
+    {
+      "table": "4-8-1",
+      "physical_page": 38,
+      "reference_origin": "Depth optical center",
+      "groups": [
+        {
+          "models": [
+            "Gemini 335",
+            "Gemini 336"
+          ],
+          "positions": {
+            "Depth": [
+              0,
+              0,
+              0
+            ],
+            "Color": [
+              14,
+              0,
+              2.02
+            ],
+            "IMU": [
+              -0.246,
+              -0.065,
+              -16.948
+            ]
+          }
+        },
+        {
+          "models": [
+            "Gemini 335L",
+            "Gemini 336L"
+          ],
+          "positions": {
+            "Depth": [
+              0,
+              0,
+              0
+            ],
+            "Color": [
+              23.75,
+              0,
+              0
+            ],
+            "IMU": [
+              7.866,
+              1.068,
+              -14.248
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "table": "4-8-3",
+      "physical_page": 40,
+      "reference_origin": "Mounting hole center",
+      "groups": [
+        {
+          "models": [
+            "Gemini 335",
+            "Gemini 336"
+          ],
+          "positions": {
+            "Mounting hole": [
+              0,
+              0,
+              0
+            ],
+            "Depth": [
+              -2.5,
+              0,
+              25.77
+            ],
+            "Color": [
+              11.5,
+              0,
+              27.79
+            ],
+            "IMU": [
+              -2.5,
+              0.07,
+              8.82
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "table": "4-8-4",
+      "physical_page": 40,
+      "reference_origin": "Mounting hole center",
+      "groups": [
+        {
+          "models": [
+            "Gemini 335L",
+            "Gemini 336L"
+          ],
+          "positions": {
+            "Mounting hole": [
+              0,
+              0,
+              0
+            ],
+            "Depth": [
+              0,
+              0,
+              22.92
+            ],
+            "Color": [
+              23.75,
+              0,
+              22.92
+            ],
+            "IMU": [
+              7.87,
+              -1.07,
+              8.67
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "table": "4-9-1",
+      "physical_page": 41,
+      "quantity": "Z prime: zero point to front cover glass distance",
+      "rows": [
+        {
+          "model": "Gemini 335",
+          "Depth": 4.23,
+          "RGB": 2.21,
+          "LRM": 0
+        },
+        {
+          "model": "Gemini 336",
+          "Depth": 4.93,
+          "RGB": 2.91,
+          "LRM": 0.7
+        },
+        {
+          "model": "Gemini 335L",
+          "Depth": 4.08,
+          "RGB": 4.08,
+          "LRM": 0
+        },
+        {
+          "model": "Gemini 336L",
+          "Depth": 4.78,
+          "RGB": 4.78,
+          "LRM": 0.7
+        }
+      ]
+    }
+  ],
+  "ambiguities": [
+    {
+      "pages": [
+        38,
+        40
+      ],
+      "issue": "Original IMU positions disagree under an assumption of common axes and origin-only translation. The project adoption rule is recorded separately in project_adopted_nominal_reference; it does not amend the source tables or establish an official erratum. See knowledge/tasks/optical-coordinate-reference.md."
+    }
+  ],
+  "project_adopted_nominal_reference": {
+    "decision_date": "2026-11-17",
+    "authority": "Explicit project decision",
+    "value_kind": "project_nominal_reference_not_device_calibration",
+    "reference_origin": "Depth optical center",
+    "target_origin": "IMU physical sensor center",
+    "positive_axes": ["right", "down", "forward"],
+    "unit": "mm",
+    "magnitude_source": {
+      "physical_page": 38,
+      "table": "4-8-1"
+    },
+    "sign_source": {
+      "physical_page": 40,
+      "tables": ["4-8-3", "4-8-4"],
+      "operation": "IMU position minus Depth position in the mounting-hole reference frame"
+    },
+    "rule": "Use absolute component values from page 38 with the signs of the page-40 IMU-minus-Depth components.",
+    "zero_difference_policy": "A zero page-40 difference supplies no sign; retain the page-38 sign. This applies to Gemini 335/336 X, which remains -0.246 mm.",
+    "groups": [
+      {
+        "models": ["Gemini 335", "Gemini 336"],
+        "position": [-0.246, 0.065, -16.948]
+      },
+      {
+        "models": ["Gemini 335L", "Gemini 336L"],
+        "position": [7.866, -1.068, -14.248]
+      }
+    ],
+    "official_erratum": false,
+    "hardware_verified": false
+  },
+  "hardware_verified": false,
+  "full_manual_accepted": false
+}

@@ -1,0 +1,1521 @@
+{
+  "schema_version": 1,
+  "repository": "orbbec/MIPI_Camera_Platform_Driver",
+  "commit": "931a2d2414a0ac1afc959c6b125b2208c153d235",
+  "reference": "upstream/MIPI_Camera_Platform_Driver/doc/Orbbec_G300_Series_GMSL_Camera_Driver_Quick_Start_Guide.md",
+  "packages": [
+    {
+      "path": "bin/NVIDIA/NVIDIA_Jetson_Platforms/6.0/gmsl-driver-jetson-1.2.21(JP6.0).zip",
+      "url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/bin/NVIDIA/NVIDIA_Jetson_Platforms/6.0/gmsl-driver-jetson-1.2.21%28JP6.0%29.zip",
+      "commit": "931a2d2414a0ac1afc959c6b125b2208c153d235",
+      "git_blob_sha": "0e7176fdbb55a30207a60adfe3e691a9aec40eb5",
+      "sha256": "14e24da8bdbce6718cc2158943d0085a33ca08906ad120f1ad0e0c5d6b76bf52",
+      "bytes": 15174749,
+      "id": "jetpack-6.0",
+      "jetpack": "6.0",
+      "l4t": "36.3.0",
+      "expected_kernel": "5.15.136-tegra",
+      "architecture": "aarch64",
+      "archive_root": "gmsl-driver-jetson-1.2.21(JP6.0)",
+      "modules": [
+        {
+          "name": "tegra-camera.ko",
+          "sha256": "c5848c4a8a29d0a5bdf6b333c3e3bf8515a28b13ed211c28cda0b625670f68d4",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_max9296.ko",
+          "sha256": "f240714c61f70e6a42551271c805253a4ab1c93b3ad617f58d1727c7e9585edd",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_max96712.ko",
+          "sha256": "ce98926519d307d1fd266cba42571bb9fc97850c50b60e082821bca26fa77b5b",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "g300.ko",
+          "sha256": "4ae2257efd2ac3f87a204822c40e84f0b595af27d46de5c6d33cf33824955e2b",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": "1.2.21(JP6.0)"
+        },
+        {
+          "name": "obcam.ko",
+          "sha256": "73901c2c3ad43f9ebf2f2ca279875eaa6640413ba979b4d690e3ea7673ebf6ba",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_cam_sync.ko",
+          "sha256": "f15453f05bd51aca678b8a3a81ae074d36518267ba6c23251de0d8f186b09e0d",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "capture-ivc.ko",
+          "sha256": "e2a4286706badcb02433a8329cfa473d4f0f354467a8c46a2ebe82556d71060d",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "nvhost-nvcsi-t194.ko",
+          "sha256": "d8667ab706b50f7c00b98d4a664ddf30318c721c7a9189ff0fd9506aaa5cb89a",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "videodev.ko",
+          "sha256": "ee19f93ea424cb17414dd270c3062de52192a1911ce3cd1deef6b0472f1751b1",
+          "vermagic": "5.15.136-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        }
+      ],
+      "driver_version": "1.2.21(JP6.0)",
+      "script_payload_kernel_consistent": true,
+      "kernel_conflicts": [],
+      "members": [
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-fg96-overlay.dtbo",
+          "bytes": 85101,
+          "sha256": "5bb5f66da3c7c8210eb2b21bac16fc0928ede1904033299090b1665d2e18d470"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-nomtd-fg96-overlay.dtbo",
+          "bytes": 85101,
+          "sha256": "d50d913d6a7dd2928d949b4dd374715eb67569439fd2ff37662e75a64f6800ee"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-leopard-overlay.dtbo",
+          "bytes": 80754,
+          "sha256": "1d2349ee1a24656690f12896df697a0345eb6b367bdff3a1b7d0feff95aa7a54"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-nomtd-leopard-overlay.dtbo",
+          "bytes": 80754,
+          "sha256": "4b5ac19f1b515b83040a75d2342d74f41102b4b0c28187207ef1a8a2f10591f1"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3767-camera-p3768-g300-fg96-overlay.dtbo",
+          "bytes": 39928,
+          "sha256": "ba9012137eb83329ed505f6c9693ded7bbffd95e50b78f446b803b69ab0bfb80"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3767-camera-p3768-g300-nomtd-fg96-overlay.dtbo",
+          "bytes": 39928,
+          "sha256": "711e13d7a2261ac9f63819553f2fd570b326c9921aabd95b1202eaae0731ba76"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-mic-fg-8g-overlay.dtbo",
+          "bytes": 80658,
+          "sha256": "a9fddde9201ae4e1311dfdb48c8b549de64849e3f73d70093d906b0ce6d286d7"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3768-0000+p3767-0000-nv.dtb",
+          "bytes": 244100,
+          "sha256": "0150807b0f2e5d9de8f54926708509e2920a405f2df0a47b3a36f2f42bbf1271"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3768-0000+p3767-0001-nv.dtb",
+          "bytes": 244100,
+          "sha256": "4a9cc73f4f401bd05f9fc2a80dd54bf236c1bf590902849325b90cf514b3326b"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+          "bytes": 249461,
+          "sha256": "fe3e42177bf5d83b63317934a2983ed899f0dc1e8983e42e2a1ef2c9344c78ed"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+          "bytes": 249461,
+          "sha256": "f63263ba64f7a94942fcb562df65466ff5d26f52f00b344226acc675a5708ec6"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-leopard-obcam-thin-overlay.dtbo",
+          "bytes": 73181,
+          "sha256": "936ef6981c5cdbf8511304b0c318a5e19bae850bd6e587756117505baedadf02"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-fg96-obcam-thin-overlay.dtbo",
+          "bytes": 76244,
+          "sha256": "dfb8485854327aa5e1062377ccf709ec9dfb3373c826b42073b888edff0d4ef0"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+          "bytes": 1519161,
+          "sha256": "c5848c4a8a29d0a5bdf6b333c3e3bf8515a28b13ed211c28cda0b625670f68d4"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+          "bytes": 128985,
+          "sha256": "f240714c61f70e6a42551271c805253a4ab1c93b3ad617f58d1727c7e9585edd"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+          "bytes": 133873,
+          "sha256": "ce98926519d307d1fd266cba42571bb9fc97850c50b60e082821bca26fa77b5b"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+          "bytes": 212121,
+          "sha256": "4ae2257efd2ac3f87a204822c40e84f0b595af27d46de5c6d33cf33824955e2b"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/obcam.ko",
+          "bytes": 59145,
+          "sha256": "73901c2c3ad43f9ebf2f2ca279875eaa6640413ba979b4d690e3ea7673ebf6ba"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+          "bytes": 138073,
+          "sha256": "f15453f05bd51aca678b8a3a81ae074d36518267ba6c23251de0d8f186b09e0d"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+          "bytes": 110425,
+          "sha256": "e2a4286706badcb02433a8329cfa473d4f0f354467a8c46a2ebe82556d71060d"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+          "bytes": 47785,
+          "sha256": "d8667ab706b50f7c00b98d4a664ddf30318c721c7a9189ff0fd9506aaa5cb89a"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko",
+          "bytes": 1665129,
+          "sha256": "ee19f93ea424cb17414dd270c3062de52192a1911ce3cd1deef6b0472f1751b1"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+          "bytes": 41771520,
+          "sha256": "28aa7374888af78220ae4fb617f29845d16bc676a6125f628df00762704f25b4"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_fg96.sh",
+          "bytes": 4144,
+          "sha256": "3d94de25b7bf644ba6e06dc93bdd15f91cec115d8025d0d75d5ca070bf392acc"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_nomtd_fg96.sh",
+          "bytes": 4232,
+          "sha256": "368c8f3278363b2e58e3477b24b947d85464ecb808a377644946fcc60e63c30e"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_leopard.sh",
+          "bytes": 4229,
+          "sha256": "3a2a00ef9091918202ff62e4709373abc830b85fa56e2637106c7537806caa8d"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_nomtd_leopard.sh",
+          "bytes": 4234,
+          "sha256": "94016d32636ceb628dd27cfa2dfb825d448758d0e5f6c0640718a3e5a018251d"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_orin_nx_fg96.sh",
+          "bytes": 4237,
+          "sha256": "d4f8acd7330ae324e4ba1f023bfd08d927a3d6e83994de1b387c41517059e815"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_orin_nx_nomtd_fg96.sh",
+          "bytes": 4243,
+          "sha256": "198aeda6945975038de0d2723d9cd1f941f42b1e47f816930bc048924a245d39"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_mic_fg_8g.sh",
+          "bytes": 4228,
+          "sha256": "5b085eddc2d0da35f666698a399ba54e216a40077413dbde866af090a4bde905"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_leopard_obcam.sh",
+          "bytes": 4319,
+          "sha256": "e3dcee991759a1bcced7b74844f713449ff7437f7a0ecd8637acb86309bfda96"
+        },
+        {
+          "path": "gmsl-driver-jetson-1.2.21(JP6.0)/reconnect.sh",
+          "bytes": 654,
+          "sha256": "c24370efe5688e019b0d26559243ebcbdcac04ad02b5db15a20616c818ae87a4"
+        }
+      ],
+      "hardware_status": "not_verified"
+    },
+    {
+      "path": "bin/NVIDIA/NVIDIA_Jetson_Platforms/6.2/gmsl-driver-jetson-v1.2.16(JP6.2).zip",
+      "url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/bin/NVIDIA/NVIDIA_Jetson_Platforms/6.2/gmsl-driver-jetson-v1.2.16%28JP6.2%29.zip",
+      "commit": "931a2d2414a0ac1afc959c6b125b2208c153d235",
+      "git_blob_sha": "78ebbf0b9d10dfc348177c7ad4eb4bb31c067635",
+      "sha256": "ee2cd44f6b12bf318e8d5ace008b04fa73cb1522fbd72872e957c9020bbf41bc",
+      "bytes": 1119223,
+      "id": "jetpack-6.2",
+      "jetpack": "6.2",
+      "l4t": "36.4.3",
+      "expected_kernel": "5.15.148-tegra",
+      "architecture": "aarch64",
+      "archive_root": "gmsl-driver-jetson-v1.2.16(JP6.2)",
+      "modules": [
+        {
+          "name": "tegra-camera.ko",
+          "sha256": "e8ad05bad15d7c6ba07afc23931cd554b7119de1d515862965e769da74f48af5",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_max9296.ko",
+          "sha256": "98d37d2d401b45bb837f83410e8be6eb17f57c326926fe1c07b3f2c9e1f0fd8a",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_max96712.ko",
+          "sha256": "0c6e8d2c256a97d3790e59acab6c681216468868776f62c65ff3f48f0b30393d",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "g300.ko",
+          "sha256": "ea0c4f9e89fc08572e37e1e49337a6239adf954b0b01322fde281b9dc4ec97cd",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": "1.2.16(JP6.2)"
+        },
+        {
+          "name": "obcam.ko",
+          "sha256": "5c7253fb9a1caf660871b9faf77de3fb15d2ad211d604131134259472e891fdb",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_cam_sync.ko",
+          "sha256": "612de642b543e4c5493b2577a9a3eb5833cea45acebc291345498a8c1fd0b897",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "capture-ivc.ko",
+          "sha256": "e9b52852438dca5c6f887876179b5039d5b75b187f8795827796460b1501e391",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "nvhost-nvcsi-t194.ko",
+          "sha256": "e931894882d481119e713d889424856d98b19ade0a961c256a769465d9a88af5",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "videodev.ko",
+          "sha256": "f584be0ffadee64fb37160c54c338ec5f39cee4ffdd212bb7ded6a6dbe38d339",
+          "vermagic": "5.15.148-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        }
+      ],
+      "driver_version": "1.2.16(JP6.2)",
+      "script_payload_kernel_consistent": true,
+      "kernel_conflicts": [],
+      "members": [
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-fg96-overlay.dtbo",
+          "bytes": 85101,
+          "sha256": "5bb5f66da3c7c8210eb2b21bac16fc0928ede1904033299090b1665d2e18d470"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-nomtd-fg96-overlay.dtbo",
+          "bytes": 85101,
+          "sha256": "d50d913d6a7dd2928d949b4dd374715eb67569439fd2ff37662e75a64f6800ee"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-leopard-overlay.dtbo",
+          "bytes": 80754,
+          "sha256": "1d2349ee1a24656690f12896df697a0345eb6b367bdff3a1b7d0feff95aa7a54"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-nomtd-leopard-overlay.dtbo",
+          "bytes": 80754,
+          "sha256": "4b5ac19f1b515b83040a75d2342d74f41102b4b0c28187207ef1a8a2f10591f1"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3767-camera-p3768-g300-fg96-overlay.dtbo",
+          "bytes": 40440,
+          "sha256": "c7d787c196898c491e136f80469f4a171845cf2b2520750c9477c183761fe802"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3767-camera-p3768-g300-nomtd-fg96-overlay.dtbo",
+          "bytes": 40440,
+          "sha256": "b7eaba0ce5e9c13e3f8fefd201a7db7224032d99ae380053be0d18cebfd1bdc3"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-mic-fg-8g-overlay.dtbo",
+          "bytes": 80658,
+          "sha256": "a9fddde9201ae4e1311dfdb48c8b549de64849e3f73d70093d906b0ce6d286d7"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-leopard-obcam-overlay.dtbo",
+          "bytes": 23703,
+          "sha256": "c188dbc72ab663569dd2103c4f293b2d9603fb1ea131fea987047d6dad51e69b"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+          "bytes": 1521193,
+          "sha256": "e8ad05bad15d7c6ba07afc23931cd554b7119de1d515862965e769da74f48af5"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+          "bytes": 128569,
+          "sha256": "98d37d2d401b45bb837f83410e8be6eb17f57c326926fe1c07b3f2c9e1f0fd8a"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+          "bytes": 134809,
+          "sha256": "0c6e8d2c256a97d3790e59acab6c681216468868776f62c65ff3f48f0b30393d"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+          "bytes": 200433,
+          "sha256": "ea0c4f9e89fc08572e37e1e49337a6239adf954b0b01322fde281b9dc4ec97cd"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/obcam.ko",
+          "bytes": 68081,
+          "sha256": "5c7253fb9a1caf660871b9faf77de3fb15d2ad211d604131134259472e891fdb"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+          "bytes": 137417,
+          "sha256": "612de642b543e4c5493b2577a9a3eb5833cea45acebc291345498a8c1fd0b897"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+          "bytes": 111441,
+          "sha256": "e9b52852438dca5c6f887876179b5039d5b75b187f8795827796460b1501e391"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+          "bytes": 48137,
+          "sha256": "e931894882d481119e713d889424856d98b19ade0a961c256a769465d9a88af5"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko",
+          "bytes": 1666233,
+          "sha256": "f584be0ffadee64fb37160c54c338ec5f39cee4ffdd212bb7ded6a6dbe38d339"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_fg96.sh",
+          "bytes": 2131,
+          "sha256": "42c35ebda706d19b5ce925c9258ae1070790c178a9c7c139539dfa5187eeaefb"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_nomtd_fg96.sh",
+          "bytes": 2137,
+          "sha256": "5d1c3968d9eaadfa44235743382d7b7f6691f007c327ec500b8abb25f5ad2efa"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_leopard.sh",
+          "bytes": 2136,
+          "sha256": "b024ff7f01dcdd540f2992125696f8f2d1c84a20589c0a5a8c487384941dff98"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_nomtd_leopard.sh",
+          "bytes": 2142,
+          "sha256": "3f87122a1f6c695ec88f7adeda10822280835ecfb0f9025af42233e170e89fc2"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_orin_nx_fg96.sh",
+          "bytes": 2139,
+          "sha256": "ba657f8ccceaea896c20f8f0afd04689a14b22e9a6976dffba979043c8067e8a"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_orin_nx_nomtd_fg96.sh",
+          "bytes": 2146,
+          "sha256": "65e0446011418e63ca576e0ad447e6a8ddfa5d79a7ec12eca004f79098b4b029"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_mic_fg_8g.sh",
+          "bytes": 2136,
+          "sha256": "71207f88af0b264ad273372d0b2519f0e84105ac41651cfa1904582b0fdec00a"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_leopard_obcam.sh",
+          "bytes": 2217,
+          "sha256": "f01c10454543fe6f81ca144378d960970a3549620be5bf840336b845cad081b1"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.16(JP6.2)/reconnect.sh",
+          "bytes": 654,
+          "sha256": "c24370efe5688e019b0d26559243ebcbdcac04ad02b5db15a20616c818ae87a4"
+        }
+      ],
+      "hardware_status": "not_verified"
+    },
+    {
+      "path": "bin/NVIDIA/NVIDIA_Jetson_Platforms/7.2/gmsl-driver-jetson-v1.2.21(JP7.2).zip",
+      "url": "https://raw.githubusercontent.com/orbbec/MIPI_Camera_Platform_Driver/931a2d2414a0ac1afc959c6b125b2208c153d235/bin/NVIDIA/NVIDIA_Jetson_Platforms/7.2/gmsl-driver-jetson-v1.2.21%28JP7.2%29.zip",
+      "commit": "931a2d2414a0ac1afc959c6b125b2208c153d235",
+      "git_blob_sha": "05906766a2dd2ae3fa82e07adf25ed7ce4dba853",
+      "sha256": "0eaa6bbc087c593d3d170cbac88a40366e67396943d7239c45dfc3bffe26d956",
+      "bytes": 1113223,
+      "id": "jetpack-7.2",
+      "jetpack": "7.2",
+      "l4t": "39.2.0",
+      "expected_kernel": "6.8.12-1021-tegra",
+      "architecture": "aarch64",
+      "archive_root": "gmsl-driver-jetson-v1.2.21(JP7.2)",
+      "modules": [
+        {
+          "name": "tegra-camera.ko",
+          "sha256": "62ab9596448e17ed20ab9a71ca3be8007dffa091f49c3b0ed0527ab8c399fa81",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_max9296.ko",
+          "sha256": "cd4d2a098e7e4898d8f77036025ad88e8228c3bd315af177fd935388b83f5188",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_max96712.ko",
+          "sha256": "de0bba37e0f23cc1174e300990be3cf919e2735acf941ce497862ec21cffa0ab",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "g300.ko",
+          "sha256": "c920573c47a2f7260488560828ad3de1d10f0f66b981f768e6607e22b18c71fe",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": "1.2.21(JP7.2)"
+        },
+        {
+          "name": "obcam.ko",
+          "sha256": "42d766bde92410829d8da2de226b86487220bb2724e8904ad1a6d29b70a70785",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "obc_cam_sync.ko",
+          "sha256": "6d6e9c99732b4de46209164b5ff76a0b7d80cafa585362e3073810b31085ee53",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "nvhost-nvcsi.ko",
+          "sha256": "c54bbf462587c5f7a47cb1157c1e5a6a486fe2c6fc586231671b807931aedca7",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        },
+        {
+          "name": "videodev.ko",
+          "sha256": "6a950d9d9dcbbe568f18071876f9dcf2d8d61bb5d82a3d31a045336faeb5c546",
+          "vermagic": "6.8.12-tegra SMP preempt mod_unload modversions aarch64",
+          "version": null
+        }
+      ],
+      "driver_version": "1.2.21(JP7.2)",
+      "script_payload_kernel_consistent": false,
+      "kernel_conflicts": [
+        "tegra-camera.ko",
+        "obc_max9296.ko",
+        "obc_max96712.ko",
+        "g300.ko",
+        "obcam.ko",
+        "obc_cam_sync.ko",
+        "nvhost-nvcsi.ko",
+        "videodev.ko"
+      ],
+      "members": [
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-fg96-overlay.dtbo",
+          "bytes": 85257,
+          "sha256": "270346344d39e10a7efeda01851b36b11c93e04d8df488ac1803de7000eedf33"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-nomtd-fg96-overlay.dtbo",
+          "bytes": 85257,
+          "sha256": "198658e76ad51a500ad0000975ab9b66fe68128117d190e34c290be47e112121"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-leopard-overlay.dtbo",
+          "bytes": 80910,
+          "sha256": "6d9ff8e7cbea5c3c9187c4ec9b605ddf29c9b8af214f69b9c3492a02b1bb17c1"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-nomtd-leopard-overlay.dtbo",
+          "bytes": 80818,
+          "sha256": "7f62b99a173adbb617c1536ccc2f6ca855eb7aed67c9f0d80ac22645bf951f36"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3767-camera-p3768-g300-fg96-overlay.dtbo",
+          "bytes": 40204,
+          "sha256": "e579c06234e6b6e1947cfcf5965d238c3b26ab8decc7e0b43541b0d42c959a07"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3767-camera-p3768-g300-nomtd-fg96-overlay.dtbo",
+          "bytes": 40204,
+          "sha256": "7c40c96d6355ae9e27c4b894515c1aad82649eab7ac5d5d0db32e186aeecfefa"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-mic-fg-8g-overlay.dtbo",
+          "bytes": 80814,
+          "sha256": "25fd2b02fa37bb12a029c0588918cfef012c48fff4f6a8a9b264070239cff20c"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-fg96-obcam-thin-overlay.dtbo",
+          "bytes": 76400,
+          "sha256": "59e44545c272d499ce8c2f172f51071156c27814e5e9511ebb0852aa9b8b40c4"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-leopard-obcam-thin-overlay.dtbo",
+          "bytes": 73337,
+          "sha256": "c57db35828682be9d528e695e96ae8b3e5e62c2ea9e63f49b871d14c4bafd650"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-fg12-overlay.dtbo",
+          "bytes": 158692,
+          "sha256": "e345f13ecf139b8535cf17adcf3430200695c44d45f7dc3693dafcf6311db7b5"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra264-p4071-camera-g300-d317-gm-overlay.dtbo",
+          "bytes": 78062,
+          "sha256": "709f3af9b2e4bbb255b114d5c05102c340e01195bc35b013ccafb41ec30ea345"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra264-p4071-camera-g300-mic-fg-8g-overlay.dtbo",
+          "bytes": 81678,
+          "sha256": "60ef86358a87da31ccf5b9fa50c872268a671561ba9245dd0e18d81eef8bfd6f"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+          "bytes": 1430833,
+          "sha256": "62ab9596448e17ed20ab9a71ca3be8007dffa091f49c3b0ed0527ab8c399fa81"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+          "bytes": 125897,
+          "sha256": "cd4d2a098e7e4898d8f77036025ad88e8228c3bd315af177fd935388b83f5188"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+          "bytes": 132121,
+          "sha256": "de0bba37e0f23cc1174e300990be3cf919e2735acf941ce497862ec21cffa0ab"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+          "bytes": 223433,
+          "sha256": "c920573c47a2f7260488560828ad3de1d10f0f66b981f768e6607e22b18c71fe"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/obcam.ko",
+          "bytes": 59057,
+          "sha256": "42d766bde92410829d8da2de226b86487220bb2724e8904ad1a6d29b70a70785"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+          "bytes": 136889,
+          "sha256": "6d6e9c99732b4de46209164b5ff76a0b7d80cafa585362e3073810b31085ee53"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+          "bytes": 71137,
+          "sha256": "c54bbf462587c5f7a47cb1157c1e5a6a486fe2c6fc586231671b807931aedca7"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko",
+          "bytes": 1508673,
+          "sha256": "6a950d9d9dcbbe568f18071876f9dcf2d8d61bb5d82a3d31a045336faeb5c546"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_fg96.sh",
+          "bytes": 2013,
+          "sha256": "2153430460e39923ad3b28015dfe423209d3ed275d887c0cae463ad70e9101de"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_fg12.sh",
+          "bytes": 2082,
+          "sha256": "1207472066354f41155d1df99be657c4f1288531f0682c40daf58a599b1dc980"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_nomtd_fg96.sh",
+          "bytes": 2089,
+          "sha256": "6ad1b5fed6318b61b0a100d56227ce86fc7ff2d3e71cff3df25ed63d0d9b794c"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_leopard.sh",
+          "bytes": 2086,
+          "sha256": "5aaf4a2b56cf93c18340284bf70fb66ef2d1fa4e5f725f3aa6bbe9920a66e980"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_nomtd_leopard.sh",
+          "bytes": 2092,
+          "sha256": "c7aba9dd508cb72e0e2be874b910d3a26e5c5354946923bc9b80728614315a86"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_orin_nx_fg96.sh",
+          "bytes": 2094,
+          "sha256": "331200135734bd445637ad969916263438662d9f026308791680175860b0533b"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_orin_nx_nomtd_fg96.sh",
+          "bytes": 2100,
+          "sha256": "cab1fe0c5c10cfdab2d4903aa969363b30757d418c4b2f6fd3bbc999674c5dcd"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_mic_fg_8g.sh",
+          "bytes": 2087,
+          "sha256": "fafaffaa78bb0f66d37cd14ee2bf42553a09dfe1ad97e86ad61f31e1c330d0d8"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_fg96_obcam.sh",
+          "bytes": 2170,
+          "sha256": "16f1bf0761d6d96e88d6cbe3276cc041968eb128efab87d89ea5f5b83c4f1279"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_leopard_obcam.sh",
+          "bytes": 2172,
+          "sha256": "b247912b1e1f68f9669f2b724c22fe02cb416b36b7355a8e9dc7b6b85670e26d"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_thor_dm317.sh",
+          "bytes": 2077,
+          "sha256": "7441e128e08a98ea48bcc751c3ee4689141cfe49ca61ad1a9b1ae09fac1c9d57"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_thor_mic_fg_8g.sh",
+          "bytes": 2079,
+          "sha256": "a7752c14d49464b81255d1e25785e19ff54472b49d3345784705453b9cbf36b2"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/remove_g300.sh",
+          "bytes": 2087,
+          "sha256": "23374a9ffd5032d2634ad300979a0b8d619c479162e6e54ea65301b24ac8b9c5"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/reconnect.sh",
+          "bytes": 654,
+          "sha256": "c24370efe5688e019b0d26559243ebcbdcac04ad02b5db15a20616c818ae87a4"
+        },
+        {
+          "path": "gmsl-driver-jetson-v1.2.21(JP7.2)/README.md",
+          "bytes": 5317,
+          "sha256": "dca317d74f4a73148f1df5ab89d18e5b14d2dfd2005eca85aac27c360a1a7f46"
+        }
+      ],
+      "hardware_status": "not_verified"
+    }
+  ],
+  "combinations": [
+    {
+      "id": "jetpack-6.0:agx_orin_fg96",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_fg96.sh",
+      "script_sha256": "3d94de25b7bf644ba6e06dc93bdd15f91cec115d8025d0d75d5ca070bf392acc",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_agx_orin_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:agx_orin_nomtd_fg96",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_nomtd_fg96.sh",
+      "script_sha256": "368c8f3278363b2e58e3477b24b947d85464ecb808a377644946fcc60e63c30e",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_agx_orin_nomtd_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-nomtd-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:agx_orin_leopard",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_leopard.sh",
+      "script_sha256": "3a2a00ef9091918202ff62e4709373abc830b85fa56e2637106c7537806caa8d",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_agx_orin_leopard.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-leopard-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:agx_orin_nomtd_leopard",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_nomtd_leopard.sh",
+      "script_sha256": "94016d32636ceb628dd27cfa2dfb825d448758d0e5f6c0640718a3e5a018251d",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_agx_orin_nomtd_leopard.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-nomtd-leopard-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:orin_nx_fg96",
+      "platform": "jetson_orin_nx_devkit",
+      "adapter": "fg96_2ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_orin_nx_fg96.sh",
+      "script_sha256": "d4f8acd7330ae324e4ba1f023bfd08d927a3d6e83994de1b387c41517059e815",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_orin_nx_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3767-camera-p3768-g300-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3768-0000+p3767-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3768-0000+p3767-0001-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:orin_nx_nomtd_fg96",
+      "platform": "jetson_orin_nx_devkit",
+      "adapter": "fg96_2ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_orin_nx_nomtd_fg96.sh",
+      "script_sha256": "198aeda6945975038de0d2723d9cd1f941f42b1e47f816930bc048924a245d39",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_orin_nx_nomtd_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3767-camera-p3768-g300-nomtd-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3768-0000+p3767-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3768-0000+p3767-0001-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:agx_orin_mic_fg_8g",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "mic_fg_8g",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_mic_fg_8g.sh",
+      "script_sha256": "5b085eddc2d0da35f666698a399ba54e216a40077413dbde866af090a4bde905",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_agx_orin_mic_fg_8g.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-mic-fg-8g-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.0:agx_orin_leopard_obcam",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "thin",
+      "driver_variant": "obcam",
+      "package_id": "jetpack-6.0",
+      "script_member": "gmsl-driver-jetson-1.2.21(JP6.0)/copy_to_target_agx_orin_leopard_obcam.sh",
+      "script_sha256": "e3dcee991759a1bcced7b74844f713449ff7437f7a0ecd8637acb86309bfda96",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.0/copy_to_target_agx_orin_leopard_obcam.sh",
+      "required_members": [
+        "gmsl-driver-jetson-1.2.21(JP6.0)/Image",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/capture-ivc.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/g300.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max9296.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obc_max96712.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/obcam.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra-camera.ko",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0000-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-0000+p3701-0005-nv.dtb",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/tegra234-p3737-camera-g300-leopard-obcam-thin-overlay.dtbo",
+        "gmsl-driver-jetson-1.2.21(JP6.0)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "userspace_serdes_controller_not_packaged"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:agx_orin_fg96",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_fg96.sh",
+      "script_sha256": "42c35ebda706d19b5ce925c9258ae1070790c178a9c7c139539dfa5187eeaefb",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_agx_orin_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:agx_orin_nomtd_fg96",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_nomtd_fg96.sh",
+      "script_sha256": "5d1c3968d9eaadfa44235743382d7b7f6691f007c327ec500b8abb25f5ad2efa",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_agx_orin_nomtd_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-nomtd-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:agx_orin_leopard",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_leopard.sh",
+      "script_sha256": "b024ff7f01dcdd540f2992125696f8f2d1c84a20589c0a5a8c487384941dff98",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_agx_orin_leopard.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-leopard-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:agx_orin_nomtd_leopard",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_nomtd_leopard.sh",
+      "script_sha256": "3f87122a1f6c695ec88f7adeda10822280835ecfb0f9025af42233e170e89fc2",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_agx_orin_nomtd_leopard.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-nomtd-leopard-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:orin_nx_fg96",
+      "platform": "jetson_orin_nx_devkit",
+      "adapter": "fg96_2ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_orin_nx_fg96.sh",
+      "script_sha256": "ba657f8ccceaea896c20f8f0afd04689a14b22e9a6976dffba979043c8067e8a",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_orin_nx_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3767-camera-p3768-g300-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:orin_nx_nomtd_fg96",
+      "platform": "jetson_orin_nx_devkit",
+      "adapter": "fg96_2ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_orin_nx_nomtd_fg96.sh",
+      "script_sha256": "65e0446011418e63ca576e0ad447e6a8ddfa5d79a7ec12eca004f79098b4b029",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_orin_nx_nomtd_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3767-camera-p3768-g300-nomtd-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:agx_orin_mic_fg_8g",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "mic_fg_8g",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_mic_fg_8g.sh",
+      "script_sha256": "71207f88af0b264ad273372d0b2519f0e84105ac41651cfa1904582b0fdec00a",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_agx_orin_mic_fg_8g.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-mic-fg-8g-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "consistent",
+      "blockers": [],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-6.2:agx_orin_leopard_obcam",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "thin",
+      "driver_variant": "obcam",
+      "package_id": "jetpack-6.2",
+      "script_member": "gmsl-driver-jetson-v1.2.16(JP6.2)/copy_to_target_agx_orin_leopard_obcam.sh",
+      "script_sha256": "f01c10454543fe6f81ca144378d960970a3549620be5bf840336b845cad081b1",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/6.2/copy_to_target_agx_orin_leopard_obcam.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/capture-ivc.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/nvhost-nvcsi-t194.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/obcam.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/tegra234-p3737-camera-g300-leopard-obcam-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.16(JP6.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "userspace_serdes_controller_not_packaged"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_fg96",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_fg96.sh",
+      "script_sha256": "2153430460e39923ad3b28015dfe423209d3ed275d887c0cae463ad70e9101de",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_fg12",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg12_16ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_fg12.sh",
+      "script_sha256": "1207472066354f41155d1df99be657c4f1288531f0682c40daf58a599b1dc980",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_fg12.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-fg12-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_nomtd_fg96",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_nomtd_fg96.sh",
+      "script_sha256": "6ad1b5fed6318b61b0a100d56227ce86fc7ff2d3e71cff3df25ed63d0d9b794c",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_nomtd_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-nomtd-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_leopard",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_leopard.sh",
+      "script_sha256": "5aaf4a2b56cf93c18340284bf70fb66ef2d1fa4e5f725f3aa6bbe9920a66e980",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_leopard.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-leopard-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_nomtd_leopard",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_nomtd_leopard.sh",
+      "script_sha256": "c7aba9dd508cb72e0e2be874b910d3a26e5c5354946923bc9b80728614315a86",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_nomtd_leopard.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-nomtd-leopard-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:orin_nx_fg96",
+      "platform": "jetson_orin_nx_devkit",
+      "adapter": "fg96_2ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_orin_nx_fg96.sh",
+      "script_sha256": "331200135734bd445637ad969916263438662d9f026308791680175860b0533b",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_orin_nx_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3767-camera-p3768-g300-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:orin_nx_nomtd_fg96",
+      "platform": "jetson_orin_nx_devkit",
+      "adapter": "fg96_2ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "nomtd",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_orin_nx_nomtd_fg96.sh",
+      "script_sha256": "cab1fe0c5c10cfdab2d4903aa969363b30757d418c4b2f6fd3bbc999674c5dcd",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_orin_nx_nomtd_fg96.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3767-camera-p3768-g300-nomtd-fg96-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_mic_fg_8g",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "mic_fg_8g",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_mic_fg_8g.sh",
+      "script_sha256": "fafaffaa78bb0f66d37cd14ee2bf42553a09dfe1ad97e86ad61f31e1c330d0d8",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_mic_fg_8g.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-mic-fg-8g-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_fg96_obcam",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "fg96_8ch",
+      "deserializer": "MAX9296",
+      "overlay_variant": "thin",
+      "driver_variant": "obcam",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_fg96_obcam.sh",
+      "script_sha256": "16f1bf0761d6d96e88d6cbe3276cc041968eb128efab87d89ea5f5b83c4f1279",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_fg96_obcam.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obcam.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-fg96-obcam-thin-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch",
+        "userspace_serdes_controller_not_packaged"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:agx_orin_leopard_obcam",
+      "platform": "jetson_agx_orin_devkit",
+      "adapter": "leopard_8ch",
+      "deserializer": "MAX96712",
+      "overlay_variant": "thin",
+      "driver_variant": "obcam",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_agx_orin_leopard_obcam.sh",
+      "script_sha256": "b247912b1e1f68f9669f2b724c22fe02cb416b36b7355a8e9dc7b6b85670e26d",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_agx_orin_leopard_obcam.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obcam.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra234-p3737-camera-g300-leopard-obcam-thin-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch",
+        "userspace_serdes_controller_not_packaged"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:thor_dm317",
+      "platform": "jetson_thor_d317",
+      "adapter": "d317_gm",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_thor_dm317.sh",
+      "script_sha256": "7441e128e08a98ea48bcc751c3ee4689141cfe49ca61ad1a9b1ae09fac1c9d57",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_thor_dm317.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra264-p4071-camera-g300-d317-gm-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    },
+    {
+      "id": "jetpack-7.2:thor_mic_fg_8g",
+      "platform": "jetson_thor_mic742_743",
+      "adapter": "mic_fg_8g",
+      "deserializer": "MAX96712",
+      "overlay_variant": "standard",
+      "driver_variant": "full",
+      "package_id": "jetpack-7.2",
+      "script_member": "gmsl-driver-jetson-v1.2.21(JP7.2)/copy_to_target_thor_mic_fg_8g.sh",
+      "script_sha256": "a7752c14d49464b81255d1e25785e19ff54472b49d3345784705453b9cbf36b2",
+      "reference_script": "upstream/MIPI_Camera_Platform_Driver/package-scripts/7.2/copy_to_target_thor_mic_fg_8g.sh",
+      "required_members": [
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/g300.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/nvhost-nvcsi.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_cam_sync.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max9296.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/obc_max96712.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra-camera.ko",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/tegra264-p4071-camera-g300-mic-fg-8g-overlay.dtbo",
+        "gmsl-driver-jetson-v1.2.21(JP7.2)/videodev.ko"
+      ],
+      "missing_members": [],
+      "archive_preflight": "blocked",
+      "blockers": [
+        "script_kernel_vs_module_vermagic_mismatch"
+      ],
+      "installation_verified": false
+    }
+  ],
+  "camera_minimum_driver": {
+    "Gemini 335Lg": "1.0.0",
+    "Gemini 338Lg": "1.0.0",
+    "Gemini 345Lg": "1.2.10",
+    "Gemini 305g": "1.2.12",
+    "Gemini 301g": "1.2.17",
+    "Gemini 309g": "1.2.17"
+  },
+  "notes": [
+    "Matches are documented candidate configurations, not hardware acceptance.",
+    "nomtd naming has ambiguous prose across documents; preserve exact overlay selection and inspect firmware/data layout.",
+    "Archive filenames are not trusted without hashes and module metadata."
+  ]
+}
