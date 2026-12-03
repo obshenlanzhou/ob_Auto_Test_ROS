@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from orbbec_camera_auto_test_ui import wall_e_gateway
+from orbbec_camera_auto_test_ui.agent_conversations import ConversationStore, owner_key
 from orbbec_camera_auto_test_ui.orbbec_skill_mcp import DOCUMENTATION_TOOLS
 from orbbec_camera_auto_test_ui.wall_e_config import model_configured, provision_instance
 
@@ -98,6 +100,35 @@ def test_stateless_profile_disables_background_changes(native_profile, tmp_path)
     assert set(config["tools"]["mcpServers"]) == {"orbbec-camera-docs"}
 
 
+def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile, tmp_path, monkeypatch):
+    store = ConversationStore(tmp_path / "data")
+    state = tmp_path / "state"
+    monkeypatch.setenv("ORBBEC_NANOBOT_STATE_DIR", str(state))
+    monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(wall_e_gateway, "_listening", lambda _: True)
+    local_owner = "a" * 64
+    customer = "customer-" + local_owner
+    second_customer = "customer-" + "b" * 64
+    chat = store.create(customer)
+    assert store.get(local_owner, chat["id"]) is None
+    assert store.get(second_customer, chat["id"]) is None
+    assert store.list(customer) == [chat]
+    with store.turn(customer, chat["id"]) as turn:
+        assert turn.owner_key == owner_key(customer)
+        home = wall_e_gateway.instance_home(store.data_dir, turn.owner_key)
+        assert home.parent == state / "customers"
+        assert home != wall_e_gateway.instance_home(store.data_dir, owner_key(second_customer))
+        assert wall_e_gateway.instance_home(store.data_dir, owner_key(local_owner)).parent == state / "owners"
+        socket, token = wall_e_gateway.ensure_gateway(native_profile, store.data_dir, turn.owner_key)
+        assert wall_e_gateway.gateway_endpoint(native_profile, store.data_dir, turn.owner_key) == (socket, token)
+    config = load(home / "config.json")
+    assert config["agents"]["defaults"]["workspace"] == str(home / "workspace")
+    assert config["agents"]["defaults"]["dream"] == {"modelOverride": "large"}
+    assert config["gateway"]["heartbeat"] == {"intervalS": 3600}
+    assert set(config["tools"]["mcpServers"]) == {"orbbec-camera-docs"}
+
+
 @pytest.fixture
 def gateway_python():
     config_home = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -110,7 +141,7 @@ def gateway_python():
 def test_installed_gateway_loads_presets_skill_and_orbbec_mcp(native_profile, tmp_path, gateway_python):
     python = gateway_python
     home = tmp_path / "instance"
-    provision_instance(native_profile, home, home / "bridge.sock", python)
+    provision_instance(native_profile, home, home / "bridge.sock", python, customer=True)
     code = """
 import asyncio
 import os
@@ -167,7 +198,13 @@ async def verify():
     outside.write_text("isolated fixture")
     denied = await regular.execute("read_file", {"path": str(outside)})
     assert getattr(denied, "is_error", False) and "isolated fixture" not in str(denied)
-    provider = MCPProvider({name: config.tools.mcp_servers[name]}, regular)
+    credentials = await regular.execute("read_file", {"path": str(home / "config.json")})
+    assert getattr(credentials, "is_error", False) and "test-only" not in str(credentials)
+    reply = await regular.execute("write_file", {"path": "memory/MEMORY.md", "content": "My camera preference"})
+    assert not getattr(reply, "is_error", False)
+    assert (config.workspace_path / "memory/MEMORY.md").read_text() == "My camera preference"
+    assert set(config.tools.mcp_servers) == {name}
+    provider = MCPProvider(config.tools.mcp_servers, regular)
     try:
         await provider.connect()
         assert provider.connected_server_names == {name}

@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .customer_portal import serve_customer_request
 from .feedback import (
     DEFAULT_CATEGORY, DEFAULT_PORT, IO_TIMEOUT, SUBMISSION_PATHS, FeedbackError, FeedbackSubmission,
     default_database, encode_diagnostics, feedback_columns, list_feedback, read_submission,
@@ -70,28 +71,55 @@ def save_submission(path: Path, submission: FeedbackSubmission) -> int:
 class FeedbackHandler(BaseHTTPRequestHandler):
     timeout = IO_TIMEOUT
 
-    def __init__(self, *args, database: Path):
+    def __init__(self, *args, database: Path, wall_e: bool = False):
         self.database = database
+        self.wall_e = wall_e
         super().__init__(*args)
 
-    def send_body(self, status: HTTPStatus, body: bytes, content_type: str) -> None:
+    def log_request(self, code="-", size="-") -> None:
+        # Keep customer URLs and session identifiers out of access logs.
+        if self.wall_e:
+            self.log_message("%s %s %s", self.command, code, size)
+        else:
+            super().log_request(code, size)
+
+    def send_body(self, status: HTTPStatus, body: bytes, content_type: str, *, cookie: str = "") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        if self.wall_e and self.path.split("?", 1)[0] == "/wall-e":
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; base-uri 'none'; "
+                             "frame-ancestors 'none'; object-src 'none'; form-action 'self'")
         self.end_headers()
         try:
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
 
-    def send_json(self, status: HTTPStatus, payload: dict) -> None:
+    def send_json(self, status: HTTPStatus, payload: dict, *, cookie: str = "") -> None:
         self.send_body(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                       "application/json; charset=utf-8")
+                       "application/json; charset=utf-8", cookie=cookie)
+
+    def _served_customer_route(self, path: str) -> bool:
+        if not self.wall_e:
+            return False
+        try:
+            return serve_customer_request(self, path)
+        except FeedbackError as exc:
+            self.send_json(exc.status, {"error": str(exc)})
+        except (sqlite3.Error, OSError):
+            self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "WALL-E 暂时无法使用，请稍后重试。"})
+        return True
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
+        if self._served_customer_route(path):
+            return
         if path == "/health":
             self.send_json(HTTPStatus.OK, {"ready": True})
         elif path in PUBLIC_FILES:
@@ -101,6 +129,8 @@ class FeedbackHandler(BaseHTTPRequestHandler):
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "未找到此页面。"})
 
     def do_POST(self) -> None:
+        if self._served_customer_route(urlsplit(self.path).path):
+            return
         if self.path not in SUBMISSION_PATHS:
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "未找到此接口。"})
             return
@@ -124,7 +154,9 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--database", type=Path, default=default_database())
-    parser.add_argument("--list", action="store_true", help="Print the saved feedback as JSON Lines")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="Print the saved feedback as JSON Lines")
+    mode.add_argument("--wall-e", action="store_true", help="Also serve browser chat at /wall-e")
     args = parser.parse_args()
     path = args.database.expanduser()
     if args.list:
@@ -135,8 +167,11 @@ def main() -> None:
         return
 
     init_database(path)
-    with ThreadingHTTPServer((args.host, args.port), partial(FeedbackHandler, database=path)) as server:
+    handler = partial(FeedbackHandler, database=path, wall_e=args.wall_e)
+    with ThreadingHTTPServer((args.host, args.port), handler) as server:
         print(f"Orbbec feedback: http://{args.host}:{server.server_port}/feedback\nDatabase: {path}", flush=True)
+        if args.wall_e:
+            print(f"WALL-E: http://{args.host}:{server.server_port}/wall-e", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -120,6 +120,15 @@ def model_configured(config_dir: Path) -> bool:
     return True
 
 
+def configured_model_presets(config_dir: Path) -> set[str]:
+    try:
+        settings = _settings(config_dir)
+    except (OSError, RecursionError, ValueError):
+        return set()
+    presets = settings.get("modelPresets", settings.get("model_presets", {}))
+    return set(presets) if isinstance(presets, dict) else set()
+
+
 def _write_changed(path: Path, data: bytes) -> None:
     try:
         if path.read_bytes() == data:
@@ -163,7 +172,8 @@ def _workspace(workspace: Path, python: Path) -> dict:
 
 
 def provision_instance(
-    config_dir: Path, instance_dir: Path, socket_path: Path, python: Path, *, temporary: bool = False,
+    config_dir: Path, instance_dir: Path, socket_path: Path, python: Path, *,
+    temporary: bool = False, customer: bool = False,
 ) -> str:
     """Render the native gateway profile and return its private bridge token."""
     settings = _settings(config_dir)
@@ -205,7 +215,8 @@ def provision_instance(
         configured_servers = operator_tools.get("mcpServers", operator_tools.get("mcp_servers", {}))
         if not isinstance(configured_servers, dict):
             raise ValueError("nanobot.json 中的 mcpServers 必须是 JSON 对象。")
-        servers = {} if temporary else dict(configured_servers)
+        # Extra operator MCPs may access internal systems using the server's credentials.
+        servers = {} if temporary or customer else dict(configured_servers)
         # Keep the repository-owned name bound to our allowlisted wrapper.
         servers.pop("orbbec-camera-docs", None)
         servers.update(_workspace(workspace, python))

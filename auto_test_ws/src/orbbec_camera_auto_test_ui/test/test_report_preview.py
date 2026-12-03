@@ -7,9 +7,7 @@ STATIC_ROOT = PACKAGE_ROOT / "orbbec_camera_auto_test_ui" / "static"
 
 def test_report_summaries_use_safe_markdown_renderer():
     script = (STATIC_ROOT / "app.js").read_text(encoding="utf-8")
-    renderer = script.split("function renderMarkdown(source)", 1)[1].split(
-        "async function loadRunDetail", 1
-    )[0]
+    renderer = (STATIC_ROOT / "markdown.js").read_text(encoding="utf-8")
 
     assert "renderMarkdown(text)" in script
     assert 'container.className = "markdown-body"' in renderer

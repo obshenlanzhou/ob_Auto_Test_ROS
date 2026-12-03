@@ -119,7 +119,9 @@ ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_te
 
 ## 主页面测试助手
 
-WALL-E 使用独立的 nanobot Gateway。首次使用时，请以运行 Web UI 的用户身份执行安装脚本。它会创建 Python 3.11+ 的独立环境。
+客户通过内网或 VPN 打开服务器上的 `/wall-e` 页面即可提问，同一浏览器保留站点 Cookie 时可以继续之前的对话。已有本地测试 Web UI 且未配置本地助手时，点击右下角的 WALL-E 会打开这个客户页面。地址默认取反馈服务器，可通过 `ORBBEC_AGENT_PORTAL_URL` 指定。[客户服务部署说明](../docs/agent/nanobot-runtime.md#客户浏览器接入)
+
+以下安装步骤由服务器管理员执行。WALL-E 使用独立的 nanobot Gateway。请以运行服务的用户身份执行安装脚本，它会创建 Python 3.11+ 的独立环境。
 
 ```bash
 ./install_wall_e.sh

@@ -16,7 +16,7 @@ WALL-E 使用 `nanobot-ai==0.4.2`。相机测试 Web UI 继续在原来的 ROS P
 
 ## 安装与模型
 
-在仓库根目录安装环境并启动 Web UI。
+以下操作在服务器上执行。客户通过浏览器接入，由服务器统一运行模型客户端和 Gateway。在仓库根目录安装环境并启动本机管理 Web UI。
 
 ```bash
 ./auto_test_ws/install_wall_e.sh
@@ -36,6 +36,20 @@ WALL-E 使用 `nanobot-ai==0.4.2`。相机测试 Web UI 继续在原来的 ROS P
 ```
 
 **多模型。** 将示例复制为同一配置目录下的 `nanobot.json`，保留需要的 Provider 和预设，为其中的环境变量提供值。此文件存在时优先于旧配置，服务端支持解析 `${变量名}`。默认模型由 `agents.defaults.modelPreset` 指定。在对话输入 `/model` 可列出预设，输入 `/model local` 可为当前对话选择示例中的第二个模型。需要故障回退时，可以将已有预设名加入 `agents.defaults.fallbackModels`。模型密钥只保存在服务端。[配置示例](models.example.json) · [上游模型配置](https://github.com/HKUDS/nanobot/blob/v0.4.2/docs/configuration.md)
+
+## 客户浏览器接入
+
+在运行反馈服务的同一个操作系统用户下安装 WALL-E 并配置模型。反馈服务的 `--wall-e` 开关启用客户聊天页面及其 API。现有部署在原启动命令后追加这个参数并重启即可。首次部署可在仓库根目录运行下列命令。
+
+```bash
+./auto_test_ws/run_feedback_server.sh --host 0.0.0.0 --port 8765 --wall-e
+```
+
+将同一个聊天地址发给客户，默认是 `http://10.11.48.110:8765/wall-e`。凡是能访问这个内网或 VPN 地址的浏览器，打开后就能提问。若使用不同的地址，可在启动客户本地测试 UI 时设置 `ORBBEC_AGENT_PORTAL_URL`。未设置时会沿用 `ORBBEC_FEEDBACK_URL` 对应的主机及端口。
+
+服务器通过 HttpOnly Cookie 自动识别浏览器。保留站点数据并用同一浏览器配置文件再次打开时，可以继续原对话和个人记忆。不同浏览器配置文件分别使用各自的工作区，共用同一浏览器配置文件的人会看到相同的历史。第一次发送消息时才会启动对应的 nanobot Gateway。备份时同时保存对话数据目录、原生实例目录和用户配置目录。
+
+客户可以粘贴自己的报告片段。管理员的反馈收件箱、模型凭据、附加 MCP 和 ROS 测试控制台仅供服务端使用。测试管理员继续在服务器上访问 `http://127.0.0.1:8000`。
 
 ## 在聊天窗口使用
 
@@ -57,7 +71,7 @@ Heartbeat 和 Cron 按配置的时区调度。Gateway 停止期间错过的触�
 - 浏览器对话索引和离线缓存默认在仓库的 `.wall-e/conversations.sqlite3`。升级前的可见问答仍可查看，首次继续普通问答时会在通道预算内带入近期旧对话。Gateway 接管后使用自己的会话上下文。
 - 默认仓库内的数据目录对应的 Gateway 状态位于 `${XDG_STATE_HOME:-$HOME/.local/state}/orbbec-auto-test/nanobot/<数据目录摘要>/owners/<所有者摘要>/`。这样 Dream 的记忆版本库独立于项目 Git。若 `ORBBEC_AGENT_DATA_DIR` 指向 Git 工作树外的目录，默认使用其 `nanobot/` 子目录。
 - `ORBBEC_NANOBOT_STATE_DIR` 可显式指定原生实例的父目录。实例内的 `config.json` 由服务端生成。模型在共用的 `nanobot.json` 中配置。实例的 `workspace/` 保存人格和记忆，`workspace/cron/jobs.json` 保存任务，`sessions/` 保存原生会话。备份时同时保存 SQLite 和完整实例目录。
-- 已保存的聊天服从浏览器 Cookie 归属。无对话 ID 的 API 使用独立的临时实例与原生临时聊天。清除浏览器站点数据会失去原所有者身份。
+- 本机管理页面和客户入口都按浏览器身份保存对话，清除站点数据会失去原身份。客户实例使用独立的 `customers/` 命名空间。本机无对话 ID 的 API 使用独立的临时实例。
 
 可以用 systemd 查看指定实例的状态和日志，也可以单独重启它。
 

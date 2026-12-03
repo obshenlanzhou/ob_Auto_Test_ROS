@@ -17,6 +17,7 @@ from .feedback import CHECKOUT_ROOT, FeedbackError
 
 
 NEW_CONVERSATION_TITLE = "新对话"
+CUSTOMER_OWNER_PREFIX = "customer-"
 TITLE_LENGTH = 48
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -58,7 +59,10 @@ def _timestamp() -> str:
 
 
 def owner_key(owner: str) -> str:
-    return hashlib.sha256(owner.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(owner.encode("utf-8")).hexdigest()
+    # Existing browser owners retain their hashes. The portal assigns the
+    # customer namespace server-side after authentication.
+    return CUSTOMER_OWNER_PREFIX + digest if owner.startswith(CUSTOMER_OWNER_PREFIX) else digest
 
 
 def _history(

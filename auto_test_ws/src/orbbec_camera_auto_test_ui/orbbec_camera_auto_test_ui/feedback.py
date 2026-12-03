@@ -116,6 +116,11 @@ def read_feedback_json(
     ):
         raise FeedbackError(HTTPStatus.FORBIDDEN, "请在问题反馈页面提交。")
 
+    return read_json_object(request, limit=limit)
+
+
+def read_json_object(request: BaseHTTPRequestHandler, *, limit: int) -> dict:
+    """Read one bounded JSON object after a route has validated its origin and content type."""
     try:
         lengths = request.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or request.headers.get("Transfer-Encoding") is not None:
@@ -124,7 +129,7 @@ def read_feedback_json(
         if length <= 0:
             raise ValueError
         if length > limit:
-            raise FeedbackError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "反馈内容过长，请精简后提交。")
+            raise FeedbackError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "请求内容过长，请精简后提交。")
         previous_timeout = request.connection.gettimeout()
         request.connection.settimeout(IO_TIMEOUT)
         try:
@@ -141,7 +146,7 @@ def read_feedback_json(
     except TimeoutError as exc:
         raise FeedbackError(HTTPStatus.REQUEST_TIMEOUT, "提交超时，请重试。") from exc
     except (ValueError, RecursionError) as exc:
-        raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈格式无效。") from exc
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "请求格式无效。") from exc
     return data
 
 

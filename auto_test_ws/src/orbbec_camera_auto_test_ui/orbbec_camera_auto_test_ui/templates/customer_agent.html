@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>WALL-E · Orbbec 相机测试助手</title>
+    <link rel="stylesheet" href="/static/customer-agent.css">
+    <script defer src="/static/markdown.js"></script>
+    <script defer src="/static/agent-stream.js"></script>
+    <script defer src="/static/customer-agent.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="identity">
+        <img src="/static/assets/agent-avatar.webp" width="44" height="44" alt="">
+        <div><h1>WALL-E</h1><p>Orbbec 相机测试助手</p></div>
+      </div>
+    </header>
+    <main>
+      <section id="chat" aria-label="WALL-E 对话">
+        <nav class="toolbar" aria-label="对话管理">
+          <label for="history-list">历史对话</label>
+          <select id="history-list" disabled></select>
+          <button id="new-chat" type="button" disabled>新对话</button>
+        </nav>
+        <div id="scroll-area" tabindex="0" aria-label="对话内容">
+          <div id="welcome" class="welcome">
+            <img src="/static/assets/agent-avatar.webp" width="80" height="80" alt="">
+            <h2>需要排查什么？</h2>
+            <p>可以询问相机型号、SDK 接口或 ROS 测试问题。</p>
+          </div>
+          <div id="transcript" role="log" aria-label="消息"></div>
+        </div>
+        <form id="composer" class="composer">
+          <label for="question">给 WALL-E 发消息</label>
+          <textarea id="question" rows="2" maxlength="4000" placeholder="输入问题…" required></textarea>
+          <button class="primary" id="send" type="submit" disabled>发送</button>
+        </form>
+      </section>
+      <div class="connection"><p id="notice" role="status">正在连接 WALL-E…</p><button id="retry" type="button" hidden>重新连接</button></div>
+    </main>
+  </body>
+</html>

@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from http import HTTPStatus
 from pathlib import Path
 
+from .agent_conversations import CUSTOMER_OWNER_PREFIX
 from .feedback import FeedbackError
 from .wall_e_config import provision_instance
 
@@ -41,7 +42,8 @@ def runtime_available(config_dir: Path) -> bool:
 
 
 def instance_home(data_dir: Path, owner_key: str) -> Path:
-    if owner_key != "temporary" and not re.fullmatch("[0-9a-f]{64}", owner_key):
+    digest = owner_key.removeprefix(CUSTOMER_OWNER_PREFIX)
+    if owner_key != "temporary" and not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("Invalid gateway owner key")
     data_dir = data_dir.resolve()
     if override := os.environ.get("ORBBEC_NANOBOT_STATE_DIR"):
@@ -53,7 +55,10 @@ def instance_home(data_dir: Path, owner_key: str) -> Path:
         root = state / "orbbec-auto-test/nanobot" / checkout
     else:
         root = data_dir / "nanobot"
-    return root / "temporary" if owner_key == "temporary" else root / "owners" / owner_key
+    if owner_key == "temporary":
+        return root / "temporary"
+    namespace = "customers" if owner_key.startswith(CUSTOMER_OWNER_PREFIX) else "owners"
+    return root / namespace / digest
 
 
 def _socket_path(home: Path) -> Path:
@@ -186,7 +191,8 @@ def ensure_gateway(config_dir: Path, data_dir: Path, owner_key: str) -> tuple[Pa
         with _instance_lock(home):
             temporary = owner_key == "temporary"
             try:
-                token = provision_instance(config_dir, home, path, python, temporary=temporary)
+                token = provision_instance(config_dir, home, path, python, temporary=temporary,
+                                           customer=owner_key.startswith(CUSTOMER_OWNER_PREFIX))
             except (KeyError, TypeError, ValueError) as exc:
                 raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "WALL-E 模型或 Gateway 配置无效，请检查配置。") from exc
             if _listening(path):
