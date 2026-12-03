@@ -29,6 +29,13 @@ def _table_exists(db, name):
 
 def init_issue_schema(db: sqlite3.Connection) -> None:
     """Called inside an immediate transaction. Backfill history before enabling automatic intake."""
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS issue_ssh_credentials (
+            feedback_id INTEGER PRIMARY KEY REFERENCES feedback(id),
+            results_root TEXT NOT NULL,
+            password_ciphertext BLOB NOT NULL
+        )
+    """)
     if _table_exists(db, "issue_cases"):
         return
     db.execute("""
@@ -217,12 +224,16 @@ def issue_events(path: Path, receipt: int, after: int = 0):
         return {"events": events, "last_event_id": events[-1]["id"] if events else after}
 
 
-def _detail(db, receipt):
+def _detail(db, receipt, *, include_ssh_password=False):
     row = db.execute(_selected_fields(db, full=True) + " WHERE f.id=?", (receipt,)).fetchone()
     if not row:
         raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到这条反馈。")
     issue = _summary(row)
     issue["diagnostics"] = json.loads(issue["diagnostics"]) if issue["diagnostics"] else None
+    if include_ssh_password:
+        issue["ssh_password_available"] = _table_exists(db, "issue_ssh_credentials") and (
+            db.execute("SELECT 1 FROM issue_ssh_credentials WHERE feedback_id=?", (receipt,)).fetchone() is not None
+        )
     runs = [dict(run) for run in db.execute("""
         SELECT attempt, status, started_at, finished_at, error, result FROM issue_runs
         WHERE feedback_id=? ORDER BY attempt
@@ -247,9 +258,19 @@ def _detail(db, receipt):
     return issue
 
 
-def issue_detail(path: Path, receipt: int):
+def issue_detail(path: Path, receipt: int, *, include_ssh_password=False):
     with _database(path) as db:
-        return _detail(db, receipt)
+        return _detail(db, receipt, include_ssh_password=include_ssh_password)
+
+
+def saved_ssh_password_ciphertext(path: Path, receipt: int) -> bytes | None:
+    with _database(path) as db:
+        if not _table_exists(db, "issue_ssh_credentials"):
+            return None
+        row = db.execute(
+            "SELECT password_ciphertext FROM issue_ssh_credentials WHERE feedback_id=?", (receipt,),
+        ).fetchone()
+        return row["password_ciphertext"] if row else None
 
 
 def _event(db, receipt, attempt, kind, status, message, step=None):
@@ -257,7 +278,8 @@ def _event(db, receipt, attempt, kind, status, message, step=None):
                   VALUES (?,?,?,?,?,?)""", (receipt, attempt, kind, step, status, message))
 
 
-def issue_action(path: Path, receipt: int, action: str, note: str, expected_revision: int):
+def issue_action(path: Path, receipt: int, action: str, note: str, expected_revision: int, *,
+                 include_ssh_password=False):
     if not isinstance(action, str) or action not in {"start", "retry", "approve", "supplement", "submit_review"}:
         raise FeedbackError(HTTPStatus.BAD_REQUEST, "问题处理操作无效。")
     if type(expected_revision) is not int or not 0 <= expected_revision < 2**63:
@@ -274,10 +296,12 @@ def issue_action(path: Path, receipt: int, action: str, note: str, expected_revi
         status = {"approve": "completed", "submit_review": "review"}.get(action, "pending")
         db.execute("UPDATE issue_cases SET status=?, queued=? WHERE feedback_id=?",
                    (status, int(status == "pending"), receipt))
+        if action == "approve":
+            db.execute("DELETE FROM issue_ssh_credentials WHERE feedback_id=?", (receipt,))
         messages = {"start": "已加入分析队列", "retry": "已请求重新分析", "approve": "人工审核通过",
                     "submit_review": "已将现有分析报告和回复草稿提交人工审核"}
         _event(db, receipt, case["attempt"], action, status, note or messages[action])
-        return _detail(db, receipt)
+        return _detail(db, receipt, include_ssh_password=include_ssh_password)
 
 
 def claim_issue(path: Path):
@@ -308,6 +332,28 @@ def _active(db, job):
                          AND status='processing'""", (job["id"], job["attempt"], job["token"])).fetchone():
         raise FeedbackError(HTTPStatus.CONFLICT, "此轮处理已结束。")
     return job["id"], job["attempt"]
+
+
+def remote_log_authorization(path: Path, job: dict) -> tuple[str, bytes] | None:
+    with _database(path) as db:
+        receipt, _ = _active(db, job)
+        row = db.execute("""
+            SELECT results_root, password_ciphertext FROM issue_ssh_credentials WHERE feedback_id=?
+        """, (receipt,)).fetchone()
+        return (row["results_root"], row["password_ciphertext"]) if row else None
+
+
+def save_remote_log_result(path: Path, job: dict, evidence: dict, status: str, message: str) -> dict:
+    with _database(path, write=True) as db:
+        receipt, attempt = _active(db, job)
+        raw = db.execute("SELECT diagnostics FROM feedback WHERE id=?", (receipt,)).fetchone()[0]
+        diagnostics = json.loads(raw)
+        if evidence:
+            diagnostics["evidence"] = {**diagnostics.get("evidence", {}), **evidence}
+        diagnostics["remote_log"] = {"status": status, "message": message}
+        db.execute("UPDATE feedback SET diagnostics=? WHERE id=?", (_json(diagnostics), receipt))
+        _event(db, receipt, attempt, "remote_log_collection", "processing", message)
+        return diagnostics
 
 
 def _json(value):

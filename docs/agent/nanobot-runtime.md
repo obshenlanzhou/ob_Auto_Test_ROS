@@ -4,7 +4,7 @@
 
 WALL-E 使用 `nanobot-ai==0.4.2`。相机测试 Web UI 继续在原来的 ROS Python 下启动，宠物、反馈选择、聊天窗口和历史列表沿用现有界面。Gateway 和 WebSocket 客户端使用独立虚拟环境。[上游版本](https://github.com/HKUDS/nanobot/tree/v0.4.2)
 
-Issue 工作台与 WALL-E 聊天共享模型配置和虚拟环境。反馈接收服务的单个后台 worker 从 SQLite 领取问题，通过 nanobot 的模型提供方完成分类、分析和草稿生成。本地只读检索根据分类阶段生成的关键词读取 Orbbec 知识库。启用自动取日志时，接收服务在内网 HTTP 或 HTTPS 提交期间校验设备的 SSH 主机密钥，使用当次提交的密码通过 SFTP 读取测试任务的 `ui_stdout.log` 末尾。保存的材料包含脱敏后的摘录。模型请求中仅包含选取的字段、证据摘录和检索结果。[自动取日志部署](../../auto_test_ws/README.md#自动获取测试日志)
+Issue 工作台与 WALL-E 聊天共享模型配置和虚拟环境。反馈接收服务的单个后台 worker 从 SQLite 领取问题，通过 nanobot 的模型提供方完成分类、分析和草稿生成。本地只读检索根据分类阶段生成的关键词读取 Orbbec 知识库。反馈带有设备登录信息时，worker 先通过 SFTP 读取指定任务的输出和相机启动日志，再发起模型分析。首次 SSH 连接无需预先登记设备的主机密钥。采集状态和脱敏日志摘录可供分析，登录密码单独加密保存并在审核通过后删除。[自动取日志部署](../../auto_test_ws/README.md#自动获取测试日志)
 
 上游 `AgentProgressHook` 提供 Agent Runner 的通用进度钩子。工作台直接在受限模型调用和只读工具的实际执行边界记录事件，并将事件关联到问题、执行批次和节点。SSE 的生命周期命名参考 AG-UI，回放游标为 SQLite 事件编号。运行流程和审核入口见[反馈服务](../../auto_test_ws/README.md#反馈服务)。[nanobot 0.4.2 进度钩子](https://github.com/HKUDS/nanobot/blob/v0.4.2/nanobot/agent/progress_hook.py) · [AG-UI 事件](https://docs.ag-ui.com/concepts/events)
 

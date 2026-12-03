@@ -28,14 +28,14 @@ def test_remote_log_is_bounded_and_scrubbed():
     stream.seek.side_effect = contents.seek
     stream.read.side_effect = contents.read
 
-    evidence = remote._read_log(sftp, path, password)
+    content = remote._read_log(sftp, path, password)
 
     sftp.open.assert_called_once_with(str(path), "rb")
     stream.seek.assert_called_once_with(len(raw) - remote._LOG_BYTES)
     stream.read.assert_called_once_with(remote._LOG_BYTES)
-    assert "ERROR frame dropped" in evidence["log_tail"]
-    assert password.strip() not in evidence["log_tail"]
-    assert "private-token" not in evidence["log_tail"]
+    assert "ERROR frame dropped" in content
+    assert password.strip() not in content
+    assert "private-token" not in content
 
 
 @pytest.mark.parametrize("mode, normalized", [
@@ -47,7 +47,7 @@ def test_remote_log_ignores_symlinks(mode, normalized):
     sftp.lstat.return_value.st_mode = mode
     sftp.normalize.return_value = normalized
 
-    assert remote._read_log(sftp, PurePosixPath("/run/ui_stdout.log"), "secret") == {}
+    assert remote._read_log(sftp, PurePosixPath("/run/ui_stdout.log"), "secret") == ""
     sftp.open.assert_not_called()
 
 
@@ -56,11 +56,10 @@ def ssh_client(monkeypatch):
     client = MagicMock()
     paramiko = SimpleNamespace(
         SSHClient=MagicMock(return_value=MagicMock(**{"__enter__.return_value": client})),
+        AutoAddPolicy=MagicMock(),
         SSHException=type("SSHException", (Exception,), {}),
         SFTPError=type("SFTPError", (Exception,), {}),
-        BadHostKeyException=type("BadHostKeyException", (Exception,), {}),
         AuthenticationException=type("AuthenticationException", (Exception,), {}),
-        hostkeys=SimpleNamespace(InvalidHostKey=type("InvalidHostKey", (Exception,), {})),
     )
     monkeypatch.setitem(sys.modules, "paramiko", paramiko)
     connect = MagicMock()
@@ -68,29 +67,65 @@ def ssh_client(monkeypatch):
     return client, connect, paramiko
 
 
-def test_password_is_never_sent_to_unregistered_host(ssh_client):
-    client, connect, _ = ssh_client
-    client.get_host_keys.return_value.lookup.return_value = None
-
-    with pytest.raises(FeedbackError) as exc:
-        remote.fetch_remote_log("192.0.2.10", "test", 2222, "secret", "/results", "run1")
-
-    assert exc.value.status == HTTPStatus.FORBIDDEN
-    client.get_host_keys.return_value.lookup.assert_called_once_with("[192.0.2.10]:2222")
-    connect.assert_not_called()
-    client.connect.assert_not_called()
-
-
-def test_known_hosts_read_error_is_generic_and_precedes_connection(ssh_client):
+def test_remote_device_does_not_need_host_key_enrollment(ssh_client):
     client, connect, paramiko = ssh_client
-    client.get_host_keys.return_value.load.side_effect = paramiko.hostkeys.InvalidHostKey("private-record")
 
-    with pytest.raises(FeedbackError) as exc:
-        remote.fetch_remote_log("192.0.2.10", "test", 2222, "secret", "/results", "run1")
+    assert remote.fetch_remote_log("192.0.2.10", "test", 2222, "secret", "/results", "") == {}
+    client.set_missing_host_key_policy.assert_called_once_with(paramiko.AutoAddPolicy.return_value)
+    client.get_host_keys.assert_not_called()
+    client.load_host_keys.assert_not_called()
+    client.load_system_host_keys.assert_not_called()
+    client.save_host_keys.assert_not_called()
+    connect.assert_called_once_with(("192.0.2.10", 2222), timeout=remote._CONNECT_TIMEOUT)
+    assert client.connect.call_args.kwargs["password"] == "secret"
+    assert client.connect.call_args.kwargs["allow_agent"] is False
+    assert client.connect.call_args.kwargs["look_for_keys"] is False
 
-    assert exc.value.status == HTTPStatus.SERVICE_UNAVAILABLE
-    assert "private-record" not in str(exc.value)
-    connect.assert_not_called()
+
+def test_remote_collection_reads_standard_ui_and_latest_attempt_launch_log(ssh_client):
+    client, _, _ = ssh_client
+    sftp = client.open_sftp.return_value.__enter__.return_value
+    run = "/results/run1"
+    logs = f"{run}/logs"
+    latest = f"{logs}/test_0002"
+    files = {
+        f"{run}/ui_stdout.log": b"UI test started\n",
+        f"{latest}/left-camera.launch.log": b"ERROR camera startup failed with secret\n",
+    }
+    directories = {
+        logs: [("test_0001", stat.S_IFDIR), ("test_0002", stat.S_IFDIR),
+               ("test_9999", stat.S_IFLNK), ("../test_9999", stat.S_IFDIR)],
+        latest: [("left-camera.launch.log", stat.S_IFREG), ("linked.launch.log", stat.S_IFLNK),
+                 ("../../outside.launch.log", stat.S_IFREG), ("other.log", stat.S_IFREG)],
+    }
+
+    def file_status(path):
+        if path in directories:
+            return SimpleNamespace(st_mode=stat.S_IFDIR)
+        if path in files:
+            return SimpleNamespace(st_mode=stat.S_IFREG, st_size=len(files[path]))
+        raise FileNotFoundError(path)
+
+    def open_file(path, mode):
+        assert mode == "rb"
+        stream = io.BytesIO(files[path])
+        stream.stat = lambda: file_status(path)
+        return stream
+
+    sftp.lstat.side_effect = file_status
+    sftp.normalize.side_effect = lambda path: path
+    sftp.open.side_effect = open_file
+    sftp.listdir_iter.side_effect = lambda path, read_aheads: (
+        SimpleNamespace(filename=name, st_mode=mode) for name, mode in directories[path]
+    )
+
+    evidence = remote.fetch_remote_log("192.0.2.10", "test", 22, "secret", "/results", "run1")
+
+    assert evidence["log_tail"] == "UI test started"
+    assert evidence["launch_log"]["filename"] == "logs/test_0002/left-camera.launch.log"
+    assert "ERROR camera startup failed" in evidence["launch_log"]["content"]
+    assert "secret" not in evidence["launch_log"]["content"]
+    assert sftp.open.call_count == 2
 
 
 def test_sftp_errors_and_ssh_logs_do_not_expose_server_text(ssh_client, caplog):

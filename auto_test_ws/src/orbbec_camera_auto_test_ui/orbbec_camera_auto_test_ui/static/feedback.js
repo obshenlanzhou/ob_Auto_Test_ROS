@@ -298,7 +298,9 @@ form.addEventListener("submit", async (event) => {
       }
     }
     attempt = undefined;
-    const notice = remoteLog && result.remote_log_collected === false ? "设备上暂未找到测试日志。" : "";
+    let notice = "";
+    if (remoteLog && result.remote_log_queued) notice = "Agent 将在后台读取设备日志。";
+    else if (remoteLog && result.remote_log_collected === false) notice = "设备上暂未找到测试日志。";
     showStatus(`反馈已保存，编号 #${result.id}。${notice}`, "saved");
   } catch {
     showStatus("暂时无法确认提交结果，请稍后重试。", "error");

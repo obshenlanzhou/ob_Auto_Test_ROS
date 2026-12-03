@@ -81,6 +81,8 @@ def _environment(record: dict) -> dict:
                for kind in ("usb", "ros2") if isinstance(devices.get(kind), list) for item in devices[kind][:12]]
     if any(cameras):
         context["devices"] = [item for item in cameras if item]
+    if collection := _fields(diagnostics.get("remote_log"), ("status", "message")):
+        context["remote_log"] = collection
     mentions = {}
     submitted = [("反馈描述", context["title"] + "\n" + context["description"]),
                  ("补充说明", "\n".join(context["supplements"])),
@@ -102,10 +104,17 @@ def _materials(record: dict) -> dict:
     filename = _text(log.get("filename"), 120)
     label = filename if re.fullmatch(r"[\w .()-]+\.(?:log|txt)", filename, re.I) else "上传日志"
     diagnostic_label = "远程测试日志" if diagnostics.get("remote_log_run_id") else "诊断日志"
+    evidence = _object(diagnostics.get("evidence"))
+    launch_log = _object(evidence.get("launch_log"))
+    launch_filename = _text(launch_log.get("filename"), 180)
+    launch_label = launch_filename if re.fullmatch(
+        r"logs/(?:test_[0-9]{4,8}/)?[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}\.launch\.log", launch_filename,
+    ) else "相机启动日志"
     attachments = (
         ("summary.md", _object(diagnostics.get("summary")).get("content")),
         (label, log.get("content")),
-        (diagnostic_label, _object(diagnostics.get("evidence")).get("log_tail")),
+        (diagnostic_label, evidence.get("log_tail")),
+        (launch_label, launch_log.get("content")),
     )
     for label, raw in attachments:
         if not isinstance(raw, str) or not raw.strip():

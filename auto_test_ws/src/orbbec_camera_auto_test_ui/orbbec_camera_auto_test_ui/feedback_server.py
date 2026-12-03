@@ -24,7 +24,7 @@ from .feedback import (
     encode_diagnostics, feedback_columns, get_feedback_record, is_lan_feedback_address, list_feedback, read_field,
     read_remote_submission, read_submission,
 )
-from .feedback_remote_logs import fetch_remote_log
+from .feedback_credentials import seal_ssh_password
 
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -76,6 +76,7 @@ def init_database(path: Path) -> None:
 
 def save_submission(
     path: Path, submission: FeedbackSubmission, *, receipt_key: str = "", remote_digest: bytes | None = None,
+    remote_authorization: tuple[str, bytes] | None = None,
 ) -> int:
     diagnostics = encode_diagnostics(submission.diagnostics) if submission.diagnostics is not None else None
     fields = (*submission[:4], diagnostics)
@@ -91,6 +92,11 @@ def save_submission(
         ).fetchone()
         if row[5] != remote_digest or (remote_digest is None and row[1:5] != fields[1:]):
             raise FeedbackError(HTTPStatus.CONFLICT, "这条反馈的提交编号已被使用，请刷新页面后再提交。")
+        if inserted and remote_authorization is not None:
+            database.execute(
+                "INSERT INTO issue_ssh_credentials (feedback_id, results_root, password_ciphertext) VALUES (?, ?, ?)",
+                (row[0], *remote_authorization),
+            )
         if receipt_key:
             bind_receipt(database, row[0], receipt_key, created=inserted)
     return row[0]
@@ -246,21 +252,22 @@ class FeedbackHandler(BaseHTTPRequestHandler):
             submission, password, source = read_remote_submission(self, require_origin=False)
             digest = hashlib.sha256(encode_diagnostics(submission._asdict()).encode("utf-8")).digest()
             receipt = _existing_remote_receipt(self.database, submission.request_id, digest, key)
+            queued = receipt is None
             if receipt is None:
                 # Use the actual socket peer as the SSH target.
                 peer = ip_address(self.client_address[0])
                 host = str(getattr(peer, "ipv4_mapped", None) or peer)
                 diagnostics = submission.diagnostics or {"schema_version": ISSUE_DETAILS_VERSION}
                 context, root, run_id = _source_context(source, host, diagnostics.get("task", {}))
-                ssh = context["ssh"]
-                evidence = fetch_remote_log(host, ssh["username"], ssh["port"], password, root, run_id)
-                del password
-                diagnostics = {**diagnostics, **context, "evidence": evidence, "remote_log_run_id": run_id}
+                diagnostics = {**diagnostics, **context, "remote_log_run_id": run_id,
+                               "remote_log": {"status": "queued"}}
                 receipt = save_submission(self.database, submission._replace(diagnostics=diagnostics),
-                                          receipt_key=key, remote_digest=digest)
+                                          receipt_key=key, remote_digest=digest,
+                                          remote_authorization=(root, seal_ssh_password(password)))
             record = get_feedback_record(self.database, receipt)
+            log = record["diagnostics"].get("remote_log", {})
             entry = {"id": receipt, "category": submission.category, "has_diagnostics": True,
-                     "remote_log_collected": bool(record["diagnostics"].get("evidence"))}
+                     "remote_log_queued": queued or log.get("status") == "queued"}
             if key:
                 entry["progress_url"] = "/feedback/progress"
             self.send_json(HTTPStatus.CREATED, entry)

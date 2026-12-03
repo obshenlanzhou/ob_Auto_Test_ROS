@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import issue_store
 from .feedback import FeedbackError, read_field, read_json_object
+from .feedback_credentials import open_ssh_password
 
 PROGRESS_PATH = "/api/feedback/progress"
 ISSUES_PATH = "/api/issues"
@@ -140,10 +141,19 @@ def serve_issue_request(request, path: Path, route: str, query: dict, send_json,
         send_json(issue_store.issue_list(path, before=_number(before) if before is not None else None,
                                         status=query.get("status", [None])[0]))
         return
-    match = re.fullmatch(re.escape(base) + r"/([0-9]{1,19})(?:/(actions|events|session))?", route)
+    match = re.fullmatch(re.escape(base) + r"/([0-9]{1,19})(?:/(actions|events|session|ssh-password))?", route)
     if match is None:
         raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到问题接口。")
     receipt, operation = _number(match[1]), match[2]
+    if operation == "ssh-password":
+        if reporter or not writing:
+            raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到问题接口。")
+        _payload(request, 512)
+        ciphertext = issue_store.saved_ssh_password_ciphertext(path, receipt)
+        if ciphertext is None:
+            raise FeedbackError(HTTPStatus.NOT_FOUND, "这条反馈没有可用的 SSH 登录密码。")
+        send_json({"password": open_ssh_password(ciphertext)})
+        return
     if reporter:
         if operation == "session" and writing:
             key = _payload(request, 512).get("key")
@@ -169,9 +179,10 @@ def serve_issue_request(request, path: Path, route: str, query: dict, send_json,
         if reporter and action != "supplement":
             raise FeedbackError(HTTPStatus.FORBIDDEN, "回执仅支持补充问题信息。")
         detail = issue_store.issue_action(path, receipt, action, read_field(payload.get("note", ""), 4000),
-                                          _number(payload.get("expected_revision"), 0))
+                                          _number(payload.get("expected_revision"), 0),
+                                          include_ssh_password=not reporter)
     elif not operation and not writing:
-        detail = issue_store.issue_detail(path, receipt)
+        detail = issue_store.issue_detail(path, receipt, include_ssh_password=not reporter)
     else:
         raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到问题接口。")
     if reporter:

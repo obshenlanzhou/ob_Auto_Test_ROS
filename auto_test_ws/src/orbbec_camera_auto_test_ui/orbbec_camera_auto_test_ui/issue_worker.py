@@ -10,10 +10,35 @@ import threading
 from pathlib import Path
 
 from . import issue_store
-from .feedback import get_feedback_record
+from .feedback import FeedbackError, get_feedback_record
+from .feedback_credentials import open_ssh_password
+from .feedback_remote_logs import fetch_remote_log
 from .issue_analysis import AnalysisError, run_analysis
 
 LOG = logging.getLogger(__name__)
+
+
+def _collect_remote_logs(database: Path, job: dict, record: dict) -> None:
+    diagnostics = record.get("diagnostics") or {}
+    if "remote_log" not in diagnostics:
+        return
+    authorization = issue_store.remote_log_authorization(database, job)
+    if authorization is None:
+        return
+    root, encrypted_password = authorization
+    ssh = diagnostics["ssh"]
+    try:
+        evidence = fetch_remote_log(
+            ssh["host"], ssh["username"], ssh["port"], open_ssh_password(encrypted_password), root,
+            diagnostics["remote_log_run_id"],
+        )
+    except FeedbackError as error:
+        evidence, status, message = {}, "failed", str(error)
+    else:
+        status, message = ("collected", "已读取远程设备日志。") if evidence else (
+            "empty", "已连接远程设备，所选任务暂无可用日志。",
+        )
+    record["diagnostics"] = issue_store.save_remote_log_result(database, job, evidence, status, message)
 
 
 def process_one(database: Path, analyze=None) -> bool:
@@ -26,6 +51,7 @@ def process_one(database: Path, analyze=None) -> bool:
         if record is None:
             raise ValueError("反馈原文已不存在。")
         record["supplements"] = job["supplements"]
+        _collect_remote_logs(database, job, record)
 
         def start(step, inputs, *, tool_name=None):
             issue_store.start_step(database, job, step, inputs, tool_name=tool_name)

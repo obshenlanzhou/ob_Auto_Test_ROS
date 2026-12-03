@@ -1,13 +1,15 @@
-"""Collect a bounded run log using the reporter's one-time SSH password."""
+"""Read standard test logs over SFTP using the reporter's SSH password."""
 
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import stat
 import threading
 from http import HTTPStatus
-from pathlib import Path, PurePosixPath
+from itertools import islice
+from pathlib import PurePosixPath
 
 from .feedback import FeedbackError
 from .issue_analysis import _text
@@ -16,6 +18,9 @@ from .issue_analysis import _text
 _CONNECT_TIMEOUT = 3
 _SSH_DEADLINE = 10
 _LOG_BYTES = 6000
+_DIRECTORY_ENTRIES = 128
+_ATTEMPT_DIR = re.compile(r"test_[0-9]{4,8}")
+_LAUNCH_FILENAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}\.launch\.log")
 _SSH_LOG_CHANNEL = f"{__name__}.transport"
 
 # Paramiko can log device-supplied SSH banners, disconnect reasons and packet data.
@@ -30,52 +35,75 @@ def _shutdown_connection(connection: socket.socket) -> None:
         pass
 
 
-def _read_log(sftp, path: PurePosixPath, password: str) -> dict:
+def _read_log(sftp, path: PurePosixPath, password: str) -> str:
     filename = str(path)
     try:
         mode = sftp.lstat(filename).st_mode
         if mode is None or not stat.S_ISREG(mode) or sftp.normalize(filename) != filename:
-            return {}
+            return ""
         with sftp.open(filename, "rb") as stream:
             attributes = stream.stat()
             if attributes.st_mode is None or not stat.S_ISREG(attributes.st_mode) or not attributes.st_size:
-                return {}
+                return ""
             offset = max(0, attributes.st_size - _LOG_BYTES)
             stream.seek(offset)
             raw = stream.read(_LOG_BYTES)
     except FileNotFoundError:
-        return {}
+        return ""
 
     if offset:
         raw = raw.partition(b"\n")[2]
     content = raw.replace(password.encode("utf-8"), b"[redacted]").decode("utf-8", errors="replace")
-    content = _text(content, _LOG_BYTES).replace(password, "")
-    return {"log_tail": content} if content else {}
+    return _text(content, _LOG_BYTES).replace(password, "")
+
+
+def _matching_entries(sftp, path: PurePosixPath, pattern: re.Pattern, matches_type) -> list[str]:
+    directory = str(path)
+    try:
+        mode = sftp.lstat(directory).st_mode
+        if mode is None or not stat.S_ISDIR(mode) or sftp.normalize(directory) != directory:
+            return []
+        entries = sftp.listdir_iter(directory, read_aheads=1)
+        return [
+            entry.filename for entry in islice(entries, _DIRECTORY_ENTRIES)
+            if entry.st_mode is not None and matches_type(entry.st_mode) and pattern.fullmatch(entry.filename)
+        ]
+    except FileNotFoundError:
+        return []
+
+
+def _read_launch_log(sftp, run: PurePosixPath, password: str) -> dict:
+    logs = run / "logs"
+    standard_log = logs / "camera.launch.log"
+    if content := _read_log(sftp, standard_log, password):
+        return {"filename": "logs/camera.launch.log".replace(password, "[已隐藏]"), "content": content}
+
+    attempts = _matching_entries(sftp, logs, _ATTEMPT_DIR, stat.S_ISDIR)
+    for attempt in reversed(sorted(attempts, key=lambda name: int(name[5:]))[-4:]):
+        launch_dir = logs / attempt
+        names = _matching_entries(sftp, launch_dir, _LAUNCH_FILENAME, stat.S_ISREG)
+        for name in sorted(names)[:4]:
+            log_path = launch_dir / name
+            if content := _read_log(sftp, log_path, password):
+                filename = log_path.relative_to(run).as_posix().replace(password, "[已隐藏]")
+                return {"filename": filename, "content": content}
+    return {}
 
 
 def fetch_remote_log(host: str, username: str, port: int, password: str, results_root: str, run_id: str) -> dict:
-    """Use the verified host key and SFTP to read only this run's UI log."""
+    """Read bounded UI and launch log excerpts for one run."""
     try:
         import paramiko
     except ImportError:
         raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈接收服务尚未安装 SSH 日志采集组件。") from None
 
-    host_entry = host if port == 22 else f"[{host}]:{port}"
-    path = PurePosixPath(results_root) / run_id / "ui_stdout.log"
+    run = PurePosixPath(results_root) / run_id
     authenticated = False
     try:
         with paramiko.SSHClient() as client:
             client.set_log_channel(_SSH_LOG_CHANNEL)
-            # Precheck the service account's registered hosts before opening a socket.
-            keys = client.get_host_keys()
-            try:
-                keys.load(str(Path.home() / ".ssh" / "known_hosts"))
-            except FileNotFoundError:
-                pass
-            except (OSError, ValueError, paramiko.hostkeys.InvalidHostKey):
-                raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈接收服务无法读取已登记的 SSH 主机密钥。") from None
-            if not keys.lookup(host_entry):
-                raise FeedbackError(HTTPStatus.FORBIDDEN, "反馈接收服务尚未登记这台测试电脑的 SSH 主机密钥。")
+            # A fresh client has no host-key file, so this policy accepts the peer key in memory only.
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
             with socket.create_connection((host, port), timeout=_CONNECT_TIMEOUT) as connection:
                 # Also bound SFTP negotiation and reads if the device stops responding.
@@ -94,13 +122,16 @@ def fetch_remote_log(host: str, username: str, port: int, password: str, results
                         return {}
                     with client.open_sftp() as sftp:
                         sftp.get_channel().settimeout(_CONNECT_TIMEOUT)
-                        return _read_log(sftp, path, password)
+                        evidence = {}
+                        if content := _read_log(sftp, run / "ui_stdout.log", password):
+                            evidence["log_tail"] = content
+                        if launch_log := _read_launch_log(sftp, run, password):
+                            evidence["launch_log"] = launch_log
+                        return evidence
                 finally:
                     deadline.cancel()
     except FeedbackError:
         raise
-    except paramiko.BadHostKeyException:
-        raise FeedbackError(HTTPStatus.FORBIDDEN, "测试电脑的 SSH 主机密钥与登记记录不一致。") from None
     except paramiko.AuthenticationException:
         raise FeedbackError(HTTPStatus.UNAUTHORIZED, "SSH 登录失败，请核对测试电脑的登录密码。") from None
     except TimeoutError:

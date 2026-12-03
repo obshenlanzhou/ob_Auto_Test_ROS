@@ -4,16 +4,16 @@ from http import HTTPStatus
 from http.client import HTTPConnection, HTTPSConnection
 import json
 import shutil
+import sqlite3
 import ssl
 import subprocess
 from unittest.mock import Mock
 
 import pytest
 
-from orbbec_camera_auto_test_ui import feedback, feedback_diagnostics, feedback_server, issue_store, server
+from orbbec_camera_auto_test_ui import feedback, feedback_diagnostics, issue_analysis, issue_store, issue_worker, server
 from orbbec_camera_auto_test_ui.feedback import LOG_ISSUE_PATH, REMOTE_ISSUE_PATH, get_feedback_record
 from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler, init_database
-from orbbec_camera_auto_test_ui.issue_analysis import _environment, _materials
 from orbbec_camera_auto_test_ui.issue_worker import process_one
 from orbbec_camera_auto_test_ui.server import UiHandler
 from test_feedback import request, serve
@@ -23,8 +23,19 @@ def headers(port):
     return {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"}
 
 
-@pytest.mark.parametrize("scheme", ["http", "https"])
-def test_device_feedback_enriches_before_analysis_and_never_persists_password(tmp_path, monkeypatch, scheme):
+@pytest.fixture
+def feedback_key_state(tmp_path, monkeypatch):
+    pytest.importorskip("cryptography")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+
+@pytest.mark.usefixtures("feedback_key_state")
+@pytest.mark.parametrize(("scheme", "first_attempt_fails"), [
+    pytest.param("http", False, id="lan-http"),
+    pytest.param("https", False, id="https"),
+    pytest.param("http", True, id="ssh-failure-and-retry"),
+])
+def test_device_feedback_queues_ssh_for_analysis(tmp_path, monkeypatch, scheme, first_attempt_fails):
     tls = None
     host = "127.0.0.1"
     connection_type = HTTPConnection
@@ -60,15 +71,37 @@ def test_device_feedback_enriches_before_analysis_and_never_persists_password(tm
     ])
     password = " incoming-test-password "
     connections = []
+    model_inputs = []
+    launch_path = "logs/test_0001/camera.launch.log"
 
     def fetch(host, username, port, secret, results_root, run_id):
         connections.append((host, username, port, results_root, run_id))
         assert secret == password
-        return {"log_tail": "WARN frame timing"}
+        if first_attempt_fails and len(connections) == 1:
+            raise feedback.FeedbackError(HTTPStatus.UNAUTHORIZED, "设备登录失败。")
+        return {
+            "log_tail": "WARN frame timing",
+            "launch_log": {"filename": launch_path, "content": "ERROR launch failed"},
+        }
 
-    monkeypatch.setattr(feedback_server, "fetch_remote_log", fetch)
+    def model(directory, step, evidence, timeout):
+        model_inputs.append((step, evidence))
+        return {
+            "classify": {"category": "测试", "query": "设备日志", "reason": "测试日志"},
+            "analyze": {"report": "设备日志分析", "missing_info": []},
+            "draft": {"reply_draft": "已检查日志"},
+        }[step]
+
+    monkeypatch.setattr(issue_worker, "fetch_remote_log", fetch)
+    monkeypatch.setattr(issue_analysis, "_model", model)
+    monkeypatch.setattr(issue_analysis, "_invoke", lambda *args, **kwargs: [])
     handler = partial(FeedbackHandler, database=db)
     content = {"request_id": "d" * 32, "category": "test_issue"}
+    if first_attempt_fails:
+        content["diagnostics"] = {
+            "schema_version": 2,
+            "log": {"filename": "manual.log", "content": "WARN uploaded evidence"},
+        }
 
     with serve(handler, tls=tls) as receiver, serve(UiHandler) as ui:
         receiver_url = f"{scheme}://{host}:{receiver}"
@@ -94,24 +127,144 @@ def test_device_feedback_enriches_before_analysis_and_never_persists_password(tm
         status, response = request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked)
         assert status == 201
         result = json.loads(response)
-        assert result["remote_log_collected"] and result["progress_url"] == f"{receiver_url}/feedback/progress"
+        assert result["remote_log_queued"] is True
+        assert result["progress_url"] == f"{receiver_url}/feedback/progress"
         assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked) == (status, response)
         assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers={
             **tracked, "X-Feedback-Tracking": "ab" * 32,
         })[0] == 409
 
-    assert connections == [("127.0.0.1", "tester", 2222, str(root), run.name)]
-    record = get_feedback_record(db, result["id"])
-    assert record["suggestion"] == ""
-    assert record["diagnostics"]["ssh"]["host"] == "127.0.0.1"
-    assert _environment(record)["devices"] == [{"name": "Gemini Camera", "connection": "USB"}]
-    assert _environment(record)["task"]["run_id"] == run.name
-    assert _materials(record)["远程测试日志"]["matches"] == ["L1 WARN frame timing"]
+    receipt = result["id"]
+    assert not connections
+    detail = issue_store.issue_detail(db, receipt)
+    assert detail["queued"] and detail["attempt"] == 0
+    assert detail["suggestion"] == ""
+    assert detail["diagnostics"]["ssh"] == {"host": "127.0.0.1", "username": "tester", "port": 2222}
+    assert not detail["diagnostics"].get("evidence")
+    with closing(sqlite3.connect(db)) as database:
+        ciphertext, = database.execute(
+            "SELECT password_ciphertext FROM issue_ssh_credentials WHERE feedback_id=?", (receipt,),
+        ).fetchone()
+        assert isinstance(ciphertext, bytes) and password.encode() not in ciphertext
     assert password.encode() not in db.read_bytes()
     assert password.encode() not in response
-    assert "ssh_password" not in json.dumps(record)
+    assert "ssh_password" not in json.dumps(detail)
+
+    assert process_one(db)
+    if first_attempt_fails:
+        detail = issue_store.issue_detail(db, receipt)
+        assert detail["diagnostics"]["remote_log"]["status"] == "failed"
+        assert "设备登录失败" in json.dumps(detail, ensure_ascii=False)
+        _, evidence = next(call for call in model_inputs if call[0] == "analyze")
+        assert list(evidence["attachments"]) == ["manual.log"]
+        issue_store.issue_action(db, receipt, "retry", "", detail["revision"])
+        assert process_one(db)
+    assert connections == [("127.0.0.1", "tester", 2222, str(root), run.name)] * (1 + first_attempt_fails)
+    detail = issue_store.issue_detail(db, receipt)
+    assert detail["status"] == "review"
+    assert detail["diagnostics"]["remote_log"]["status"] == "collected"
+    assert detail["diagnostics"]["evidence"]["launch_log"]["filename"] == launch_path
+    assert len([event for event in detail["events"] if event["kind"] == "remote_log_collection"]) == (
+        1 + first_attempt_fails
+    )
+    evidence = [data for step, data in model_inputs if step == "analyze"][-1]
+    assert evidence["issue"]["devices"] == [{"name": "Gemini Camera", "connection": "USB"}]
+    assert evidence["issue"]["task"]["run_id"] == run.name
+    assert evidence["attachments"]["远程测试日志"]["matches"] == ["L1 WARN frame timing"]
+    assert any(launch_path in name and data["matches"] == ["L1 ERROR launch failed"]
+               for name, data in evidence["attachments"].items())
+    assert password.strip() not in json.dumps(model_inputs, ensure_ascii=False)
+    assert password.strip() not in json.dumps(detail, ensure_ascii=False)
+    assert ciphertext.decode("ascii") not in json.dumps(model_inputs, ensure_ascii=False)
+    assert ciphertext.decode("ascii") not in json.dumps(detail, ensure_ascii=False)
+
+    issue_store.issue_action(db, receipt, "approve", "", detail["revision"])
+    with closing(sqlite3.connect(db)) as database:
+        assert database.execute(
+            "SELECT count(*) FROM issue_ssh_credentials WHERE feedback_id=?", (receipt,),
+        ).fetchone() == (0,)
 
 
+@pytest.mark.usefixtures("feedback_key_state")
+def test_saved_ssh_password_is_available_only_on_request_from_local_issue_workspace(tmp_path, monkeypatch):
+    db = tmp_path / "issues.sqlite3"
+    init_database(db)
+    monkeypatch.setenv("ORBBEC_FEEDBACK_DATABASE", str(db))
+    monkeypatch.setattr(issue_worker, "fetch_remote_log", Mock(return_value={}))
+    password = " device test password "
+    key = "45" * 32
+    submission = {
+        "request_id": "f" * 32, "category": "test_issue", "ssh_password": password,
+        "source": {
+            "username": "tester", "port": 2222, "run_id": "test_run",
+            "results_root": "/test/auto_test_ws/results/ui_runs",
+            "host": {"hostname": "camera-test"}, "usb_cameras": [],
+        },
+    }
+    with serve(partial(FeedbackHandler, database=db)) as receiver, serve(UiHandler) as ui:
+        status, response = request(receiver, "POST", REMOTE_ISSUE_PATH, body=json.dumps(submission), headers={
+            "Content-Type": "application/json", "X-Feedback-Tracking": key,
+        })
+        assert status == 201
+        receipt = json.loads(response)["id"]
+        with closing(sqlite3.connect(db)) as database:
+            ciphertext, = database.execute(
+                "SELECT password_ciphertext FROM issue_ssh_credentials WHERE feedback_id=?", (receipt,),
+            ).fetchone()
+        issue_path = f"/api/issues/{receipt}"
+        reveal_path = issue_path + "/ssh-password"
+        status, body = request(ui, "GET", issue_path)
+        assert status == 200 and json.loads(body)["ssh_password_available"] is True
+        assert password.strip().encode() not in body and ciphertext not in body
+        assert request(ui, "GET", reveal_path)[0] == 404
+
+        invalid_headers = (
+            {"Content-Type": "application/json"},
+            {**headers(ui), "Origin": "https://other.test"},
+            {**headers(ui), "Host": "network.test", "Origin": "http://network.test"},
+        )
+        for blocked_headers in invalid_headers:
+            status, body = request(ui, "POST", reveal_path, body="{}", headers=blocked_headers)
+            assert status == 403 and password.strip().encode() not in body
+
+        with closing(HTTPConnection("127.0.0.1", ui, timeout=3)) as connection:
+            connection.request("POST", reveal_path, "{}", headers(ui))
+            with closing(connection.getresponse()) as response:
+                assert response.status == 200
+                assert response.getheader("Cache-Control") == "no-store"
+                assert json.load(response) == {"password": password}
+
+        progress = f"/api/feedback/progress/{receipt}"
+        with closing(HTTPConnection("127.0.0.1", receiver, timeout=3)) as connection:
+            connection.request("POST", progress + "/session", json.dumps({"key": key}), headers(receiver))
+            with closing(connection.getresponse()) as response:
+                assert response.status == 200
+                cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+                response.read()
+        status, body = request(receiver, "GET", progress, headers={"Cookie": cookie})
+        assert status == 200 and "ssh_password_available" not in json.loads(body)
+        assert password.strip().encode() not in body and ciphertext not in body
+        assert request(receiver, "POST", progress + "/ssh-password", body="{}", headers={
+            **headers(receiver), "Cookie": cookie,
+        })[0] == 404
+
+        def analyze(record, start, finish, **kwargs):
+            for step in issue_store.STEPS:
+                start(step, {})
+                finish(step, {})
+            return {"missing_info": []}
+
+        assert process_one(db, analyze=analyze)
+        status, body = request(ui, "GET", issue_path)
+        assert status == 200 and json.loads(body)["status"] == "review"
+        action = {"action": "approve", "expected_revision": json.loads(body)["revision"]}
+        assert request(ui, "POST", issue_path + "/actions", body=json.dumps(action), headers=headers(ui))[0] == 200
+        status, body = request(ui, "GET", issue_path)
+        assert status == 200 and json.loads(body)["ssh_password_available"] is False
+        assert request(ui, "POST", reveal_path, body="{}", headers=headers(ui))[0] == 404
+
+
+@pytest.mark.usefixtures("feedback_key_state")
 @pytest.mark.parametrize(("peer_address", "expected_status"), [
     ("10.1.2.3", HTTPStatus.CREATED),
     ("fd00::1", HTTPStatus.CREATED),
@@ -121,7 +274,7 @@ def test_remote_log_receiver_uses_socket_peer_for_lan_access(tmp_path, monkeypat
     db = tmp_path / "issues.sqlite3"
     init_database(db)
     fetch = Mock(return_value={})
-    monkeypatch.setattr(feedback_server, "fetch_remote_log", fetch)
+    monkeypatch.setattr(issue_worker, "fetch_remote_log", fetch)
 
     def classified_peer_handler(connection, peer, http_server):
         FeedbackHandler(connection, (peer_address, peer[1]), http_server, database=db)
@@ -140,13 +293,14 @@ def test_remote_log_receiver_uses_socket_peer_for_lan_access(tmp_path, monkeypat
         })
     assert status == expected_status
     assert b"test-password" not in response
+    fetch.assert_not_called()
     record = get_feedback_record(db, 1)
     if expected_status == HTTPStatus.CREATED:
+        assert process_one(db, analyze=lambda *args, **kwargs: {"missing_info": ["更多日志"]})
         fetch.assert_called_once_with(peer_address, "tester", 22, "test-password",
                                      "/test/auto_test_ws/results/ui_runs", "test_run")
         assert record["diagnostics"]["ssh"]["host"] == peer_address
     else:
-        fetch.assert_not_called()
         assert record is None
 
 

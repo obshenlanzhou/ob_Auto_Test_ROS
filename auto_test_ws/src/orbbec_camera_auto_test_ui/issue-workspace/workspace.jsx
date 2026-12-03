@@ -839,6 +839,108 @@ function Markdown({ text }) {
   return typeof text === "string" ? <div className="iw-markdown iw-pre" ref={target} /> : <Value value={text} />;
 }
 
+function DevicePassword({ issueId }) {
+  const valueId = useId();
+  const request = useRef(null);
+  const [password, setPassword] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function togglePassword() {
+    if (password !== null) {
+      setPassword(null);
+      return;
+    }
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const payload = await readJson(`/api/issues/${issueId}/ssh-password`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!controller.signal.aborted) {
+        if (typeof payload.password !== "string") throw new Error("未收到设备密码。");
+        setPassword(payload.password);
+      }
+    } catch (exception) {
+      if (!controller.signal.aborted) setError(exception.message || "暂时无法读取设备密码。");
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="iw-device-password" aria-busy={loading}>
+        <div>
+          <strong>SSH 登录密码</strong>
+          <span id={valueId}>
+            {password === null ? <span className="iw-muted">已隐藏</span> : <code>{password}</code>}
+          </span>
+        </div>
+        <button type="button" onClick={togglePassword} disabled={loading} aria-controls={valueId}>
+          {loading ? "正在读取…" : password === null ? "显示密码" : "隐藏密码"}
+        </button>
+      </div>
+      {error && <p className="iw-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+function DeviceDetails({ issue, readOnly }) {
+  const { ssh, host, devices } = issue.diagnostics || {};
+  const facts = [
+    ["设备地址", ssh?.host],
+    ["SSH 用户名", ssh?.username],
+    ["SSH 端口", ssh?.port],
+    ["主机名", host?.hostname],
+    ["操作系统", host?.os],
+    ["系统架构", host?.architecture],
+    ["内核版本", host?.kernel],
+  ].filter(([, value]) => (typeof value === "string" && value.trim()) || typeof value === "number");
+  const cameras = [devices?.usb, devices?.ros2]
+    .flatMap((items) => Array.isArray(items) ? items : [])
+    .map((camera) => [
+      camera?.name || camera?.camera_name || camera?.camera_model,
+      camera?.connection,
+      camera?.pid && `PID ${camera.pid}`,
+      camera?.firmware_version && `固件 ${camera.firmware_version}`,
+    ].filter(Boolean).join(" · "))
+    .filter(Boolean);
+  const canShowPassword = !readOnly && issue.ssh_password_available === true;
+  if (!facts.length && !cameras.length && !canShowPassword) return null;
+
+  return (
+    <section className="iw-device-info" aria-label="设备信息">
+      <h3>设备信息</h3>
+      {facts.length > 0 && (
+        <dl className="iw-device-facts">
+          {facts.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{name.startsWith("SSH") || name === "设备地址" ? <code>{value}</code> : value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {cameras.length > 0 && (
+        <div className="iw-device-cameras">
+          <strong>相机</strong>
+          <ul>{cameras.map((camera, index) => <li key={index}>{camera}</li>)}</ul>
+        </div>
+      )}
+      {canShowPassword && <DevicePassword key={issue.id} issueId={issue.id} />}
+    </section>
+  );
+}
+
 function Attachments({ issue, readOnly }) {
   const data = issue.diagnostics;
   if (!data || !issue.has_diagnostics) return null;
@@ -1357,7 +1459,12 @@ function IssueDetail({ baseUrl, readOnly, onBack, visible }) {
           >
             <summary>原始反馈{issue.has_diagnostics && "与附件"}</summary>
             <p className="iw-pre">{issue.suggestion}</p>
-            {submissionOpen && <Attachments issue={issue} readOnly={readOnly} />}
+            {submissionOpen && (
+              <>
+                <DeviceDetails issue={issue} readOnly={readOnly} />
+                <Attachments issue={issue} readOnly={readOnly} />
+              </>
+            )}
           </details>
           {!!issue.supplements?.length && (
             <details className="iw-submission">

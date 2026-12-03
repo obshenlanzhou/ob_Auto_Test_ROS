@@ -449,6 +449,8 @@ def forward_submission(
                 entry = {"id": result["id"], "category": submission.category}
                 if has_diagnostics:
                     entry["has_diagnostics"] = True
+                if source is not None and type(result.get("remote_log_queued")) is bool:
+                    entry["remote_log_queued"] = result["remote_log_queued"]
                 if source is not None and type(result.get("remote_log_collected")) is bool:
                     entry["remote_log_collected"] = result["remote_log_collected"]
                 if tracking_key and result.get("progress_url") == "/feedback/progress":
@@ -458,11 +460,11 @@ def forward_submission(
             messages = {
                 HTTPStatus.BAD_REQUEST: "反馈服务器未能识别设备或测试任务信息。",
                 HTTPStatus.UNAUTHORIZED: "SSH 登录失败，请检查设备登录密码或 SSH 登录设置。",
-                HTTPStatus.FORBIDDEN: "反馈服务器尚未信任设备的 SSH 主机密钥，请联系管理员。",
+                HTTPStatus.FORBIDDEN: "反馈服务器拒绝了远程日志请求，请联系管理员。",
                 HTTPStatus.NOT_FOUND: "反馈服务器尚未启用自动取日志，请联系管理员。",
                 HTTPStatus.UPGRADE_REQUIRED: "公网反馈地址需要使用 HTTPS 自动取日志。",
                 HTTPStatus.BAD_GATEWAY: "已连接设备，但无法读取测试日志，请检查测试目录和权限。",
-                HTTPStatus.SERVICE_UNAVAILABLE: "反馈服务器暂时无法连接设备或 SSH 取日志服务未就绪。",
+                HTTPStatus.SERVICE_UNAVAILABLE: "反馈服务暂时无法保存设备登录信息，请联系管理员。",
             }
             if response.status in messages:
                 raise FeedbackError(HTTPStatus(response.status), messages[response.status])
