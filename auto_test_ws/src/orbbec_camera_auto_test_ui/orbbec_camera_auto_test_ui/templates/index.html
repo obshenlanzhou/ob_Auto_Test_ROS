@@ -14,6 +14,7 @@
       } catch (_) {}
     </script>
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/issue-workspace.css" />
   </head>
   <body>
     <div class="ambient ambient-one" aria-hidden="true"></div>
@@ -850,27 +851,15 @@
       <div class="feedback-actions">
         <div class="feedback-views" id="feedbackViews" role="group" aria-label="反馈视图" hidden>
           <button type="button" id="showFeedbackForm" aria-pressed="true" aria-controls="feedbackFormView">填写反馈</button>
-          <button type="button" id="showFeedbackInbox" aria-pressed="false" aria-controls="feedbackInbox">查看反馈</button>
+          <button type="button" id="showFeedbackInbox" aria-pressed="false" aria-controls="feedbackInbox">Issue 工作台</button>
         </div>
         <a id="feedbackExternal" href="/feedback" target="_blank" rel="noopener noreferrer">在新页面填写</a>
+        <a id="issueWorkspaceLink" href="/issues" target="_blank" rel="noopener noreferrer" hidden>打开独立工作台</a>
       </div>
       <div id="feedbackFormView">
         <iframe id="feedbackFrame" title="问题反馈表单" referrerpolicy="no-referrer"></iframe>
       </div>
-      <section class="feedback-inbox" id="feedbackInbox" aria-label="收到的反馈" hidden>
-        <div class="feedback-inbox-toolbar">
-          <p class="field-note" id="feedbackInboxStatus" role="status"></p>
-          <button type="button" class="ghost" id="refreshFeedbackInbox">刷新</button>
-        </div>
-        <p class="feedback-inbox-empty" id="feedbackInboxEmpty" role="status" hidden>暂未收到反馈</p>
-        <div class="feedback-inbox-table" id="feedbackInboxTable" hidden>
-          <div class="feedback-record-row feedback-inbox-columns" aria-hidden="true">
-            <span>编号与标题</span><span>反馈类型</span><span>提交时间</span>
-          </div>
-          <ul class="feedback-inbox-list" id="feedbackInboxList"></ul>
-        </div>
-        <button type="button" class="ghost" id="olderFeedback" hidden>加载更早的反馈</button>
-      </section>
+      <section id="feedbackInbox" aria-label="AI Issue 处理工作台" hidden></section>
     </dialog>
 
     <dialog class="exit-code-dialog device-info-dialog" id="deviceInfoDialog" aria-labelledby="deviceInfoDialogTitle">

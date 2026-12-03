@@ -48,11 +48,12 @@ from .wall_e_config import model_configured
 from .wall_e_gateway import INSTALL_HINT, runtime_available
 from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
-    CAPTURE_PATH, INBOX_PAGE_SIZE, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS,
-    TASK_SUMMARY_PATH, FeedbackError, default_database, forward_submission, get_feedback_diagnostics,
-    get_feedback_record, list_feedback, read_feedback_json, read_field, read_submission,
+    CAPTURE_PATH, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS, TASK_SUMMARY_PATH,
+    FeedbackError, default_database, feedback_inbox_page, feedback_workflow, forward_submission,
+    get_feedback_diagnostics, get_feedback_record, read_feedback_json, read_field, read_submission,
 )
 from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info
+from .issue_http import ISSUES_PATH, TRACKING_HEADER, serve_issue_request, tracking_key
 from .file_preview import (
     PREVIEW_BYTES,
     read_event_tail,
@@ -639,7 +640,8 @@ class UiHandler(BaseHTTPRequestHandler):
         if parsed.path == PET_SPRITE_PATH and self._local_agent_pet() is None:
             self.send_response(HTTPStatus.NOT_FOUND)
             self.end_headers()
-        elif parsed.path in {"/", "/feedback"} or parsed.path.startswith("/static/"):
+        elif (parsed.path in {"/", "/feedback"} or parsed.path == "/issues" and self._feedback_local_client()
+              or parsed.path.startswith("/static/")):
             self.send_response(HTTPStatus.OK)
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -738,14 +740,17 @@ class UiHandler(BaseHTTPRequestHandler):
                 result = collect_answer(events)
             self._send_json(result)
 
-    def _send_feedback_inbox(self, cursor: str | None) -> None:
+    def _feedback_inbox_database(self) -> Path:
         if not self._feedback_local_client():
-            self._send_json({"error": "请在反馈服务器的本机 Web UI 查看。"}, status=HTTPStatus.FORBIDDEN)
-            return
+            raise FeedbackError(HTTPStatus.FORBIDDEN, "请在反馈服务器的本机 Web UI 操作。")
         path = default_database()
         if not path.is_file():
-            self._send_json({"error": "本机尚未创建反馈数据库。"}, status=HTTPStatus.NOT_FOUND)
-            return
+            raise FeedbackError(HTTPStatus.NOT_FOUND, "本机尚未创建反馈数据库。")
+        return path
+
+    def _send_feedback_inbox(self, query: dict) -> None:
+        path = self._feedback_inbox_database()
+        cursor = (query.get("before") or [None])[0]
         try:
             before = int(cursor) if cursor is not None else None
             if before is not None and not 0 < before < 2**63:
@@ -755,14 +760,23 @@ class UiHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            rows = list(list_feedback(path, before=before, limit=INBOX_PAGE_SIZE + 1))
+            page = feedback_inbox_page(path, before=before, status=(query.get("status") or [None])[0],
+                                       overview=query.get("overview") == ["1"])
         except sqlite3.Error as exc:
             self.log_error("Could not read feedback: %s", exc)
-            self._send_json({"error": "暂时无法读取反馈，请刷新重试。"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
-            return
-        page = rows[:INBOX_PAGE_SIZE]
-        next_before = page[-1]["id"] if len(rows) > INBOX_PAGE_SIZE else None
-        self._send_json({"entries": page, "next_before": next_before})
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取反馈，请刷新重试。") from exc
+        self._send_json(page)
+
+    def _send_feedback_workflow(self, receipt: int) -> None:
+        path = self._feedback_inbox_database()
+        if not 0 < receipt < 2**63:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈编号无效。")
+        try:
+            workflow = feedback_workflow(path, receipt)
+        except sqlite3.Error as exc:
+            self.log_error("Could not access feedback workflow: %s", exc)
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法访问反馈处理记录，请稍后重试。") from exc
+        self._send_json(workflow)
 
     def _download_feedback_diagnostics(self, receipt: int, attachment: str) -> None:
         if not self._feedback_local_client():
@@ -797,10 +811,16 @@ class UiHandler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self._send_bytes(_read_asset("templates/index.html"), content_type="text/html")
+            elif path == "/issues" and self._feedback_local_client():
+                self._send_bytes(_read_asset("templates/issue_workspace.html"), content_type="text/html; charset=utf-8")
             elif path == "/feedback":
                 self._send_bytes(_read_asset("templates/feedback.html"), content_type="text/html; charset=utf-8")
             elif path == INBOX_PATH:
-                self._send_feedback_inbox((query.get("before") or [None])[0])
+                self._send_feedback_inbox(query)
+            elif path == ISSUES_PATH or path.startswith(ISSUES_PATH + "/"):
+                serve_issue_request(self, self._feedback_inbox_database(), path, query, self._send_json, reporter=False)
+            elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/workflow", path):
+                self._send_feedback_workflow(int(match[1]))
             elif path == CONVERSATIONS_PATH:
                 self._agent_conversations()
             elif path.startswith(f"{CONVERSATIONS_PATH}/"):
@@ -889,6 +909,12 @@ class UiHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         try:
+            if parsed.path.startswith(ISSUES_PATH + "/"):
+                serve_issue_request(self, self._feedback_inbox_database(), parsed.path, {}, self._send_json, reporter=False)
+                return
+            if match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/workflow", parsed.path):
+                self._feedback_inbox_database()
+                raise FeedbackError(HTTPStatus.GONE, "请在 Agent 问题处理中心审核分析结果。")
             if parsed.path == CONVERSATIONS_PATH:
                 self._agent_conversations(create=True)
                 return
@@ -897,10 +923,8 @@ class UiHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path in SUBMISSION_PATHS:
                 submission = read_submission(self, require_origin=True)
-                receipt = forward_submission(submission)
-                entry = {"id": receipt, "category": submission.category}
-                if submission.diagnostics is not None:
-                    entry["has_diagnostics"] = True
+                key = self.headers.get(TRACKING_HEADER, "")
+                entry = forward_submission(submission, tracking_key(key) if key else "")
                 self._send_json(entry, status=HTTPStatus.CREATED)
                 return
             if parsed.path == CAPTURE_PATH:

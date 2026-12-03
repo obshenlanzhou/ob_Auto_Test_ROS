@@ -3539,175 +3539,27 @@ async function loadRunDetail(runId) {
   }
 }
 
-function feedbackAttachmentPreview({ id, label, href, filename, render }) {
-  const attachment = document.createElement("div");
-  const row = document.createElement("div");
-  const name = document.createElement("strong");
-  const icon = document.createElement("span");
-  const actions = document.createElement("div");
-  const toggle = document.createElement("button");
-  const download = document.createElement("a");
-  const preview = document.createElement("div");
+let unmountIssueWorkspace;
+let feedbackViewVersion = 0;
 
-  attachment.className = "feedback-attachment";
-  row.className = "feedback-attachment-row";
-  name.className = "feedback-attachment-name";
-  name.textContent = label;
-  icon.className = "feedback-attachment-icon";
-  icon.setAttribute("aria-hidden", "true");
-  name.prepend(icon);
-  actions.className = "feedback-attachment-actions";
-  toggle.type = "button";
-  toggle.textContent = "查看";
-  toggle.setAttribute("aria-label", `查看 ${label}`);
-  toggle.setAttribute("aria-controls", id);
-  toggle.setAttribute("aria-expanded", "false");
-  download.href = href;
-  download.download = filename;
-  download.textContent = "下载";
-  download.setAttribute("aria-label", `下载 ${label}`);
-  preview.id = id;
-  preview.className = "feedback-attachment-preview";
-  preview.hidden = true;
-  preview.tabIndex = 0;
-  preview.setAttribute("role", "region");
-  preview.setAttribute("aria-label", label);
-
-  toggle.addEventListener("click", () => {
-    const opened = preview.hidden;
-    if (opened && !preview.firstChild) preview.append(render());
-    preview.hidden = !opened;
-    toggle.textContent = opened ? "收起" : "查看";
-    toggle.setAttribute("aria-label", `${toggle.textContent} ${label}`);
-    toggle.setAttribute("aria-expanded", String(opened));
-  });
-  actions.append(toggle, download);
-  row.append(name, actions);
-  attachment.append(row, preview);
-  return attachment;
+function closeIssueWorkspace() {
+  ++feedbackViewVersion;
+  unmountIssueWorkspace?.();
+  unmountIssueWorkspace = null;
 }
 
-function feedbackRecordMetadata(label, value) {
-  const item = document.createElement("div");
-  const term = document.createElement("dt");
-  const description = document.createElement("dd");
-  const text = document.createElement("code");
-  term.textContent = label;
-  text.textContent = value;
-  description.append(text);
-  item.append(term, description);
-  return item;
-}
-
-function feedbackInboxRow(entry) {
-  const item = document.createElement("li");
-  const record = document.createElement("details");
-  const row = document.createElement("summary");
-  const subject = document.createElement("span");
-  const receipt = document.createElement("span");
-  const title = document.createElement("strong");
-  const category = document.createElement("span");
-  const receivedAt = document.createElement("time");
-  const detail = document.createElement("div");
-  const suggestion = document.createElement("p");
-  const isTestIssue = entry.category === "test_issue";
-  row.className = "feedback-record-row";
-  subject.className = "feedback-record-subject";
-  receipt.className = "feedback-record-id";
-  receipt.textContent = `#${entry.id}`;
-  title.textContent = entry.title;
-  subject.append(receipt, title);
-  category.className = isTestIssue ? "feedback-kind feedback-kind-issue" : "feedback-kind";
-  category.textContent = isTestIssue ? "测试问题反馈" : "工具优化建议";
-  receivedAt.dateTime = entry.received_at;
-  receivedAt.textContent = new Date(entry.received_at).toLocaleString("zh-CN", { hour12: false });
-  row.append(subject, category, receivedAt);
-  detail.className = "feedback-record-detail";
-  suggestion.className = "feedback-record-text";
-  suggestion.textContent = entry.suggestion;
-  detail.append(suggestion);
-  record.append(row, detail);
-  if (entry.has_diagnostics) {
-    const attachments = document.createElement("div");
-    attachments.className = "feedback-record-attachments";
-    const endpoint = `/api/feedback/inbox/${encodeURIComponent(entry.id)}`;
-    const status = document.createElement("p");
-    status.className = "field-note";
-    status.setAttribute("role", "status");
-    attachments.append(status);
-    detail.append(attachments);
-    record.addEventListener("toggle", async () => {
-      if (!record.open || attachments.dataset.loaded) return;
-      attachments.dataset.loaded = "true";
-      status.textContent = "正在读取附件…";
-      try {
-        const payload = await api(`${endpoint}/diagnostics`);
-        const { diagnostics } = payload;
-        const files = document.createElement("div");
-        files.className = "feedback-attachment-list";
-        if (diagnostics.schema_version === 2) {
-          const metadata = document.createElement("dl");
-          metadata.className = "feedback-record-metadata";
-          if (diagnostics.task) {
-            metadata.append(feedbackRecordMetadata("测试任务", diagnostics.task.run_id));
-          }
-          if (diagnostics.ssh) {
-            const { host, username, port } = diagnostics.ssh;
-            metadata.append(feedbackRecordMetadata("SSH", `ssh -p ${port} ${username}@${host}`));
-          }
-          if (metadata.childElementCount) attachments.append(metadata);
-          if (diagnostics.summary) {
-            files.append(feedbackAttachmentPreview({
-              id: `feedback-summary-${entry.id}`,
-              label: "summary.md",
-              href: `${endpoint}/summary.md`,
-              filename: "summary.md",
-              render: () => feedbackReportPreview(diagnostics.summary.content),
-            }));
-          }
-        }
-        files.append(feedbackAttachmentPreview({
-          id: `feedback-json-${entry.id}`,
-          label: "反馈 JSON",
-          href: `${endpoint}/diagnostics`,
-          filename: `feedback-${entry.id}.json`,
-          render: () => feedbackPreviewText(JSON.stringify(payload, null, 2)),
-        }));
-        attachments.append(files);
-        status.textContent = "";
-      } catch {
-        delete attachments.dataset.loaded;
-        status.textContent = "读取附件失败，请收起记录后重新展开。";
-      }
-    });
-  }
-  item.append(record);
-  return item;
-}
-
-async function loadFeedbackInbox(before = "") {
-  const list = $("feedbackInboxList");
-  const status = $("feedbackInboxStatus");
-  const refresh = $("refreshFeedbackInbox");
-  const older = $("olderFeedback");
-  if (refresh.disabled) return;
-  refresh.disabled = older.disabled = true;
-  status.textContent = "正在读取反馈…";
+async function openIssueWorkspace() {
+  closeIssueWorkspace();
+  const version = feedbackViewVersion;
+  const container = $("feedbackInbox");
+  container.textContent = "正在加载 Issue 工作台…";
   try {
-    const path = before ? `/api/feedback/inbox?before=${encodeURIComponent(before)}` : "/api/feedback/inbox";
-    const { entries, next_before: nextBefore } = await api(path);
-    const rows = entries.map(feedbackInboxRow);
-    if (before) list.append(...rows);
-    else list.replaceChildren(...rows);
-    older.hidden = nextBefore === null;
-    older.dataset.before = nextBefore ?? "";
-    $("feedbackInboxTable").hidden = list.childElementCount === 0;
-    $("feedbackInboxEmpty").hidden = list.childElementCount > 0;
-    status.textContent = list.childElementCount ? `已加载 ${list.childElementCount} 条反馈` : "";
+    const { mountIssueWorkspace } = await import("/static/issue-workspace.js");
+    if (version !== feedbackViewVersion) return;
+    container.replaceChildren();
+    unmountIssueWorkspace = mountIssueWorkspace(container);
   } catch (error) {
-    status.textContent = error.message || "读取反馈失败，请重试。";
-  } finally {
-    refresh.disabled = older.disabled = false;
+    if (version === feedbackViewVersion) container.textContent = `工作台加载失败，请重新打开。 ${error.message}`;
   }
 }
 
@@ -3720,11 +3572,13 @@ function showFeedbackView(showInbox) {
   $("feedbackInbox").hidden = !showInbox;
   $("feedbackFormView").hidden = showInbox;
   $("feedbackExternal").hidden = showInbox;
+  $("issueWorkspaceLink").hidden = !showInbox;
   $("showFeedbackInbox").setAttribute("aria-pressed", String(showInbox));
   $("showFeedbackForm").setAttribute("aria-pressed", String(!showInbox));
   if (showInbox) {
-    loadFeedbackInbox();
+    openIssueWorkspace();
   } else {
+    closeIssueWorkspace();
     const frame = $("feedbackFrame");
     if (!frame.hasAttribute("src")) frame.src = $("feedbackExternal").href;
     else frame.contentWindow?.postMessage("orbbec-feedback-opened", window.location.origin);
@@ -4337,8 +4191,7 @@ async function init() {
   });
   $("showFeedbackForm").addEventListener("click", () => showFeedbackView(false));
   $("showFeedbackInbox").addEventListener("click", () => showFeedbackView(true));
-  $("refreshFeedbackInbox").addEventListener("click", () => loadFeedbackInbox());
-  $("olderFeedback").addEventListener("click", () => loadFeedbackInbox($("olderFeedback").dataset.before));
+  $("feedbackDialog").addEventListener("close", closeIssueWorkspace);
   $("showToolUpdate").addEventListener("click", () => {
     $("toolUpdateDialog").showModal();
     toolUpdate("open");

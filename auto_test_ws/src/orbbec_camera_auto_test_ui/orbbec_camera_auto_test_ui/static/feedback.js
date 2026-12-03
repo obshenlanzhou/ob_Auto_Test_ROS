@@ -21,6 +21,11 @@ let attempt;
 let summary;
 let selectedTask;
 let loadingTasks = false;
+let issueLog;
+const logInput = document.getElementById("issueLog");
+const removeLog = document.getElementById("removeLog");
+const logStatus = document.getElementById("logStatus");
+const progressLink = document.getElementById("progressLink");
 
 document.documentElement.classList.toggle("embedded", window.parent !== window);
 
@@ -98,7 +103,7 @@ function setSummary(value) {
 }
 
 function setBusy(busy) {
-  for (const field of [button, getSsh, sshHost, sshUser, sshPort, task, report, summaryFile, removeSummary]) {
+  for (const field of [button, getSsh, sshHost, sshUser, sshPort, task, report, summaryFile, removeSummary, logInput, removeLog]) {
     field.disabled = busy;
   }
 }
@@ -189,6 +194,34 @@ summaryFile.addEventListener("change", async () => {
 
 removeSummary.addEventListener("click", () => setSummary(undefined));
 
+function clearLog() {
+  issueLog = undefined;
+  logInput.value = "";
+  removeLog.hidden = true;
+  logStatus.textContent = "可附一份 UTF-8 编码的 .log 或 .txt 文件，最大 256 KiB。";
+}
+
+removeLog.addEventListener("click", clearLog);
+logInput.addEventListener("change", async () => {
+  const file = logInput.files[0];
+  if (!file || button.disabled) return;
+  clearLog();
+  setBusy(true);
+  try {
+    if (!/\.(log|txt)$/i.test(file.name)) throw new Error("请选择 .log 或 .txt 日志。");
+    if (file.size > 256 * 1024) throw new Error("日志超过 256 KiB，请选择相关日志片段。");
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    if (!content.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(content)) throw new Error("日志必须是非空的 UTF-8 文本。");
+    issueLog = { filename: file.name, content };
+    logStatus.textContent = `已附上 ${file.name} · ${Math.ceil(file.size / 1024)} KiB`;
+    removeLog.hidden = false;
+  } catch (error) {
+    logStatus.textContent = error instanceof TypeError ? "日志必须使用 UTF-8 编码。" : error.message;
+  } finally {
+    setBusy(false);
+  }
+});
+
 function issueDetails() {
   const host = sshHost.value.trim().replace(/^\[([^\]]+)\]$/, "$1");
   const username = sshUser.value.trim();
@@ -202,6 +235,7 @@ function issueDetails() {
   }
   if (selectedTask) details.task = selectedTask;
   if (summary) details.summary = summary;
+  if (issueLog) details.log = issueLog;
   return Object.keys(details).length > 1 ? details : undefined;
 }
 
@@ -235,16 +269,17 @@ form.addEventListener("submit", async (event) => {
   if (attempt?.content !== requestContent) {
     const id = Array.from(crypto.getRandomValues(new Uint32Array(4)),
       (part) => part.toString(16).padStart(8, "0")).join("");
-    attempt = { content: requestContent, id };
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
+    attempt = { content: requestContent, id, key };
   }
   setBusy(true);
   showStatus("正在提交反馈…", "pending");
   try {
     let path = data.category === "test_issue" ? "/api/feedback/test-issue" : "/api/feedback";
-    if (attachment) path += "/diagnostics";
+    if (attachment) path += attachment.log ? "/log" : "/diagnostics";
     const response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Feedback-Tracking": attempt.key },
       body: JSON.stringify({ ...data, request_id: attempt.id }),
     });
     const result = await response.json();
@@ -268,8 +303,18 @@ form.addEventListener("submit", async (event) => {
       reportChoice.hidden = true;
       sshStatus.textContent = "";
       setSummary(undefined);
+      clearLog();
       updatePrompt();
       updateLength();
+    }
+    progressLink.hidden = !result.progress_url;
+    if (result.progress_url) {
+      const link = new URL(result.progress_url, location.href);
+      if (["http:", "https:"].includes(link.protocol)) {
+        link.hash = result.id + "." + attempt.key;
+        progressLink.href = link.href;
+        progressLink.textContent = `查看 #${result.id} 的 Agent 处理进度`;
+      }
     }
     attempt = undefined;
     showStatus(`反馈已保存，编号 #${result.id}。`, "saved");

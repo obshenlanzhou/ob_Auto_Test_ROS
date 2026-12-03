@@ -193,3 +193,100 @@ button:disabled { opacity: .64; cursor: wait; }
   .feedback-ssh-fields { grid-template-columns: minmax(0, 2fr) minmax(72px, 1fr); }
   .feedback-ssh-fields label:first-child { grid-column: 1 / -1; }
 }
+
+#progressLink { color: var(--primary-text); font-weight: 650; }
+
+.issue-shell {
+  --page: #f3f6f8;
+  --text: #142c37;
+  --muted: #566974;
+  --line: #d8e1e5;
+  --surface-solid: #fff;
+  --surface-soft: #f3f6f8;
+  --primary: #087a77;
+  --primary-bright: #087a77;
+  --primary-soft: #e5f3f1;
+  --shell-button: #142c37;
+  --shell-button-text: white;
+  --shell-gutter: clamp(16px, 3vw, 44px);
+  min-height: 100vh;
+  padding: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: "DM Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.issue-shell-bar, .issue-shell-main {
+  width: min(1420px, calc(100% - 2 * var(--shell-gutter)));
+  margin-inline: auto;
+}
+.issue-shell-header { background: var(--surface-solid); border-bottom: 1px solid var(--line); }
+.issue-shell-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; }
+.issue-shell-title { margin: 0; font: inherit; }
+.issue-shell-brand { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; }
+.issue-shell-mark { display: inline-flex; width: 38px; height: 25px; overflow: hidden; align-items: flex-start; }
+.issue-shell-mark img { display: block; width: 100%; height: auto; transform: translateY(-3px); }
+.issue-shell-wordmark { font-size: 20px; font-weight: 750; line-height: 1; letter-spacing: .025em; }
+.issue-shell-module { margin-left: 10px; padding-left: 16px; border-left: 1px solid var(--line); font-size: 15px; font-weight: 650; line-height: 1.35; }
+.issue-shell-brand[href]:hover .issue-shell-module { color: var(--primary); }
+.issue-shell-submit, .issue-shell-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--shell-button);
+  color: var(--shell-button-text);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.issue-shell-submit > span { font-size: 17px; line-height: 1; }
+.issue-shell-submit:hover { background: var(--primary); color: #fff; }
+.issue-shell-skip { position: fixed; top: 8px; left: var(--shell-gutter); z-index: 10; transform: translateY(calc(-100% - 16px)); }
+.issue-shell-skip:focus-visible { transform: none; }
+.issue-shell-main { padding-block: clamp(20px, 2.4vw, 36px) 40px; }
+.issue-shell .issue-workspace { padding: 0; background: transparent; }
+.issue-shell-status {
+  margin: 0;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--primary);
+  border-radius: 9px;
+  background: var(--surface-solid);
+  color: var(--muted);
+}
+.issue-shell-status[data-state="error"] { border-left-color: var(--error); color: var(--text); }
+
+@media (max-width: 540px) {
+  .issue-shell-bar { min-height: 56px; gap: 8px; }
+  .issue-shell-brand { gap: 4px; }
+  .issue-shell-mark { width: 28px; height: 19px; }
+  .issue-shell-mark img { transform: translateY(-2px); }
+  .issue-shell-wordmark { font-size: 16px; }
+  .issue-shell-module { margin-left: 5px; padding-left: 9px; font-size: 13px; }
+  .issue-shell-submit { padding: 7px 11px; font-size: 13px; }
+}
+
+@media (prefers-color-scheme: dark) {
+  .issue-shell {
+    --page: #101b22;
+    --text: #ecf3f5;
+    --muted: #afbec7;
+    --line: #344651;
+    --surface-solid: #182730;
+    --surface-soft: #15232c;
+    --primary: #64ccc2;
+    --primary-bright: #64ccc2;
+    --primary-soft: #183f40;
+    --shell-button: #d4eeeb;
+    --shell-button-text: #132e33;
+  }
+  .issue-shell-submit:hover { color: var(--shell-button-text); }
+  .issue-shell-mark img { filter: brightness(1.65); }
+}

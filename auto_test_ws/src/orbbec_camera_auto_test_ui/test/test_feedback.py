@@ -532,6 +532,30 @@ def test_existing_database_keeps_feedback_and_adds_default_category(tmp_path):
         assert connection.execute("SELECT id, category FROM feedback").fetchall() == [(12, DEFAULT_CATEGORY)]
 
 
+def test_legacy_workflow_history_readable_after_manual_writes_retire(tmp_path, monkeypatch):
+    path = tmp_path / "legacy.sqlite3"
+    init_database(path)
+    monkeypatch.setenv("ORBBEC_FEEDBACK_DATABASE", str(path))
+    receipt = save_submission(path, feedback.FeedbackSubmission("c" * 32, "测试异常", "无数据", "test_issue"))
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("""CREATE TABLE feedback_workflow_events (feedback_id INTEGER, revision INTEGER,
+                      status TEXT, note TEXT, created_at TEXT)""")
+        db.execute("INSERT INTO feedback_workflow_events VALUES (?, 1, 'blocked', '等待测试机', '2020-01-03T00:00:00Z')",
+                   (receipt,))
+    route = f"{INBOX_PATH}/{receipt}/workflow"
+    with serve(UiHandler) as ui:
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
+        status, payload = request(ui, "GET", route)
+        assert status == 200
+        flow = json.loads(payload)
+        assert flow["status"] == "blocked"
+        assert flow["events"][-1] == {"status": "blocked", "note": "等待测试机", "created_at": "2020-01-03T00:00:00Z"}
+        assert request(ui, "GET", route, headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+        change = json.dumps({"expected_revision": 1, "status": "in_progress", "note": "重新处理"})
+        assert request(ui, "POST", route, body=change, headers=headers)[0] == 410
+        assert json.loads(request(ui, "GET", route)[1]) == flow
+
+
 def test_capture_and_attach_historical_diagnostics_with_private_download(tmp_path, monkeypatch):
     database = tmp_path / "feedback.sqlite3"
     init_database(database)

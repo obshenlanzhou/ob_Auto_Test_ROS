@@ -15,8 +15,8 @@
       <fieldset>
         <legend>反馈类型</legend>
         <div class="feedback-options">
-          <label><input type="radio" name="category" value="tool_suggestion" checked>工具优化建议</label>
-          <label><input type="radio" name="category" value="test_issue">测试问题反馈</label>
+          <label><input type="radio" name="category" value="test_issue" checked>测试问题反馈</label>
+          <label><input type="radio" name="category" value="tool_suggestion">工具优化建议</label>
         </div>
       </fieldset>
       <div class="feedback-field">
@@ -31,6 +31,11 @@
         <textarea id="feedbackDescription" name="suggestion" rows="4" maxlength="1500" placeholder="请描述希望改进的功能和使用场景。" required></textarea>
       </div>
       <section class="feedback-diagnostics" id="feedbackDiagnostics" aria-labelledby="diagnosticsHeading" hidden>
+        <div class="diagnostics-actions">
+          <label class="diagnostics-import"><span>上传问题日志</span><input type="file" id="issueLog" accept=".log,.txt,text/plain"></label>
+          <button type="button" id="removeLog" hidden>移除日志</button>
+        </div>
+        <p class="diagnostics-status" id="logStatus" role="status">可附一份 UTF-8 编码的 .log 或 .txt 文件，最大 256 KiB。</p>
         <div class="diagnostics-heading" id="diagnosticsHeading">
           <div>设备 SSH 信息 <span>选填</span></div>
           <button type="button" id="getSsh" hidden>获取本机 SSH 信息</button>
@@ -61,10 +66,12 @@
           <pre id="summaryText"></pre>
         </details>
       </section>
+      <p class="diagnostics-status">提交后，Agent 会读取问题描述和附件，通过已配置的模型服务分析并生成回复草稿。</p>
       <div class="feedback-footer">
         <p id="status" role="status"></p>
         <button id="submit" type="submit">提交反馈</button>
       </div>
+      <a id="progressLink" target="_blank" rel="noopener noreferrer" hidden>查看此问题的 Agent 处理进度</a>
     </form>
   </main>
 </body>
