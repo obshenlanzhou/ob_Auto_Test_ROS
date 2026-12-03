@@ -5,11 +5,9 @@ const category = form.elements.namedItem("category");
 const suggestion = form.elements.namedItem("suggestion");
 const length = document.getElementById("feedbackLength");
 const diagnosticsSection = document.getElementById("feedbackDiagnostics");
-const getSsh = document.getElementById("getSsh");
-const sshHost = document.getElementById("sshHost");
-const sshUser = document.getElementById("sshUser");
-const sshPort = document.getElementById("sshPort");
-const sshStatus = document.getElementById("sshStatus");
+const autoSsh = document.body.hasAttribute("data-auto-ssh");
+const sshSection = document.getElementById("feedbackSsh");
+const sshPassword = document.getElementById("sshPassword");
 const task = document.getElementById("feedbackTask");
 const report = document.getElementById("feedbackReport");
 const reportChoice = document.getElementById("reportChoice");
@@ -31,10 +29,10 @@ document.documentElement.classList.toggle("embedded", window.parent !== window);
 
 function updatePrompt() {
   const testIssue = category.value === "test_issue";
-  suggestion.placeholder = testIssue
-    ? "请描述测试项目、复现步骤、实际结果和预期结果。"
-    : "请描述希望改进的功能和使用场景。";
   diagnosticsSection.hidden = !testIssue;
+  sshSection.hidden = !(testIssue && autoSsh);
+  sshPassword.required = !sshSection.hidden;
+  if (sshSection.hidden) clearPassword();
   window.frameElement?.classList.toggle("feedback-frame-extended", testIssue);
   if (testIssue) loadTestTasks();
 }
@@ -78,9 +76,8 @@ async function loadTestTasks() {
       if (!existing && !summary) await selectTask();
     }
     document.getElementById("taskControls").hidden = false;
-    getSsh.hidden = false;
   } catch {
-    // The standalone LAN form accepts a manually supplied report and SSH address.
+    // The standalone form accepts uploaded files when test tasks are unavailable.
   } finally {
     loadingTasks = false;
   }
@@ -103,30 +100,20 @@ function setSummary(value) {
 }
 
 function setBusy(busy) {
-  for (const field of [button, getSsh, sshHost, sshUser, sshPort, task, report, summaryFile, removeSummary, logInput, removeLog]) {
+  for (const field of [button, sshPassword, task, report, summaryFile, removeSummary, logInput, removeLog]) {
     field.disabled = busy;
   }
 }
 
-getSsh.addEventListener("click", async () => {
-  if (button.disabled) return;
-  setBusy(true);
-  sshStatus.textContent = "正在读取本机 SSH 信息…";
-  try {
-    const info = await requestJson("/api/feedback/ssh");
-    sshHost.value = info.host;
-    sshUser.value = info.username;
-    sshPort.value = info.port;
-    const addresses = [...new Set([info.hostname, ...info.addresses])];
-    document.getElementById("sshAddresses").replaceChildren(...addresses.map(address => new Option(address)));
-    sshStatus.textContent = info.port_detected ? `已获取 ${info.hostname} 的 SSH 信息，可按实际连接方式修改。`
-      : `已读取 ${info.hostname}，请确认 SSH 端口。`;
-  } catch (error) {
-    sshStatus.textContent = error.message || "无法读取 SSH 信息，可手动填写。";
-  } finally {
-    setBusy(false);
+function clearPassword() {
+  if (sshPassword.value) {
+    sshPassword.value = "";
+    attempt = undefined;
   }
-});
+}
+
+sshPassword.addEventListener("input", () => { attempt = undefined; });
+window.addEventListener("pagehide", clearPassword);
 
 async function selectTask() {
   if (button.disabled) return;
@@ -198,7 +185,7 @@ function clearLog() {
   issueLog = undefined;
   logInput.value = "";
   removeLog.hidden = true;
-  logStatus.textContent = "可附一份 UTF-8 编码的 .log 或 .txt 文件，最大 256 KiB。";
+  logStatus.textContent = ".log 或 .txt，UTF-8 编码，最大 256 KiB。";
 }
 
 removeLog.addEventListener("click", clearLog);
@@ -223,16 +210,7 @@ logInput.addEventListener("change", async () => {
 });
 
 function issueDetails() {
-  const host = sshHost.value.trim().replace(/^\[([^\]]+)\]$/, "$1");
-  const username = sshUser.value.trim();
-  const port = sshPort.value.trim();
   const details = { schema_version: 2 };
-  if (host || username || (port && port !== "22")) {
-    if (!host || !username || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
-      throw new Error("请填写有效的 SSH 地址、用户名和端口。");
-    }
-    details.ssh = { host, username, port: Number(port) };
-  }
   if (selectedTask) details.task = selectedTask;
   if (summary) details.summary = summary;
   if (issueLog) details.log = issueLog;
@@ -240,8 +218,9 @@ function issueDetails() {
 }
 
 window.addEventListener("message", (event) => {
-  if (event.source === window.parent && event.origin === window.location.origin
-      && event.data === "orbbec-feedback-opened" && category.value === "test_issue") loadTestTasks();
+  if (event.source !== window.parent || event.origin !== window.location.origin) return;
+  if (event.data === "orbbec-feedback-opened" && category.value === "test_issue") loadTestTasks();
+  if (event.data === "orbbec-feedback-hidden") clearPassword();
 });
 
 form.addEventListener("change", (event) => {
@@ -257,13 +236,8 @@ form.addEventListener("submit", async (event) => {
 
   const data = Object.fromEntries(new FormData(form));
   const content = JSON.stringify(data);
-  let attachment;
-  try {
-    if (data.category === "test_issue") attachment = issueDetails();
-  } catch (error) {
-    showStatus(error.message, "error");
-    return;
-  }
+  const testIssue = data.category === "test_issue";
+  const attachment = testIssue ? issueDetails() : undefined;
   if (attachment) data.diagnostics = attachment;
   const requestContent = JSON.stringify(data);
   if (attempt?.content !== requestContent) {
@@ -272,15 +246,21 @@ form.addEventListener("submit", async (event) => {
     const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
     attempt = { content: requestContent, id, key };
   }
+  const { id, key } = attempt;
   setBusy(true);
   showStatus("正在提交反馈…", "pending");
   try {
-    let path = data.category === "test_issue" ? "/api/feedback/test-issue" : "/api/feedback";
-    if (attachment) path += attachment.log ? "/log" : "/diagnostics";
+    const remoteLog = testIssue && autoSsh;
+    let path = "/api/feedback";
+    if (testIssue) {
+      path += "/test-issue";
+      if (remoteLog) path += "/remote-log";
+      else if (attachment) path += attachment.log ? "/log" : "/diagnostics";
+    }
     const response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Feedback-Tracking": attempt.key },
-      body: JSON.stringify({ ...data, request_id: attempt.id }),
+      headers: { "Content-Type": "application/json", "X-Feedback-Tracking": key },
+      body: JSON.stringify({ ...data, ...(remoteLog && { ssh_password: sshPassword.value }), request_id: id }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -297,11 +277,12 @@ form.addEventListener("submit", async (event) => {
       showStatus("接收端未确认保存附件，请联系反馈服务器管理员。", "error");
       return;
     }
+    clearPassword();
     if (JSON.stringify(Object.fromEntries(new FormData(form))) === content) {
       form.reset();
       selectedTask = undefined;
       reportChoice.hidden = true;
-      sshStatus.textContent = "";
+      diagnosticsSection.open = false;
       setSummary(undefined);
       clearLog();
       updatePrompt();
@@ -311,13 +292,14 @@ form.addEventListener("submit", async (event) => {
     if (result.progress_url) {
       const link = new URL(result.progress_url, location.href);
       if (["http:", "https:"].includes(link.protocol)) {
-        link.hash = result.id + "." + attempt.key;
+        link.hash = result.id + "." + key;
         progressLink.href = link.href;
         progressLink.textContent = `查看 #${result.id} 的 Agent 处理进度`;
       }
     }
     attempt = undefined;
-    showStatus(`反馈已保存，编号 #${result.id}。`, "saved");
+    const notice = remoteLog && result.remote_log_collected === false ? "设备上暂未找到测试日志。" : "";
+    showStatus(`反馈已保存，编号 #${result.id}。${notice}`, "saved");
   } catch {
     showStatus("暂时无法确认提交结果，请稍后重试。", "error");
   } finally {

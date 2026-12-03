@@ -1,23 +1,30 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sqlite3
+import ssl
 import threading
 from contextlib import closing
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from ipaddress import ip_address
+from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, urlsplit
 
 from .customer_portal import serve_customer_request
 from .issue_http import PROGRESS_PATH, TRACKING_HEADER, bind_receipt, serve_issue_request, tracking_key
 from .issue_store import init_issue_schema
 from .feedback import (
-    DEFAULT_CATEGORY, DEFAULT_PORT, IO_TIMEOUT, SUBMISSION_PATHS, FeedbackError, FeedbackSubmission,
-    default_database, encode_diagnostics, feedback_columns, list_feedback, read_submission,
+    DEFAULT_CATEGORY, DEFAULT_PORT, IO_TIMEOUT, ISSUE_DETAILS_VERSION, REMOTE_ISSUE_PATH, RUN_ID_PATTERN,
+    SSH_USERNAME_PATTERN, SUBMISSION_PATHS, FeedbackError, FeedbackSubmission, default_database,
+    encode_diagnostics, feedback_columns, get_feedback_record, list_feedback, read_field, read_remote_submission,
+    read_submission,
 )
+from .feedback_remote_logs import fetch_remote_log
 
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -50,6 +57,7 @@ def init_database(path: Path) -> None:
                 suggestion TEXT NOT NULL,
                 category TEXT NOT NULL DEFAULT '{DEFAULT_CATEGORY}',
                 diagnostics TEXT,
+                remote_request_digest BLOB,
                 received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
             )
         """)
@@ -58,29 +66,77 @@ def init_database(path: Path) -> None:
             database.execute(f"ALTER TABLE feedback ADD COLUMN category TEXT NOT NULL DEFAULT '{DEFAULT_CATEGORY}'")
         if "diagnostics" not in columns:
             database.execute("ALTER TABLE feedback ADD COLUMN diagnostics TEXT")
+        if "remote_request_digest" not in columns:
+            database.execute("ALTER TABLE feedback ADD COLUMN remote_request_digest BLOB")
         database.execute("""CREATE TABLE IF NOT EXISTS issue_receipts (
             feedback_id INTEGER PRIMARY KEY REFERENCES feedback(id), digest BLOB NOT NULL
         )""")
         init_issue_schema(database)
 
 
-def save_submission(path: Path, submission: FeedbackSubmission, *, receipt_key: str = "") -> int:
+def save_submission(
+    path: Path, submission: FeedbackSubmission, *, receipt_key: str = "", remote_digest: bytes | None = None,
+) -> int:
     diagnostics = encode_diagnostics(submission.diagnostics) if submission.diagnostics is not None else None
     fields = (*submission[:4], diagnostics)
     with closing(sqlite3.connect(path)) as database, database:
         inserted = database.execute("""
-            INSERT INTO feedback (request_id, title, suggestion, category, diagnostics) VALUES (?, ?, ?, ?, ?)
+            INSERT INTO feedback (request_id, title, suggestion, category, diagnostics, remote_request_digest)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(request_id) DO NOTHING
-        """, fields).rowcount == 1
+        """, (*fields, remote_digest)).rowcount == 1
         row = database.execute(
-            "SELECT id, title, suggestion, category, diagnostics FROM feedback WHERE request_id = ?",
+            "SELECT id, title, suggestion, category, diagnostics, remote_request_digest FROM feedback WHERE request_id = ?",
             (submission.request_id,),
         ).fetchone()
-        if row[1:] != fields[1:]:
+        if row[5] != remote_digest or (remote_digest is None and row[1:5] != fields[1:]):
             raise FeedbackError(HTTPStatus.CONFLICT, "这条反馈的提交编号已被使用，请刷新页面后再提交。")
         if receipt_key:
             bind_receipt(database, row[0], receipt_key, created=inserted)
     return row[0]
+
+
+def _existing_remote_receipt(path: Path, request_id: str, digest: bytes, receipt_key: str) -> int | None:
+    with closing(sqlite3.connect(path)) as database:
+        row = database.execute(
+            "SELECT id, remote_request_digest FROM feedback WHERE request_id = ?", (request_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        if row[1] != digest:
+            raise FeedbackError(HTTPStatus.CONFLICT, "这条反馈的提交编号已被使用，请刷新页面后再提交。")
+        if receipt_key:
+            bind_receipt(database, row[0], receipt_key, created=False)
+        return row[0]
+
+
+def _source_context(source: object, host: str, task: dict) -> tuple[dict, str, str]:
+    invalid = FeedbackError(HTTPStatus.BAD_REQUEST, "无法识别设备或测试任务信息。")
+    if not isinstance(source, dict):
+        raise invalid
+    username, port, root, run_id = (source.get(key) for key in ("username", "port", "results_root", "run_id"))
+    if (not isinstance(username, str) or not SSH_USERNAME_PATTERN.fullmatch(username)
+            or type(port) is not int or not 1 <= port <= 65535
+            or not isinstance(run_id, str) or (run_id and not RUN_ID_PATTERN.fullmatch(run_id))
+            or (task and run_id != task["run_id"])
+            or not isinstance(root, str) or not 0 < len(root) <= 1024 or re.search(r"[\x00-\x1f]", root)):
+        raise invalid
+    path = PurePosixPath(root)
+    if not path.is_absolute() or ".." in path.parts or path.parts[-3:] != ("auto_test_ws", "results", "ui_runs"):
+        raise invalid
+    device = source.get("host")
+    cameras = source.get("usb_cameras")
+    if not isinstance(device, dict) or not isinstance(cameras, list) or not all(
+        isinstance(camera, dict) for camera in cameras[:16]
+    ):
+        raise invalid
+    context = {
+        "ssh": {"host": host, "username": username, "port": port},
+        "host": {key: read_field(device.get(key, ""), 180) for key in ("hostname", "os", "kernel", "architecture")},
+        "devices": {"usb": [{key: read_field(camera.get(key, ""), 180) for key in ("name", "pid", "connection")}
+                            for camera in cameras[:16]]},
+    }
+    return context, path.as_posix(), run_id
 
 
 class FeedbackHandler(BaseHTTPRequestHandler):
@@ -146,9 +202,13 @@ class FeedbackHandler(BaseHTTPRequestHandler):
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "未找到此页面。"})
 
     def do_POST(self) -> None:
-        if self._served_progress(urlsplit(self.path).path):
+        path = urlsplit(self.path).path
+        if self._served_progress(path):
             return
-        if self._served_customer_route(urlsplit(self.path).path):
+        if self._served_customer_route(path):
+            return
+        if self.path == REMOTE_ISSUE_PATH:
+            self._receive_remote_issue()
             return
         if self.path not in SUBMISSION_PATHS:
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "未找到此接口。"})
@@ -172,6 +232,40 @@ class FeedbackHandler(BaseHTTPRequestHandler):
                 entry["progress_url"] = "/feedback/progress"
             self.send_json(HTTPStatus.CREATED, entry)
 
+    def _receive_remote_issue(self) -> None:
+        if not isinstance(self.connection, ssl.SSLSocket) or self.headers.get("Origin") is not None:
+            self.send_json(HTTPStatus.FORBIDDEN, {"error": "请通过 HTTPS 从测试工具提交远程日志反馈。"})
+            return
+        try:
+            key = self.headers.get(TRACKING_HEADER, "")
+            if key:
+                tracking_key(key)
+            submission, password, source = read_remote_submission(self, require_origin=False)
+            digest = hashlib.sha256(encode_diagnostics(submission._asdict()).encode("utf-8")).digest()
+            receipt = _existing_remote_receipt(self.database, submission.request_id, digest, key)
+            if receipt is None:
+                # The actual TLS peer is the SSH target. A submitted address or proxy header cannot override it.
+                peer = ip_address(self.client_address[0])
+                host = str(getattr(peer, "ipv4_mapped", None) or peer)
+                diagnostics = submission.diagnostics or {"schema_version": ISSUE_DETAILS_VERSION}
+                context, root, run_id = _source_context(source, host, diagnostics.get("task", {}))
+                ssh = context["ssh"]
+                evidence = fetch_remote_log(host, ssh["username"], ssh["port"], password, root, run_id)
+                del password
+                diagnostics = {**diagnostics, **context, "evidence": evidence, "remote_log_run_id": run_id}
+                receipt = save_submission(self.database, submission._replace(diagnostics=diagnostics),
+                                          receipt_key=key, remote_digest=digest)
+            record = get_feedback_record(self.database, receipt)
+            entry = {"id": receipt, "category": submission.category, "has_diagnostics": True,
+                     "remote_log_collected": bool(record["diagnostics"].get("evidence"))}
+            if key:
+                entry["progress_url"] = "/feedback/progress"
+            self.send_json(HTTPStatus.CREATED, entry)
+        except FeedbackError as exc:
+            self.send_json(exc.status, {"error": str(exc)})
+        except (sqlite3.Error, OSError):
+            self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "反馈暂时无法保存，请稍后重试。"})
+
     def _served_progress(self, path: str) -> bool:
         if not path.startswith(PROGRESS_PATH + "/"):
             return False
@@ -191,10 +285,14 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--database", type=Path, default=default_database())
+    parser.add_argument("--tls-cert", type=Path, help="PEM server certificate and chain")
+    parser.add_argument("--tls-key", type=Path, help="PEM private key for the server certificate")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true", help="Print the saved feedback as JSON Lines")
     mode.add_argument("--wall-e", action="store_true", help="Also serve browser chat at /wall-e")
     args = parser.parse_args()
+    if bool(args.tls_cert) != bool(args.tls_key):
+        parser.error("--tls-cert and --tls-key must be provided together")
     path = args.database.expanduser()
     if args.list:
         if not path.exists():
@@ -206,13 +304,19 @@ def main() -> None:
     init_database(path)
     handler = partial(FeedbackHandler, database=path, wall_e=args.wall_e)
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
+        scheme = "http"
+        if args.tls_cert:
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(args.tls_cert, args.tls_key)
+            server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+            scheme = "https"
         from .issue_worker import run_worker
         stopping = threading.Event()
         worker = threading.Thread(target=run_worker, args=(path, stopping), name="issue-analysis", daemon=True)
         worker.start()
-        print(f"Orbbec feedback: http://{args.host}:{server.server_port}/feedback\nDatabase: {path}", flush=True)
+        print(f"Orbbec feedback: {scheme}://{args.host}:{server.server_port}/feedback\nDatabase: {path}", flush=True)
         if args.wall_e:
-            print(f"WALL-E: http://{args.host}:{server.server_port}/wall-e", flush=True)
+            print(f"WALL-E: {scheme}://{args.host}:{server.server_port}/wall-e", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

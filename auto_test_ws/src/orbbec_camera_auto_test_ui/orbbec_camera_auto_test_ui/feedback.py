@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sqlite3
+import ssl
 from collections.abc import Iterator
 from contextlib import closing
 from http import HTTPStatus
@@ -12,7 +13,7 @@ from http.server import BaseHTTPRequestHandler
 from ipaddress import IPv6Address
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 
 CHECKOUT_ROOT = Path(__file__).resolve().parents[4]
@@ -20,6 +21,7 @@ SUBMIT_PATH = "/api/feedback"
 TEST_ISSUE_PATH = "/api/feedback/test-issue"
 ATTACHED_ISSUE_PATH = f"{TEST_ISSUE_PATH}/diagnostics"
 LOG_ISSUE_PATH = f"{TEST_ISSUE_PATH}/log"
+REMOTE_ISSUE_PATH = f"{TEST_ISSUE_PATH}/remote-log"
 SUBMISSION_PATHS = {SUBMIT_PATH, TEST_ISSUE_PATH, ATTACHED_ISSUE_PATH, LOG_ISSUE_PATH}
 CAPTURE_PATH = "/api/feedback/diagnostics"
 SSH_INFO_PATH = "/api/feedback/ssh"
@@ -35,6 +37,9 @@ ISSUE_DETAILS_VERSION = 2
 SUMMARY_MAX_BYTES = 256 * 1024
 ATTACHED_ISSUE_BYTES = SUMMARY_MAX_BYTES * 2 + 32_000
 IO_TIMEOUT = 8
+REMOTE_SUBMISSION_TIMEOUT = 20
+RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,191}")
+SSH_USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 DEFAULT_CATEGORY = "tool_suggestion"
 TEST_ISSUE_CATEGORY = "test_issue"
 DEFAULT_TITLES = {DEFAULT_CATEGORY: "工具优化", TEST_ISSUE_CATEGORY: "测试问题"}
@@ -257,13 +262,13 @@ def _read_issue_details(value: dict) -> dict:
             raise FeedbackError(HTTPStatus.BAD_REQUEST, "SSH 连接信息格式无效。")
         host, username, port = (ssh.get(key) for key in ("host", "username", "port"))
         if (not _valid_ssh_host(host) or not isinstance(username, str)
-                or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", username)
+                or not SSH_USERNAME_PATTERN.fullmatch(username)
                 or type(port) is not int or not 1 <= port <= 65535):
             raise FeedbackError(HTTPStatus.BAD_REQUEST, "请填写有效的 SSH 地址、用户名和端口。")
         details["ssh"] = {"host": host, "username": username, "port": port}
     if task := value.get("task"):
         run_id = task.get("run_id") if isinstance(task, dict) else None
-        if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,191}", run_id):
+        if not isinstance(run_id, str) or not RUN_ID_PATTERN.fullmatch(run_id):
             raise FeedbackError(HTTPStatus.BAD_REQUEST, "测试任务编号无效。")
         details["task"] = {"run_id": run_id, **{
             key: read_field(task.get(key, ""), 120) for key in ("status", "mode", "test_id")
@@ -309,7 +314,10 @@ def read_submission(request: BaseHTTPRequestHandler, *, require_origin: bool) ->
     data = read_feedback_json(
         request, require_origin=require_origin, limit=limit if attached_route else MAX_BYTES,
     )
+    return _parse_submission(data, route)
 
+
+def _parse_submission(data: dict, route: str) -> FeedbackSubmission:
     request_id = data.get("request_id")
     if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id):
         raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈格式无效。")
@@ -317,8 +325,16 @@ def read_submission(request: BaseHTTPRequestHandler, *, require_origin: bool) ->
     if not isinstance(category, str) or category not in DEFAULT_TITLES:
         raise FeedbackError(HTTPStatus.BAD_REQUEST, "请选择有效的反馈类型。")
     title = read_field(data.get("title", ""), 100)
-    suggestion = read_field(data.get("suggestion"), 1500, required=True)
+    suggestion = read_field(data.get("suggestion", ""), 1500)
     diagnostics = data.get("diagnostics")
+    remote = route == REMOTE_ISSUE_PATH
+    if remote and category != TEST_ISSUE_CATEGORY:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "远程日志仅用于测试问题反馈。")
+    if remote and diagnostics is not None:
+        if (not isinstance(diagnostics, dict) or diagnostics.get("schema_version") != ISSUE_DETAILS_VERSION
+                or "ssh" in diagnostics):
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "远程日志反馈的附件格式无效。")
+    attached_route = route in {ATTACHED_ISSUE_PATH, LOG_ISSUE_PATH} or (remote and diagnostics is not None)
     if attached_route and category == TEST_ISSUE_CATEGORY:
         diagnostics = read_diagnostics(diagnostics)
         if route == LOG_ISSUE_PATH and "log" not in diagnostics:
@@ -327,6 +343,21 @@ def read_submission(request: BaseHTTPRequestHandler, *, require_origin: bool) ->
         raise FeedbackError(HTTPStatus.BAD_REQUEST, "诊断资料仅用于测试问题反馈。")
     return FeedbackSubmission(request_id, " ".join(title.split()) or DEFAULT_TITLES[category], suggestion, category,
                               diagnostics)
+
+
+def read_remote_submission(
+    request: BaseHTTPRequestHandler, *, require_origin: bool,
+) -> tuple[FeedbackSubmission, str, object]:
+    data = read_feedback_json(request, require_origin=require_origin, limit=ATTACHED_ISSUE_BYTES * 2)
+    password = data.pop("ssh_password", None)
+    try:
+        valid = (isinstance(password, str) and 0 < len(password.encode("utf-8")) <= 1024
+                 and not re.search(r"[\x00\r\n]", password))
+    except UnicodeEncodeError:
+        valid = False
+    if not valid:
+        raise FeedbackError(HTTPStatus.BAD_REQUEST, "请输入有效的设备 SSH 登录密码。")
+    return _parse_submission(data, REMOTE_ISSUE_PATH), password, data.get("source")
 
 
 def read_field(value: object, limit: int, *, required: bool = False) -> str:
@@ -340,30 +371,50 @@ def read_field(value: object, limit: int, *, required: bool = False) -> str:
     raise FeedbackError(HTTPStatus.BAD_REQUEST, "请检查必填内容和字数限制。")
 
 
-def forward_submission(submission: FeedbackSubmission, tracking_key: str = "") -> dict:
+def _receiver_url() -> SplitResult:
     base_url = os.environ.get("ORBBEC_FEEDBACK_URL") or DEFAULT_FEEDBACK_URL
     try:
         url = urlsplit(base_url.strip())
         if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
-                or url.path not in {"", "/"} or url.query or url.fragment):
+                or url.port == 0 or url.path not in {"", "/"} or url.query or url.fragment):
             raise ValueError
-        connection_type = HTTPSConnection if url.scheme == "https" else HTTPConnection
-        connection = connection_type(url.hostname, url.port, timeout=IO_TIMEOUT)
+        return url
     except ValueError as exc:
         raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈服务器地址配置无效。") from exc
 
+
+def remote_feedback_available() -> bool:
     try:
-        body = json.dumps(submission._asdict(), ensure_ascii=False).encode("utf-8")
+        return _receiver_url().scheme == "https"
+    except FeedbackError:
+        return False
+
+
+def forward_submission(
+    submission: FeedbackSubmission, tracking_key: str = "", *, source: dict | None = None, ssh_password: str = "",
+) -> dict:
+    url = _receiver_url()
+    if source is not None and url.scheme != "https":
+        raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "自动取日志需要将反馈服务器配置为 HTTPS。")
+    connection_type = HTTPSConnection if url.scheme == "https" else HTTPConnection
+    connection = connection_type(url.hostname, url.port,
+                                 timeout=REMOTE_SUBMISSION_TIMEOUT if source is not None else IO_TIMEOUT)
+
+    try:
+        payload = submission._asdict()
         # An older receiver must reject the request before storing feedback without the attachment.
         path = ATTACHED_ISSUE_PATH if submission.diagnostics is not None else (
             TEST_ISSUE_PATH if submission.category == TEST_ISSUE_CATEGORY else SUBMIT_PATH
         )
         if submission.diagnostics and "log" in submission.diagnostics:
             path = LOG_ISSUE_PATH
+        if source is not None:
+            path = REMOTE_ISSUE_PATH
+            payload.update(source=source, ssh_password=ssh_password)
         headers = {"Content-Type": "application/json"}
         if tracking_key:
             headers["X-Feedback-Tracking"] = tracking_key
-        connection.request("POST", path, body, headers)
+        connection.request("POST", path, json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers)
         response = connection.getresponse()
         if response.status == HTTPStatus.CONFLICT:
             raise FeedbackError(HTTPStatus.CONFLICT, "这条反馈的提交编号已被使用，请重新打开页面后再提交。")
@@ -372,16 +423,32 @@ def forward_submission(submission: FeedbackSubmission, tracking_key: str = "") -
             if isinstance(result, dict) and type(result.get("id")) is int and result["id"] > 0:
                 if result.get("category", DEFAULT_CATEGORY) != submission.category:
                     raise FeedbackError(HTTPStatus.BAD_GATEWAY, "暂时无法确认反馈类型，请联系反馈服务器管理员。")
-                if submission.diagnostics is not None and result.get("has_diagnostics") is not True:
+                has_diagnostics = submission.diagnostics is not None or source is not None
+                if has_diagnostics and result.get("has_diagnostics") is not True:
                     raise FeedbackError(HTTPStatus.BAD_GATEWAY, "接收端未确认保存诊断资料，请联系反馈服务器管理员。")
                 entry = {"id": result["id"], "category": submission.category}
-                if submission.diagnostics is not None:
+                if has_diagnostics:
                     entry["has_diagnostics"] = True
+                if source is not None and type(result.get("remote_log_collected")) is bool:
+                    entry["remote_log_collected"] = result["remote_log_collected"]
                 if tracking_key and result.get("progress_url") == "/feedback/progress":
                     entry["progress_url"] = f"{url.scheme}://{url.netloc}/feedback/progress"
                 return entry
+        if source is not None:
+            messages = {
+                HTTPStatus.BAD_REQUEST: "反馈服务器未能识别设备或测试任务信息。",
+                HTTPStatus.UNAUTHORIZED: "SSH 登录失败，请检查设备登录密码或 SSH 登录设置。",
+                HTTPStatus.FORBIDDEN: "反馈服务器尚未信任设备的 SSH 主机密钥，请联系管理员。",
+                HTTPStatus.NOT_FOUND: "反馈服务器尚未启用自动取日志，请联系管理员。",
+                HTTPStatus.BAD_GATEWAY: "已连接设备，但无法读取测试日志，请检查测试目录和权限。",
+                HTTPStatus.SERVICE_UNAVAILABLE: "反馈服务器暂时无法连接设备或 SSH 取日志服务未就绪。",
+            }
+            if response.status in messages:
+                raise FeedbackError(HTTPStatus(response.status), messages[response.status])
     except FeedbackError:
         raise
+    except ssl.SSLCertVerificationError:
+        raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "无法验证反馈服务器的 HTTPS 证书，请联系管理员。") from None
     except (OSError, ValueError, HTTPException):
         pass
     finally:

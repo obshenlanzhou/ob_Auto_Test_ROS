@@ -29,7 +29,7 @@ _SENSITIVE_LINE = re.compile(
     r"""[\w-]{0,32}["']?\s*[:=]|(?:密码|密钥|令牌)\s*[:：=]|"""
     r"""--(?:password|token|api-key)\s+|\b(?:ssh(?:-rsa|-ed25519)?|scp)\s+|ssh://|"""
     r"""\bssh(?:[_-](?:host|user|port))?["']?\s*[:=]|^\s*(?:IdentityFile|HostName|ProxyCommand)\s+""", re.I)
-_ANOMALY = re.compile(r"\b(?:errors?|fail(?:ed|ure)?|fatal|exception|timed?\s*out|timeout|warnings?|dropped|disconnect\w*)\b"
+_ANOMALY = re.compile(r"\b(?:errors?|fail(?:ed|ure)?|fatal|exception|timed?\s*out|timeout|warn(?:ing)?s?|dropped|disconnect\w*)\b"
                       r"|丢帧|断流|错误|失败|超时|异常|断开|崩溃", re.I)
 _ENVIRONMENT = re.compile(
     r"\b(?:Gemini|Astra|Femto)\s*[-+\w.]{1,20}|\b(?:Ubuntu|Windows|Debian)\s+\d[\w.]*"
@@ -72,6 +72,8 @@ def _environment(record: dict) -> dict:
     }
     if task := _fields(diagnostics.get("task") or diagnostics.get("scenario"), ("run_id", "status", "mode", "test_id")):
         context["task"] = task
+    elif run_id := _text(diagnostics.get("remote_log_run_id"), 192):
+        context["task"] = {"run_id": run_id}
     if host := _fields(diagnostics.get("host"), ("os", "kernel", "architecture", "ros_setup_distro", "driver_package_version")):
         context["environment"] = host
     devices = _object(diagnostics.get("devices"))
@@ -99,10 +101,11 @@ def _materials(record: dict) -> dict:
     log = _object(diagnostics.get("log"))
     filename = _text(log.get("filename"), 120)
     label = filename if re.fullmatch(r"[\w .()-]+\.(?:log|txt)", filename, re.I) else "上传日志"
+    diagnostic_label = "远程测试日志" if diagnostics.get("remote_log_run_id") else "诊断日志"
     attachments = (
         ("summary.md", _object(diagnostics.get("summary")).get("content")),
         (label, log.get("content")),
-        ("诊断日志", _object(diagnostics.get("evidence")).get("log_tail")),
+        (diagnostic_label, _object(diagnostics.get("evidence")).get("log_tail")),
     )
     for label, raw in attachments:
         if not isinstance(raw, str) or not raw.strip():

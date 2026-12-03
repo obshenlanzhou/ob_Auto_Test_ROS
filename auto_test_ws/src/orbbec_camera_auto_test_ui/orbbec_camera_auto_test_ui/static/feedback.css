@@ -56,13 +56,14 @@ body {
 
 h1 { margin: 0 0 20px; font-size: 23px; line-height: 1.35; }
 
-.embedded body { padding: 18px 24px 20px; background: var(--surface); }
+.embedded body { padding: 14px 24px 16px; background: var(--surface); }
 .embedded .feedback-panel { width: 100%; padding: 0; border: 0; box-shadow: none; }
 .embedded h1 { display: none; }
 
 form, .feedback-field { display: grid; }
-form { gap: 16px; }
+form { gap: 12px; }
 .feedback-field { gap: 6px; }
+.feedback-field[hidden] { display: none; }
 
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { margin-bottom: 6px; padding: 0; }
@@ -97,11 +98,12 @@ legend, .feedback-field label { font-size: 13px; font-weight: 700; }
   gap: 10px;
 }
 
-.feedback-field label span, #feedbackLength { color: var(--muted); font-size: 12px; font-weight: 400; }
+.feedback-field label span, .feedback-field-hint, #feedbackLength { color: var(--muted); font-size: 12px; font-weight: 400; }
 .feedback-field label span { margin-left: 4px; }
+.feedback-field-hint { margin: 0; }
 #feedbackLength { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 
-.feedback-field input, textarea, .feedback-diagnostics select, .feedback-ssh-fields input {
+.feedback-field input, textarea, .feedback-diagnostics select {
   width: 100%;
   margin: 0;
   padding: 10px 12px;
@@ -112,7 +114,7 @@ legend, .feedback-field label { font-size: 13px; font-weight: 700; }
   font: inherit;
 }
 
-textarea { display: block; min-height: 114px; resize: vertical; }
+textarea { display: block; min-height: 96px; resize: vertical; }
 ::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -139,24 +141,23 @@ button:disabled { opacity: .64; cursor: wait; }
 
 .feedback-diagnostics {
   min-width: 0;
-  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--field);
 }
 
-.diagnostics-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 700; }
-.diagnostics-heading span { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
-.feedback-ssh-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(65px, .8fr); gap: 8px; }
-.feedback-ssh-fields input, .feedback-task select { margin-top: 4px; background: var(--surface); }
-.feedback-ssh-fields label, .feedback-task label { font-size: 12px; }
-.feedback-task { margin-top: 12px; }
+.feedback-diagnostics > summary { padding: 10px 12px; font-weight: 650; cursor: pointer; }
+.feedback-diagnostics > summary span { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.diagnostics-content { padding: 0 12px 12px; }
+.feedback-task { margin: 0 0 12px; }
+.feedback-task select { margin-top: 4px; background: var(--surface); }
+.feedback-task label { font-size: 12px; }
 #reportChoice { margin-top: 8px; }
 #reportChoice:not([hidden]) { display: block; }
 
 .diagnostics-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .feedback-summary-actions { margin-top: 12px; }
-.diagnostics-heading button, .diagnostics-actions button, .diagnostics-import {
+.diagnostics-actions button, .diagnostics-import {
   min-height: 34px;
   padding: 6px 10px;
   border: 1px solid var(--line);
@@ -190,8 +191,6 @@ button:disabled { opacity: .64; cursor: wait; }
 @media (max-width: 420px) {
   .embedded body { padding: 14px 16px 18px; }
   .feedback-options label { gap: 6px; padding-inline: 8px; font-size: 13px; }
-  .feedback-ssh-fields { grid-template-columns: minmax(0, 2fr) minmax(72px, 1fr); }
-  .feedback-ssh-fields label:first-child { grid-column: 1 / -1; }
 }
 
 #progressLink { color: var(--primary-text); font-weight: 650; }

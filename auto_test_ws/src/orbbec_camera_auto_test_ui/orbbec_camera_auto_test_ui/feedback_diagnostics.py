@@ -21,7 +21,7 @@ from orbbec_camera_auto_test.core.transport_config import read_transport_config
 
 from .device_info import DeviceQueryError
 from .feedback import (
-    CHECKOUT_ROOT, DIAGNOSTICS_VERSION, SUMMARY_MAX_BYTES, FeedbackError,
+    CHECKOUT_ROOT, DIAGNOSTICS_VERSION, RUN_ID_PATTERN, SUMMARY_MAX_BYTES, FeedbackError,
     encode_diagnostics, read_diagnostics, read_summary,
 )
 from .file_preview import read_text_head, read_text_tail
@@ -91,7 +91,7 @@ def _json_artifact(directory: Path, name: str) -> dict:
 
 
 def _run_directory(root: Path, run_id: str) -> Path:
-    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,191}", run_id):
+    if not RUN_ID_PATTERN.fullmatch(run_id):
         raise ValueError("请选择有效的历史运行。")
     path = root.resolve() / run_id
     if path.is_symlink() or not path.is_dir():
@@ -264,6 +264,31 @@ def _usb_cameras() -> list[dict]:
         if len(cameras) == 16:
             break
     return cameras
+
+
+def remote_log_source(root: Path, run_id: str) -> dict:
+    root = root.resolve()
+    if not run_id and root.is_dir():
+        run_id = max(
+            (path.name for path in root.iterdir() if RUN_ID_PATTERN.fullmatch(path.name)
+             and path.is_dir() and not path.is_symlink() and (path / "ui_stdout.log").is_file()),
+            default="",
+        )
+
+    ssh = local_ssh_info()
+    try:
+        os_name = platform.freedesktop_os_release().get("PRETTY_NAME", platform.system())
+    except OSError:
+        os_name = platform.system()
+    return {
+        "username": ssh["username"],
+        "port": ssh["port"],
+        "results_root": str(root),
+        "run_id": run_id,
+        "host": {"hostname": ssh["hostname"], "os": os_name, "kernel": platform.release(),
+                 "architecture": platform.machine()},
+        "usb_cameras": [_select_fields(camera, {"name", "pid", "connection"}) for camera in _usb_cameras()],
+    }
 
 
 def _driver_version(setup: object) -> str:

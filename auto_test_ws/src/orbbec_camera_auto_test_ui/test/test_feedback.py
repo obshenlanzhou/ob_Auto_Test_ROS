@@ -26,8 +26,10 @@ from orbbec_camera_auto_test_ui.server import UiHandler
 
 
 @contextmanager
-def serve(handler):
+def serve(handler, *, tls=None):
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        if tls is not None:
+            server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -425,7 +427,9 @@ def test_ui_submits_to_separate_receiver_and_retries_without_duplicate(tmp_path,
     with serve(partial(FeedbackHandler, database=database)) as receiver, serve(UiHandler) as ui:
         monkeypatch.setenv("ORBBEC_FEEDBACK_URL", f"http://127.0.0.1:{receiver}")
         assert b'href="/feedback"' in request(ui, "GET", "/")[1]
-        assert request(ui, "GET", "/feedback")[1] == request(receiver, "GET", "/feedback")[1]
+        public_form = request(receiver, "GET", "/feedback")[1]
+        assert b"data-auto-ssh" not in public_form
+        assert request(ui, "GET", "/feedback")[1] == public_form
         status, stylesheet = request(receiver, "GET", "/static/feedback.css")
         assert status == 200 and stylesheet
         assert request(ui, "GET", "/static/feedback.css") == (200, stylesheet)
@@ -445,10 +449,14 @@ def test_ui_submits_to_separate_receiver_and_retries_without_duplicate(tmp_path,
         assert status == 201
         assert json.loads(response) == {"id": 2, "category": "test_issue"}
 
+        issue.update(request_id="e" * 32, title="仅填写标题", suggestion=" \n")
+        assert request(ui, "POST", TEST_ISSUE_PATH, body=json.dumps(issue), headers=headers)[0] == 201
+
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT title, suggestion, category FROM feedback ORDER BY id").fetchall() == [
             ("工具优化", "增加保存选项\n保留原设置", DEFAULT_CATEGORY),
             ("测试问题", "测试启动时无图像", "test_issue"),
+            ("仅填写标题", "", "test_issue"),
         ]
 
 
@@ -463,7 +471,7 @@ def test_submission_validation_and_unavailable_receiver(tmp_path, monkeypatch):
         assert request(receiver, "POST", SUBMIT_PATH, body=data, headers=headers)[0] == 403
         headers["Origin"] = f"http://127.0.0.1:{receiver}"
         assert request(receiver, "POST", SUBMIT_PATH, body=b"x" * (MAX_BYTES + 1), headers=headers)[0] == 413
-        for invalid in ("{", json.dumps({"request_id": "b" * 32, "suggestion": " "}),
+        for invalid in ("{", json.dumps({"request_id": "b" * 32, "suggestion": "x" * 1501}),
                         json.dumps({"request_id": "b" * 32, "suggestion": "\ud800"}),
                         json.dumps({"request_id": "b" * 32, "suggestion": "建议内容", "category": []})):
             assert request(receiver, "POST", SUBMIT_PATH, body=invalid, headers=headers)[0] == 400

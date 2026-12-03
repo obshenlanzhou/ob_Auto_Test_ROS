@@ -25,48 +25,44 @@
       </div>
       <div class="feedback-field">
         <div class="feedback-field-heading">
-          <label for="feedbackDescription">反馈内容</label>
+          <label for="feedbackDescription">反馈内容 <span>选填</span></label>
           <span id="feedbackLength" aria-label="已输入字数">0 / 1500</span>
         </div>
-        <textarea id="feedbackDescription" name="suggestion" rows="4" maxlength="1500" placeholder="请描述希望改进的功能和使用场景。" required></textarea>
+        <textarea id="feedbackDescription" name="suggestion" rows="3" maxlength="1500"></textarea>
       </div>
-      <section class="feedback-diagnostics" id="feedbackDiagnostics" aria-labelledby="diagnosticsHeading" hidden>
-        <div class="diagnostics-actions">
-          <label class="diagnostics-import"><span>上传问题日志</span><input type="file" id="issueLog" accept=".log,.txt,text/plain"></label>
-          <button type="button" id="removeLog" hidden>移除日志</button>
+      <div class="feedback-field" id="feedbackSsh" hidden>
+        <label for="sshPassword">设备 SSH 登录密码</label>
+        <input id="sshPassword" type="password" autocomplete="off" aria-describedby="sshHint">
+        <p id="sshHint" class="feedback-field-hint">提交时自动获取设备连接信息，供 Agent 读取测试日志。</p>
+      </div>
+      <details class="feedback-diagnostics" id="feedbackDiagnostics" hidden>
+        <summary>附加资料 <span>选填</span></summary>
+        <div class="diagnostics-content">
+          <div class="feedback-task" id="taskControls" hidden>
+            <label for="feedbackTask">测试任务</label>
+            <select id="feedbackTask" aria-describedby="summaryStatus"><option value="">请选择测试任务</option></select>
+            <label id="reportChoice" hidden>报告
+              <select id="feedbackReport"></select>
+            </label>
+          </div>
+          <div class="diagnostics-actions">
+            <label class="diagnostics-import"><span>上传问题日志</span><input type="file" id="issueLog" accept=".log,.txt,text/plain" aria-describedby="logStatus"></label>
+            <button type="button" id="removeLog" hidden>移除日志</button>
+          </div>
+          <p class="diagnostics-status" id="logStatus" role="status">.log 或 .txt，UTF-8 编码，最大 256 KiB。</p>
+          <div class="diagnostics-actions feedback-summary-actions">
+            <label class="diagnostics-import">
+              <span>上传 summary.md</span><input type="file" id="summaryFile" accept=".md,text/markdown" aria-describedby="summaryStatus">
+            </label>
+            <button type="button" id="removeSummary" hidden>移除报告</button>
+          </div>
+          <p id="summaryStatus" class="diagnostics-status" role="status"></p>
+          <details id="summaryPreview" hidden>
+            <summary>预览 summary.md</summary>
+            <pre id="summaryText"></pre>
+          </details>
         </div>
-        <p class="diagnostics-status" id="logStatus" role="status">可附一份 UTF-8 编码的 .log 或 .txt 文件，最大 256 KiB。</p>
-        <div class="diagnostics-heading" id="diagnosticsHeading">
-          <div>设备 SSH 信息 <span>选填</span></div>
-          <button type="button" id="getSsh" hidden>获取本机 SSH 信息</button>
-        </div>
-        <div class="feedback-ssh-fields">
-          <label>地址<input id="sshHost" list="sshAddresses" maxlength="253" placeholder="主机名或 IP" autocomplete="off" spellcheck="false"></label>
-          <label>用户名<input id="sshUser" maxlength="64" autocomplete="off" spellcheck="false"></label>
-          <label>端口<input id="sshPort" inputmode="numeric" maxlength="5" value="22"></label>
-        </div>
-        <datalist id="sshAddresses"></datalist>
-        <p id="sshStatus" class="diagnostics-status" role="status"></p>
-        <div class="feedback-task" id="taskControls" hidden>
-          <label for="feedbackTask">测试任务</label>
-          <select id="feedbackTask"><option value="">请选择测试任务</option></select>
-          <label id="reportChoice" hidden>报告
-            <select id="feedbackReport"></select>
-          </label>
-        </div>
-        <div class="diagnostics-actions feedback-summary-actions">
-          <label class="diagnostics-import">
-            <span>上传 summary.md</span><input type="file" id="summaryFile" accept=".md,text/markdown">
-          </label>
-          <button type="button" id="removeSummary" hidden>移除报告</button>
-        </div>
-        <p id="summaryStatus" class="diagnostics-status" role="status"></p>
-        <details id="summaryPreview" hidden>
-          <summary>预览 summary.md</summary>
-          <pre id="summaryText"></pre>
-        </details>
-      </section>
-      <p class="diagnostics-status">提交后，Agent 会读取问题描述和附件，通过已配置的模型服务分析并生成回复草稿。</p>
+      </details>
       <div class="feedback-footer">
         <p id="status" role="status"></p>
         <button id="submit" type="submit">提交反馈</button>

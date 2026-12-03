@@ -48,11 +48,12 @@ from .wall_e_config import model_configured
 from .wall_e_gateway import INSTALL_HINT, runtime_available
 from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
-    CAPTURE_PATH, INBOX_PATH, ISSUE_DETAILS_VERSION, SSH_INFO_PATH, SUBMISSION_PATHS, TASK_SUMMARY_PATH,
+    CAPTURE_PATH, INBOX_PATH, ISSUE_DETAILS_VERSION, REMOTE_ISSUE_PATH, SSH_INFO_PATH, SUBMISSION_PATHS, TASK_SUMMARY_PATH,
     FeedbackError, default_database, feedback_inbox_page, feedback_workflow, forward_submission,
-    get_feedback_diagnostics, get_feedback_record, read_feedback_json, read_field, read_submission,
+    get_feedback_diagnostics, get_feedback_record, read_feedback_json, read_field, read_remote_submission,
+    read_submission, remote_feedback_available,
 )
-from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info
+from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info, remote_log_source
 from .issue_http import ISSUES_PATH, TRACKING_HEADER, serve_issue_request, tracking_key
 from .file_preview import (
     PREVIEW_BYTES,
@@ -814,7 +815,10 @@ class UiHandler(BaseHTTPRequestHandler):
             elif path == "/issues" and self._feedback_local_client():
                 self._send_bytes(_read_asset("templates/issue_workspace.html"), content_type="text/html; charset=utf-8")
             elif path == "/feedback":
-                self._send_bytes(_read_asset("templates/feedback.html"), content_type="text/html; charset=utf-8")
+                page = _read_asset("templates/feedback.html")
+                if self._feedback_local_client() and remote_feedback_available():
+                    page = page.replace(b"<body>", b"<body data-auto-ssh>", 1)
+                self._send_bytes(page, content_type="text/html; charset=utf-8")
             elif path == INBOX_PATH:
                 self._send_feedback_inbox(query)
             elif path == ISSUES_PATH or path.startswith(ISSUES_PATH + "/"):
@@ -920,6 +924,17 @@ class UiHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path in {ANALYZE_PATH, ANALYZE_STREAM_PATH}:
                 self._analyze_agent_request(stream=parsed.path == ANALYZE_STREAM_PATH)
+                return
+            if parsed.path == REMOTE_ISSUE_PATH:
+                if not self._feedback_local_client():
+                    raise FeedbackError(HTTPStatus.FORBIDDEN, "请在测试设备上用 127.0.0.1 打开 Web UI 后提交。")
+                submission, password, _ = read_remote_submission(self, require_origin=True)
+                key = self.headers.get(TRACKING_HEADER, "")
+                task = (submission.diagnostics or {}).get("task", {})
+                source = remote_log_source(UI_RESULTS_ROOT, task.get("run_id", ""))
+                entry = forward_submission(submission, tracking_key(key) if key else "",
+                                           source=source, ssh_password=password)
+                self._send_json(entry, status=HTTPStatus.CREATED)
                 return
             if parsed.path in SUBMISSION_PATHS:
                 submission = read_submission(self, require_origin=True)

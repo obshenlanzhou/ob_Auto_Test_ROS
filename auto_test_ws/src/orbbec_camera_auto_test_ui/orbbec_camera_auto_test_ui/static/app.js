@@ -3575,11 +3575,12 @@ function showFeedbackView(showInbox) {
   $("issueWorkspaceLink").hidden = !showInbox;
   $("showFeedbackInbox").setAttribute("aria-pressed", String(showInbox));
   $("showFeedbackForm").setAttribute("aria-pressed", String(!showInbox));
+  const frame = $("feedbackFrame");
   if (showInbox) {
+    frame.contentWindow?.postMessage("orbbec-feedback-hidden", window.location.origin);
     openIssueWorkspace();
   } else {
     closeIssueWorkspace();
-    const frame = $("feedbackFrame");
     if (!frame.hasAttribute("src")) frame.src = $("feedbackExternal").href;
     else frame.contentWindow?.postMessage("orbbec-feedback-opened", window.location.origin);
   }
@@ -4191,7 +4192,10 @@ async function init() {
   });
   $("showFeedbackForm").addEventListener("click", () => showFeedbackView(false));
   $("showFeedbackInbox").addEventListener("click", () => showFeedbackView(true));
-  $("feedbackDialog").addEventListener("close", closeIssueWorkspace);
+  $("feedbackDialog").addEventListener("close", () => {
+    $("feedbackFrame").contentWindow?.postMessage("orbbec-feedback-hidden", window.location.origin);
+    closeIssueWorkspace();
+  });
   $("showToolUpdate").addEventListener("click", () => {
     $("toolUpdateDialog").showModal();
     toolUpdate("open");

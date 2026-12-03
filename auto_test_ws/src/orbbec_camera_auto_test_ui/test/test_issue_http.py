@@ -2,10 +2,16 @@ from contextlib import closing
 from functools import partial
 from http.client import HTTPConnection
 import json
+import shutil
+import ssl
+import subprocess
 
-from orbbec_camera_auto_test_ui import issue_store
-from orbbec_camera_auto_test_ui.feedback import LOG_ISSUE_PATH
+import pytest
+
+from orbbec_camera_auto_test_ui import feedback_diagnostics, feedback_server, issue_store, server
+from orbbec_camera_auto_test_ui.feedback import LOG_ISSUE_PATH, REMOTE_ISSUE_PATH, get_feedback_record
 from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler, init_database
+from orbbec_camera_auto_test_ui.issue_analysis import _environment, _materials
 from orbbec_camera_auto_test_ui.issue_worker import process_one
 from orbbec_camera_auto_test_ui.server import UiHandler
 from test_feedback import request, serve
@@ -13,6 +19,83 @@ from test_feedback import request, serve
 
 def headers(port):
     return {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"}
+
+
+def test_device_feedback_enriches_before_analysis_and_never_persists_password(tmp_path, monkeypatch):
+    openssl = shutil.which("openssl")
+    if not openssl:
+        pytest.skip("openssl is needed for the TLS integration test")
+    certificate, private_key = tmp_path / "test.pem", tmp_path / "test.key"
+    subprocess.run(
+        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+         "-keyout", str(private_key), "-out", str(certificate)],
+        check=True, capture_output=True,
+    )
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(certificate, private_key)
+    monkeypatch.setenv("SSL_CERT_FILE", str(certificate))
+
+    db = tmp_path / "issues.sqlite3"
+    init_database(db)
+    root = tmp_path / "auto_test_ws" / "results" / "ui_runs"
+    run = root / "20261203_160000_functional"
+    run.mkdir(parents=True)
+    (run / "ui_stdout.log").write_text("WARN frame timing\n", encoding="utf-8")
+    monkeypatch.setattr(server, "UI_RESULTS_ROOT", root)
+    monkeypatch.setattr(feedback_diagnostics, "local_ssh_info", lambda: {
+        "host": "reported-address", "hostname": "camera-test", "username": "tester", "port": 2222,
+    })
+    monkeypatch.setattr(feedback_diagnostics, "_usb_cameras", lambda: [
+        {"name": "Gemini Camera", "pid": "0123", "connection": "USB"},
+    ])
+    password = " incoming-test-password "
+    connections = []
+
+    def fetch(host, username, port, secret, results_root, run_id):
+        connections.append((host, username, port, results_root, run_id))
+        assert secret == password
+        return {"log_tail": "WARN frame timing"}
+
+    monkeypatch.setattr(feedback_server, "fetch_remote_log", fetch)
+    handler = partial(FeedbackHandler, database=db)
+    content = {"request_id": "d" * 32, "category": "test_issue"}
+
+    with serve(handler) as plain, serve(handler, tls=tls) as receiver, serve(UiHandler) as ui:
+        tracked = {**headers(ui), "X-Feedback-Tracking": "35" * 32}
+        body = json.dumps({**content, "ssh_password": password, "source": {"host": "override.invalid"}})
+        assert request(plain, "POST", REMOTE_ISSUE_PATH, body=body, headers={
+            "Content-Type": "application/json",
+        })[0] == 403
+        monkeypatch.setenv("ORBBEC_FEEDBACK_URL", f"http://127.0.0.1:{plain}")
+        status, response = request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked)
+        assert status == 503 and b"HTTPS" in response and not connections
+        monkeypatch.setenv("ORBBEC_FEEDBACK_URL", f"https://localhost:{receiver}")
+        assert b"<body data-auto-ssh>" in request(ui, "GET", "/feedback")[1]
+        assert b"data-auto-ssh" not in request(ui, "GET", "/feedback", headers={"Host": "network.test"})[1]
+        assert request(ui, "POST", REMOTE_ISSUE_PATH, body=json.dumps(content), headers=tracked)[0] == 400
+        assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers={
+            **tracked, "Host": "network.test", "Origin": "http://network.test",
+        })[0] == 403
+
+        status, response = request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked)
+        assert status == 201
+        result = json.loads(response)
+        assert result["remote_log_collected"] and result["progress_url"] == f"https://localhost:{receiver}/feedback/progress"
+        assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked) == (status, response)
+        assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers={
+            **tracked, "X-Feedback-Tracking": "ab" * 32,
+        })[0] == 409
+
+    assert connections == [("127.0.0.1", "tester", 2222, str(root), run.name)]
+    record = get_feedback_record(db, result["id"])
+    assert record["suggestion"] == ""
+    assert record["diagnostics"]["ssh"]["host"] == "127.0.0.1"
+    assert _environment(record)["devices"] == [{"name": "Gemini Camera", "connection": "USB"}]
+    assert _environment(record)["task"]["run_id"] == run.name
+    assert _materials(record)["远程测试日志"]["matches"] == ["L1 WARN frame timing"]
+    assert password.encode() not in db.read_bytes()
+    assert "ssh_password" not in json.dumps(record)
 
 
 def test_tracked_log_submission_and_scoped_progress(tmp_path, monkeypatch):
