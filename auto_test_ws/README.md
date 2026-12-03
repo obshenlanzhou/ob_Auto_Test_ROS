@@ -99,7 +99,7 @@ ROS1 命令行示例：
 ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_test_ui.sh
 ```
 
-手动附日志时，只需对内网或 VPN 放行反馈端口 `8765`。可访问 `/health` 检查反馈服务是否可达。需要自动取日志时，按下文配置 HTTPS 和反向的 SSH 网络连通性。
+对内网或 VPN 放行反馈端口 `8765`，可访问 `/health` 检查反馈服务是否可达。自动取日志还需要反馈服务器能通过 SSH 连接测试电脑。
 
 ### Agent 问题反馈处理工作台
 
@@ -115,25 +115,20 @@ ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_te
 
 ### 自动获取测试日志
 
-配置 HTTPS 后，在测试电脑上用 `127.0.0.1` 打开 Web UI，进入「问题反馈」→「测试问题反馈」，填写问题和测试电脑上运行测试工具的 Linux 用户的 SSH 登录密码。提交时工具会自动获取设备地址、当前用户和 SSH 端口。无法识别端口时使用 22。可以选定一条测试任务，留空时会使用最近一次可用的运行。反馈接收服务通过 SFTP 读取该任务 `ui_stdout.log` 的末尾，日志摘录脱敏后供 Agent 分析。密码只用于此次登录，Issue、回执和模型请求中均无密码字段。
+在测试电脑上用 `127.0.0.1` 打开 Web UI，进入「问题反馈」→「测试问题反馈」，填写测试电脑上运行测试工具的 Linux 用户的 SSH 登录密码。提交时工具会自动获取设备地址、当前用户和 SSH 端口。无法识别端口时使用 22。可以选定一条测试任务，留空时会使用最近一次可用的运行。反馈接收服务通过 SFTP 读取该任务 `ui_stdout.log` 的末尾，日志摘录脱敏后供 Agent 分析。密码只用于此次登录，Issue、回执和模型请求中均无密码字段。
 
-已选任务有 `summary.md` 时可以选择、预览或移除报告，也可以手动附一份不超过 256 KiB 的 UTF-8 `summary.md`。可在 Issue 详情的「原始反馈与附件」查看已提交的测试任务和诊断材料。使用默认 HTTP 地址时，可以在测试工具或接收服务的 `/feedback` 页面手动附日志或报告。
+已选任务有 `summary.md` 时可以选择、预览或移除报告，也可以手动附一份不超过 256 KiB 的 UTF-8 `summary.md`。可在 Issue 详情的「原始反馈与附件」查看已提交的测试任务和诊断材料。直接打开接收服务的 `/feedback` 页面可手动附日志或报告。
 
-部署自动取日志时，在接收服务使用的 Python 环境安装 SFTP 组件，以服务端证书和私钥启动 HTTPS 监听。
+部署自动取日志时，在接收服务使用的 Python 环境安装 SFTP 组件。公司内网可以沿用默认 HTTP 地址，密码在这段连接的请求正文中以明文传输。HTTP 支持 IPv4 私有地址、IPv6 唯一本地地址及回环地址，公网连接使用 HTTPS。
 
 ```bash
 python3 -m pip install 'paramiko>=3.2'
-./run_feedback_server.sh --host 0.0.0.0 --port 8765 \
-  --tls-cert /path/to/fullchain.pem --tls-key /path/to/privkey.pem
+./run_feedback_server.sh --host 0.0.0.0 --port 8765
 ```
 
-在测试电脑上将 `ORBBEC_FEEDBACK_URL` 指向该 HTTPS 服务。证书需匹配配置的主机名，且其签发 CA 须受测试电脑的 Python 信任。
+使用其他反馈地址时，将测试电脑上的 `ORBBEC_FEEDBACK_URL` 指向该服务。使用 HTTPS 时，在接收服务启动命令添加 `--tls-cert` 和 `--tls-key`。证书需匹配配置的主机名，且其签发 CA 须受测试电脑的 Python 信任。
 
-```bash
-ORBBEC_FEEDBACK_URL=https://feedback.example.internal:8765 ./run_camera_auto_test_ui.sh
-```
-
-测试工具需要直接连接 HTTPS 监听端口。接收服务以实际 HTTPS 对端 IP 作为 SSH 目标，因此须确保该 IP 是测试电脑的 SSH 可达地址。测试电脑须启用 SSH 密码认证和 SFTP，并允许该用户读取运行日志。管理员需将已核实的测试电脑 SSH 主机公钥登记到接收服务运行用户的 `~/.ssh/known_hosts`，使用与对端一致的 IP，非 22 端口使用 `[IP]:端口` 形式。测试电脑经公司内网或 VPN 登录时，两端需要同时具备 HTTPS 提交和 SSH 取日志的路由。
+测试工具需要直接连接反馈服务。接收服务以实际连接对端的 IP 作为 SSH 目标，因此须确保该 IP 是测试电脑的 SSH 可达地址。测试电脑须启用 SSH 密码认证和 SFTP，并允许该用户读取运行日志。管理员需将已核实的测试电脑 SSH 主机公钥登记到接收服务运行用户的 `~/.ssh/known_hosts`，使用与对端一致的 IP，非 22 端口使用 `[IP]:端口` 形式。
 
 默认数据库为仓库根目录的 `feedback.sqlite3`。旧版本的数据位于 `${XDG_STATE_HOME:-$HOME/.local/state}/orbbec-auto-test/feedback.sqlite3`，仓库根目录尚无数据库时会沿用旧路径。使用自定义路径时，启动反馈服务和本机 Web UI 时将 `ORBBEC_FEEDBACK_DATABASE` 指向同一个文件。也可以运行以下命令导出已保存的反馈，输出为 JSON Lines。
 

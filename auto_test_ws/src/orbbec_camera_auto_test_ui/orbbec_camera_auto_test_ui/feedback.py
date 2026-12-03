@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import sqlite3
 import ssl
 from collections.abc import Iterator
@@ -10,7 +11,7 @@ from contextlib import closing
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from http.server import BaseHTTPRequestHandler
-from ipaddress import IPv6Address
+from ipaddress import IPv6Address, ip_address, ip_network
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import SplitResult, urlsplit
@@ -38,6 +39,9 @@ SUMMARY_MAX_BYTES = 256 * 1024
 ATTACHED_ISSUE_BYTES = SUMMARY_MAX_BYTES * 2 + 32_000
 IO_TIMEOUT = 8
 REMOTE_SUBMISSION_TIMEOUT = 20
+LAN_FEEDBACK_NETWORKS = tuple(ip_network(network) for network in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
+))
 RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,191}")
 SSH_USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 DEFAULT_CATEGORY = "tool_suggestion"
@@ -383,10 +387,24 @@ def _receiver_url() -> SplitResult:
         raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "反馈服务器地址配置无效。") from exc
 
 
+def is_lan_feedback_address(host: str) -> bool:
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_loopback or any(address in network for network in LAN_FEEDBACK_NETWORKS)
+
+
 def remote_feedback_available() -> bool:
     try:
-        return _receiver_url().scheme == "https"
-    except FeedbackError:
+        url = _receiver_url()
+        if url.scheme == "https" or is_lan_feedback_address(url.hostname):
+            return True
+        addresses = socket.getaddrinfo(url.hostname, url.port, type=socket.SOCK_STREAM)
+        return bool(addresses) and all(is_lan_feedback_address(endpoint[4][0]) for endpoint in addresses)
+    except (FeedbackError, OSError):
         return False
 
 
@@ -394,13 +412,15 @@ def forward_submission(
     submission: FeedbackSubmission, tracking_key: str = "", *, source: dict | None = None, ssh_password: str = "",
 ) -> dict:
     url = _receiver_url()
-    if source is not None and url.scheme != "https":
-        raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "自动取日志需要将反馈服务器配置为 HTTPS。")
     connection_type = HTTPSConnection if url.scheme == "https" else HTTPConnection
     connection = connection_type(url.hostname, url.port,
                                  timeout=REMOTE_SUBMISSION_TIMEOUT if source is not None else IO_TIMEOUT)
 
     try:
+        if source is not None and url.scheme == "http":
+            connection.connect()
+            if not is_lan_feedback_address(connection.sock.getpeername()[0]):
+                raise FeedbackError(HTTPStatus.UPGRADE_REQUIRED, "公网反馈地址需要使用 HTTPS 自动取日志。")
         payload = submission._asdict()
         # An older receiver must reject the request before storing feedback without the attachment.
         path = ATTACHED_ISSUE_PATH if submission.diagnostics is not None else (
@@ -440,6 +460,7 @@ def forward_submission(
                 HTTPStatus.UNAUTHORIZED: "SSH 登录失败，请检查设备登录密码或 SSH 登录设置。",
                 HTTPStatus.FORBIDDEN: "反馈服务器尚未信任设备的 SSH 主机密钥，请联系管理员。",
                 HTTPStatus.NOT_FOUND: "反馈服务器尚未启用自动取日志，请联系管理员。",
+                HTTPStatus.UPGRADE_REQUIRED: "公网反馈地址需要使用 HTTPS 自动取日志。",
                 HTTPStatus.BAD_GATEWAY: "已连接设备，但无法读取测试日志，请检查测试目录和权限。",
                 HTTPStatus.SERVICE_UNAVAILABLE: "反馈服务器暂时无法连接设备或 SSH 取日志服务未就绪。",
             }

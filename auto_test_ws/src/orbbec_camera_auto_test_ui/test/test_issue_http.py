@@ -1,14 +1,16 @@
 from contextlib import closing
 from functools import partial
-from http.client import HTTPConnection
+from http import HTTPStatus
+from http.client import HTTPConnection, HTTPSConnection
 import json
 import shutil
 import ssl
 import subprocess
+from unittest.mock import Mock
 
 import pytest
 
-from orbbec_camera_auto_test_ui import feedback_diagnostics, feedback_server, issue_store, server
+from orbbec_camera_auto_test_ui import feedback, feedback_diagnostics, feedback_server, issue_store, server
 from orbbec_camera_auto_test_ui.feedback import LOG_ISSUE_PATH, REMOTE_ISSUE_PATH, get_feedback_record
 from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler, init_database
 from orbbec_camera_auto_test_ui.issue_analysis import _environment, _materials
@@ -21,20 +23,27 @@ def headers(port):
     return {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"}
 
 
-def test_device_feedback_enriches_before_analysis_and_never_persists_password(tmp_path, monkeypatch):
-    openssl = shutil.which("openssl")
-    if not openssl:
-        pytest.skip("openssl is needed for the TLS integration test")
-    certificate, private_key = tmp_path / "test.pem", tmp_path / "test.key"
-    subprocess.run(
-        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
-         "-keyout", str(private_key), "-out", str(certificate)],
-        check=True, capture_output=True,
-    )
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(certificate, private_key)
-    monkeypatch.setenv("SSL_CERT_FILE", str(certificate))
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_device_feedback_enriches_before_analysis_and_never_persists_password(tmp_path, monkeypatch, scheme):
+    tls = None
+    host = "127.0.0.1"
+    connection_type = HTTPConnection
+    if scheme == "https":
+        openssl = shutil.which("openssl")
+        if not openssl:
+            pytest.skip("openssl is needed for the TLS integration test")
+        certificate, private_key = tmp_path / "test.pem", tmp_path / "test.key"
+        subprocess.run(
+            [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+             "-keyout", str(private_key), "-out", str(certificate)],
+            check=True, capture_output=True,
+        )
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(certificate, private_key)
+        monkeypatch.setenv("SSL_CERT_FILE", str(certificate))
+        host = "localhost"
+        connection_type = HTTPSConnection
 
     db = tmp_path / "issues.sqlite3"
     init_database(db)
@@ -61,16 +70,20 @@ def test_device_feedback_enriches_before_analysis_and_never_persists_password(tm
     handler = partial(FeedbackHandler, database=db)
     content = {"request_id": "d" * 32, "category": "test_issue"}
 
-    with serve(handler) as plain, serve(handler, tls=tls) as receiver, serve(UiHandler) as ui:
+    with serve(handler, tls=tls) as receiver, serve(UiHandler) as ui:
+        receiver_url = f"{scheme}://{host}:{receiver}"
+        monkeypatch.setenv("ORBBEC_FEEDBACK_URL", receiver_url)
         tracked = {**headers(ui), "X-Feedback-Tracking": "35" * 32}
         body = json.dumps({**content, "ssh_password": password, "source": {"host": "override.invalid"}})
-        assert request(plain, "POST", REMOTE_ISSUE_PATH, body=body, headers={
-            "Content-Type": "application/json",
-        })[0] == 403
-        monkeypatch.setenv("ORBBEC_FEEDBACK_URL", f"http://127.0.0.1:{plain}")
-        status, response = request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked)
-        assert status == 503 and b"HTTPS" in response and not connections
-        monkeypatch.setenv("ORBBEC_FEEDBACK_URL", f"https://localhost:{receiver}")
+        for origin in (receiver_url, "https://other.test"):
+            with closing(connection_type(host, receiver, timeout=3)) as connection:
+                connection.request("POST", REMOTE_ISSUE_PATH, body, {
+                    "Content-Type": "application/json", "Origin": origin,
+                })
+                with closing(connection.getresponse()) as response:
+                    assert response.status == 403
+        assert not connections
+
         assert b"<body data-auto-ssh>" in request(ui, "GET", "/feedback")[1]
         assert b"data-auto-ssh" not in request(ui, "GET", "/feedback", headers={"Host": "network.test"})[1]
         assert request(ui, "POST", REMOTE_ISSUE_PATH, body=json.dumps(content), headers=tracked)[0] == 400
@@ -81,7 +94,7 @@ def test_device_feedback_enriches_before_analysis_and_never_persists_password(tm
         status, response = request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked)
         assert status == 201
         result = json.loads(response)
-        assert result["remote_log_collected"] and result["progress_url"] == f"https://localhost:{receiver}/feedback/progress"
+        assert result["remote_log_collected"] and result["progress_url"] == f"{receiver_url}/feedback/progress"
         assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers=tracked) == (status, response)
         assert request(ui, "POST", REMOTE_ISSUE_PATH, body=body, headers={
             **tracked, "X-Feedback-Tracking": "ab" * 32,
@@ -95,7 +108,61 @@ def test_device_feedback_enriches_before_analysis_and_never_persists_password(tm
     assert _environment(record)["task"]["run_id"] == run.name
     assert _materials(record)["远程测试日志"]["matches"] == ["L1 WARN frame timing"]
     assert password.encode() not in db.read_bytes()
+    assert password.encode() not in response
     assert "ssh_password" not in json.dumps(record)
+
+
+@pytest.mark.parametrize(("peer_address", "expected_status"), [
+    ("10.1.2.3", HTTPStatus.CREATED),
+    ("fd00::1", HTTPStatus.CREATED),
+    ("8.8.8.8", HTTPStatus.UPGRADE_REQUIRED),
+])
+def test_remote_log_receiver_uses_socket_peer_for_lan_access(tmp_path, monkeypatch, peer_address, expected_status):
+    db = tmp_path / "issues.sqlite3"
+    init_database(db)
+    fetch = Mock(return_value={})
+    monkeypatch.setattr(feedback_server, "fetch_remote_log", fetch)
+
+    def classified_peer_handler(connection, peer, http_server):
+        FeedbackHandler(connection, (peer_address, peer[1]), http_server, database=db)
+
+    body = {
+        "request_id": "d" * 32, "category": "test_issue", "ssh_password": "test-password",
+        "source": {
+            "username": "tester", "port": 22, "run_id": "test_run",
+            "results_root": "/test/auto_test_ws/results/ui_runs",
+            "host": {"hostname": "camera-test"}, "usb_cameras": [],
+        },
+    }
+    with serve(classified_peer_handler) as receiver:
+        status, response = request(receiver, "POST", REMOTE_ISSUE_PATH, body=json.dumps(body), headers={
+            "Content-Type": "application/json", "X-Forwarded-For": "192.168.1.2", "Forwarded": "for=192.168.1.2",
+        })
+    assert status == expected_status
+    assert b"test-password" not in response
+    record = get_feedback_record(db, 1)
+    if expected_status == HTTPStatus.CREATED:
+        fetch.assert_called_once_with(peer_address, "tester", 22, "test-password",
+                                     "/test/auto_test_ws/results/ui_runs", "test_run")
+        assert record["diagnostics"]["ssh"]["host"] == peer_address
+    else:
+        fetch.assert_not_called()
+        assert record is None
+
+
+def test_remote_log_forwarder_never_sends_password_to_public_http_peer(monkeypatch):
+    monkeypatch.setenv("ORBBEC_FEEDBACK_URL", "http://10.1.2.3:8765")
+    connection = Mock()
+    connection.sock.getpeername.return_value = ("8.8.8.8", 8765)
+    monkeypatch.setattr(feedback, "HTTPConnection", Mock(return_value=connection))
+    submission = feedback.FeedbackSubmission("d" * 32, "", "", feedback.TEST_ISSUE_CATEGORY)
+    with pytest.raises(feedback.FeedbackError) as exc:
+        feedback.forward_submission(submission, source={"username": "tester"}, ssh_password="test-password")
+    assert exc.value.status == HTTPStatus.UPGRADE_REQUIRED
+    connection.sock.getpeername.assert_called_once()
+    connection.request.assert_not_called()
+    connection.send.assert_not_called()
+    connection.close.assert_called_once()
 
 
 def test_tracked_log_submission_and_scoped_progress(tmp_path, monkeypatch):

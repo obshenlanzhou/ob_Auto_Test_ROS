@@ -431,7 +431,7 @@ def test_ui_submits_to_separate_receiver_and_retries_without_duplicate(tmp_path,
         assert b'href="/feedback"' in request(ui, "GET", "/")[1]
         public_form = request(receiver, "GET", "/feedback")[1]
         assert b"data-auto-ssh" not in public_form
-        assert request(ui, "GET", "/feedback")[1] == public_form
+        assert request(ui, "GET", "/feedback")[1] == public_form.replace(b"<body>", b"<body data-auto-ssh>", 1)
         status, stylesheet = request(receiver, "GET", "/static/feedback.css")
         assert status == 200 and stylesheet
         assert request(ui, "GET", "/static/feedback.css") == (200, stylesheet)

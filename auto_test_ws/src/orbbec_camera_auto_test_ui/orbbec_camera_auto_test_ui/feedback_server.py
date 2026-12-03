@@ -21,8 +21,8 @@ from .issue_store import init_issue_schema
 from .feedback import (
     DEFAULT_CATEGORY, DEFAULT_PORT, IO_TIMEOUT, ISSUE_DETAILS_VERSION, REMOTE_ISSUE_PATH, RUN_ID_PATTERN,
     SSH_USERNAME_PATTERN, SUBMISSION_PATHS, FeedbackError, FeedbackSubmission, default_database,
-    encode_diagnostics, feedback_columns, get_feedback_record, list_feedback, read_field, read_remote_submission,
-    read_submission,
+    encode_diagnostics, feedback_columns, get_feedback_record, is_lan_feedback_address, list_feedback, read_field,
+    read_remote_submission, read_submission,
 )
 from .feedback_remote_logs import fetch_remote_log
 
@@ -233,8 +233,11 @@ class FeedbackHandler(BaseHTTPRequestHandler):
             self.send_json(HTTPStatus.CREATED, entry)
 
     def _receive_remote_issue(self) -> None:
-        if not isinstance(self.connection, ssl.SSLSocket) or self.headers.get("Origin") is not None:
-            self.send_json(HTTPStatus.FORBIDDEN, {"error": "请通过 HTTPS 从测试工具提交远程日志反馈。"})
+        if self.headers.get("Origin") is not None:
+            self.send_json(HTTPStatus.FORBIDDEN, {"error": "请从测试设备的本机 Web UI 提交远程日志反馈。"})
+            return
+        if not isinstance(self.connection, ssl.SSLSocket) and not is_lan_feedback_address(self.client_address[0]):
+            self.send_json(HTTPStatus.UPGRADE_REQUIRED, {"error": "公网反馈地址需要使用 HTTPS 自动取日志。"})
             return
         try:
             key = self.headers.get(TRACKING_HEADER, "")
@@ -244,7 +247,7 @@ class FeedbackHandler(BaseHTTPRequestHandler):
             digest = hashlib.sha256(encode_diagnostics(submission._asdict()).encode("utf-8")).digest()
             receipt = _existing_remote_receipt(self.database, submission.request_id, digest, key)
             if receipt is None:
-                # The actual TLS peer is the SSH target. A submitted address or proxy header cannot override it.
+                # Use the actual socket peer as the SSH target.
                 peer = ip_address(self.client_address[0])
                 host = str(getattr(peer, "ipv4_mapped", None) or peer)
                 diagnostics = submission.diagnostics or {"schema_version": ISSUE_DETAILS_VERSION}
