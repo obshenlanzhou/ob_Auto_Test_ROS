@@ -3,6 +3,7 @@
 const byId = id => document.getElementById(id);
 const conversationsPath = "/api/agent/conversations";
 const selectedKey = "wall-e-customer-conversation";
+const agentPet = mountAgentPet({ storageKey: "orbbec-customer-pet-position" });
 let selectedId = "";
 let changing = false;
 let ready = false;
@@ -107,6 +108,7 @@ function resetView(clearDraft = true) {
   clearTimeout(pollTimer);
   remember("");
   gatewayBusy = false;
+  agentPet.setReplyState("idle");
   visibleRows = 0;
   showingCache = false;
   byId("transcript").replaceChildren();
@@ -124,6 +126,7 @@ async function reportError(error) {
     await connectSession();
     if (ready && byId("question").value) notice("会话已重新连接，可以发送草稿。");
   } else {
+    agentPet.setReplyState("failed");
     notice(error.message || "连接失败，请重试。", true);
   }
 }
@@ -158,9 +161,13 @@ function addMessage(role, text) {
 }
 
 function showConversation(conversation, follow = true) {
+  const wasBusy = gatewayBusy;
+  const sameConversation = selectedId === conversation.id;
   remember(conversation.id);
   gatewayBusy = Boolean(conversation.busy);
   showingCache = Boolean(conversation.gateway_offline);
+  if (gatewayBusy) agentPet.setReplyState("waiting");
+  else if (wasBusy) agentPet.setReplyState(sameConversation && !showingCache ? "review" : "idle");
   byId("transcript").replaceChildren();
   visibleRows = conversation.messages.length;
   byId("welcome").hidden = visibleRows > 0 || gatewayBusy;
@@ -233,6 +240,7 @@ async function connectSession() {
       ? "浏览器需要允许此网站保存 Cookie 才能继续对话。"
       : "暂时无法连接 WALL-E，请检查网络后重试。";
     notice(message, true);
+    agentPet.setReplyState("failed");
     byId("retry").hidden = false;
   } finally {
     connecting = false;
@@ -242,6 +250,10 @@ async function connectSession() {
 }
 
 byId("retry").addEventListener("click", connectSession);
+
+byId("openAgent").addEventListener("click", event => {
+  if (agentPet.acceptClick(event)) byId("question").focus();
+});
 
 byId("new-chat").addEventListener("click", () => {
   resetView();
@@ -293,6 +305,7 @@ byId("composer").addEventListener("submit", async event => {
   const text = document.createTextNode("");
   reply.append(text);
   notice("WALL-E 正在回复…");
+  agentPet.setReplyState("waiting");
   scrollDown();
   try {
     if (!selectedId) {
@@ -310,6 +323,7 @@ byId("composer").addEventListener("submit", async event => {
     visibleRows += 2;
     if (follow) scrollDown();
     notice(truncated ? "回答达到长度上限，可以让助手继续。" : "");
+    agentPet.setReplyState("review");
   } catch (error) {
     questionRow.remove();
     reply.parentNode.remove();
@@ -344,4 +358,11 @@ byId("composer").addEventListener("submit", async event => {
 
 // Old invitation fragments are unnecessary and should disappear from the address bar.
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+agentPet.configure(false);
+const petAsset = new Image();
+petAsset.addEventListener("load", () => {
+  agentPet.configure(true);
+  document.body.classList.add("customer-pet-ready");
+}, { once: true });
+petAsset.src = "/static/assets/agent-pet.webp";
 connectSession();

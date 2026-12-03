@@ -73,11 +73,13 @@ def test_agent_avatar_override_is_only_served_to_local_ui(tmp_path, monkeypatch)
         assert request(ui, "GET", avatar_path, headers={"Host": "test.example"}) == (200, bundled)
 
 
-def test_agent_pet_sprite_is_only_served_to_local_ui(tmp_path, monkeypatch):
+def test_agent_pet_uses_the_bundled_sprite_with_local_overrides(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     with serve(UiHandler) as ui:
-        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_pet_available"] is False
-        assert request(ui, "GET", PET_SPRITE_PATH)[0] == 404
+        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_pet_available"] is True
+        status, bundled = request(ui, "GET", PET_SPRITE_PATH)
+        assert status == 200 and bundled.startswith(b"RIFF") and bundled[8:12] == b"WEBP"
+        assert request(ui, "HEAD", PET_SPRITE_PATH) == (200, b"")
 
         sprite = tmp_path / "orbbec-auto-test" / "agent-pet.webp"
         sprite.parent.mkdir()
@@ -88,9 +90,9 @@ def test_agent_pet_sprite_is_only_served_to_local_ui(tmp_path, monkeypatch):
 
         for headers in ({"Host": "test.example"}, {"Sec-Fetch-Site": "cross-site"}):
             config = json.loads(request(ui, "GET", "/api/config", headers=headers)[1])
-            assert config["agent_pet_available"] is False
-            assert request(ui, "GET", PET_SPRITE_PATH, headers=headers)[0] == 404
-            assert request(ui, "HEAD", PET_SPRITE_PATH, headers=headers)[0] == 404
+            assert config["agent_pet_available"] is True
+            assert request(ui, "GET", PET_SPRITE_PATH, headers=headers) == (200, bundled)
+            assert request(ui, "HEAD", PET_SPRITE_PATH, headers=headers) == (200, b"")
 
 
 def test_agent_analyzes_local_feedback_with_nanobot(tmp_path, monkeypatch):

@@ -11,7 +11,7 @@ const AGENT_PET_MOTIONS = {
 };
 const AGENT_PET_POSITION_KEY = "orbbec-pet-position";
 
-function mountAgentPet() {
+function mountAgentPet({ storageKey = AGENT_PET_POSITION_KEY } = {}) {
   const widget = document.getElementById("agentWidget");
   const trigger = document.getElementById("openAgent");
   const panel = document.getElementById("agentPanel");
@@ -102,12 +102,14 @@ function mountAgentPet() {
 
   function positionOverlays() {
     const anchor = trigger.getBoundingClientRect();
-    if (widget.classList.contains("is-chat-fullscreen")) {
-      for (const property of ["left", "top", "maxWidth", "maxHeight"]) panel.style[property] = "";
-    } else {
-      positionOverlay(panel, anchor);
+    if (panel) {
+      if (widget.classList.contains("is-chat-fullscreen")) {
+        for (const property of ["left", "top", "maxWidth", "maxHeight"]) panel.style[property] = "";
+      } else {
+        positionOverlay(panel, anchor);
+      }
     }
-    const menuAnchor = actionsOpener === actionsButton && !panel.hidden
+    const menuAnchor = actionsOpener === actionsButton && (!panel || !panel.hidden)
       ? actionsButton.getBoundingClientRect() : anchor;
     positionOverlay(actions, menuAnchor);
   }
@@ -115,6 +117,7 @@ function mountAgentPet() {
   function movePet({ left, top }) {
     left = clamp(left, gap, document.documentElement.clientWidth - trigger.offsetWidth - gap);
     top = clamp(top, gap, window.innerHeight - trigger.offsetHeight - gap);
+    widget.classList.add("is-pet-positioned");
     widget.style.left = left + "px";
     widget.style.top = top + "px";
     positionOverlays();
@@ -177,7 +180,7 @@ function mountAgentPet() {
     if (!moved) return;
     suppressClick = true;
     try {
-      localStorage.setItem(AGENT_PET_POSITION_KEY, JSON.stringify(position));
+      localStorage.setItem(storageKey, JSON.stringify(position));
     } catch (_) {}
     renderMotion();
   }
@@ -214,18 +217,19 @@ function mountAgentPet() {
 
   return {
     configure(available) {
+      enabled = Boolean(available);
       trigger.hidden = false;
-      if (!available) {
+      widget.classList.toggle("has-pet", enabled);
+      avatar.hidden = enabled;
+      sprite.hidden = !enabled;
+      actionsButton.hidden = !enabled;
+      if (!enabled) {
         avatar.src = avatar.dataset.src;
-        avatar.hidden = false;
+        closeActions(false);
         return;
       }
-      enabled = true;
-      widget.classList.add("has-pet");
-      sprite.hidden = false;
-      actionsButton.hidden = false;
       try {
-        const saved = JSON.parse(localStorage.getItem(AGENT_PET_POSITION_KEY));
+        const saved = JSON.parse(localStorage.getItem(storageKey));
         if (Number.isFinite(saved?.left) && Number.isFinite(saved?.top)) position = movePet(saved);
       } catch (_) {}
       positionOverlays();

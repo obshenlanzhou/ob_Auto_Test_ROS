@@ -638,7 +638,7 @@ class UiHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
-        if parsed.path == PET_SPRITE_PATH and self._local_agent_pet() is None:
+        if parsed.path == PET_SPRITE_PATH and self._agent_pet() is None:
             self.send_response(HTTPStatus.NOT_FOUND)
             self.end_headers()
         elif (parsed.path in {"/", "/feedback"} or parsed.path == "/issues" and self._feedback_local_client()
@@ -670,10 +670,12 @@ class UiHandler(BaseHTTPRequestHandler):
         request_site = self.headers.get("Sec-Fetch-Site")
         return self._local_client() and request_site in {None, "none", "same-origin"}
 
-    def _local_agent_pet(self) -> Path | None:
-        if not self._feedback_local_client():
-            return None
-        sprite = agent_config_dir() / "agent-pet.webp"
+    def _agent_pet(self) -> Path | None:
+        if self._feedback_local_client():
+            override = agent_config_dir() / "agent-pet.webp"
+            if override.is_file():
+                return override
+        sprite = UI_PACKAGE_DIR / PET_SPRITE_PATH.lstrip("/")
         return sprite if sprite.is_file() else None
 
     def _require_local_agent(self) -> None:
@@ -846,7 +848,7 @@ class UiHandler(BaseHTTPRequestHandler):
                         {key: run[key] for key in ("run_id", "status")} for run in list_runs(limit=30)["runs"]
                     ]})
             elif path == PET_SPRITE_PATH:
-                sprite = self._local_agent_pet()
+                sprite = self._agent_pet()
                 if sprite is None:
                     raise FileNotFoundError(path)
                 self._send_bytes(sprite.read_bytes(), content_type="image/webp")
@@ -875,7 +877,7 @@ class UiHandler(BaseHTTPRequestHandler):
                         "agent_available": agent_configured and not needs_runtime,
                         "agent_portal_url": customer_portal_url(),
                         "agent_setup_hint": INSTALL_HINT if needs_runtime else "",
-                        "agent_pet_available": self._local_agent_pet() is not None,
+                        "agent_pet_available": self._agent_pet() is not None,
                     }
                 )
                 self._send_json(config)

@@ -5,17 +5,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
     <title>WALL-E · Orbbec 相机测试助手</title>
+    <link rel="stylesheet" href="/static/agent-pet.css">
     <link rel="stylesheet" href="/static/customer-agent.css">
     <script defer src="/static/markdown.js"></script>
     <script defer src="/static/agent-stream.js"></script>
+    <script defer src="/static/agent-pet.js"></script>
     <script defer src="/static/customer-agent.js"></script>
   </head>
   <body>
     <header class="topbar">
       <div class="identity">
-        <img src="/static/assets/agent-avatar.webp" width="44" height="44" alt="">
+        <div class="customer-pet-slot">
+          <div id="agentWidget" class="agent-widget customer-pet">
+            <button id="openAgent" type="button" class="agent-trigger" aria-controls="question" aria-label="给 WALL-E 发消息" hidden>
+              <img id="agentAvatar" data-src="/static/assets/agent-avatar.webp" alt="" draggable="false" hidden>
+              <span id="agentPetSprite" class="agent-pet-sprite" aria-hidden="true" hidden></span>
+            </button>
+            <section id="agentPetActions" class="agent-pet-actions" aria-label="动作预览" hidden>
+              <button type="button" data-pet-action="idle">待机</button>
+              <button type="button" data-pet-action="run-right">向右跑</button>
+              <button type="button" data-pet-action="run-left">向左跑</button>
+              <button type="button" data-pet-action="waving">挥手</button>
+              <button type="button" data-pet-action="jumping">跳跃</button>
+              <button type="button" data-pet-action="failed">失败</button>
+              <button type="button" data-pet-action="waiting">等待</button>
+              <button type="button" data-pet-action="running">运行</button>
+              <button type="button" data-pet-action="review">查看结果</button>
+            </section>
+          </div>
+        </div>
         <div><h1>WALL-E</h1><p>Orbbec 相机测试助手</p></div>
       </div>
+      <button type="button" id="showAgentPetActions" aria-controls="agentPetActions" aria-expanded="false" hidden>动作</button>
     </header>
     <main>
       <section id="chat" aria-label="WALL-E 对话">
@@ -26,7 +47,10 @@
         </nav>
         <div id="scroll-area" tabindex="0" aria-label="对话内容">
           <div id="welcome" class="welcome">
-            <img src="/static/assets/agent-avatar.webp" width="80" height="80" alt="">
+            <div class="welcome-character">
+              <img src="/static/assets/agent-avatar.webp" width="80" height="80" alt="">
+              <span class="agent-pet-portrait" aria-hidden="true"></span>
+            </div>
             <h2>需要排查什么？</h2>
             <p>可以询问相机型号、SDK 接口或 ROS 测试问题。</p>
           </div>

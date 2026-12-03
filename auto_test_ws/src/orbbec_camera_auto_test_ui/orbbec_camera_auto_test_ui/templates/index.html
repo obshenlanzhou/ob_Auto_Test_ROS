@@ -13,6 +13,7 @@
         }
       } catch (_) {}
     </script>
+    <link rel="stylesheet" href="/static/agent-pet.css" />
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/issue-workspace.css" />
   </head>
@@ -670,7 +671,7 @@
         <section id="agentPanel" class="panel agent-panel" role="dialog" aria-labelledby="agentTitle" hidden>
           <header class="agent-header">
             <div class="agent-identity">
-              <span class="agent-portrait" aria-hidden="true"></span>
+              <span class="agent-portrait agent-pet-portrait" aria-hidden="true"></span>
               <h2 id="agentTitle">测试助手</h2>
             </div>
             <div class="agent-header-actions">
@@ -688,7 +689,7 @@
             </section>
             <div class="agent-messages" id="agentMessages" tabindex="-1" aria-label="对话内容">
               <div id="agentWelcome" class="agent-welcome">
-                <span class="agent-portrait" aria-hidden="true"></span>
+                <span class="agent-portrait agent-pet-portrait" aria-hidden="true"></span>
                 <strong>需要排查什么？</strong>
                 <p>可以询问相机、ROS 或测试报告，也可以关联反馈。</p>
               </div>

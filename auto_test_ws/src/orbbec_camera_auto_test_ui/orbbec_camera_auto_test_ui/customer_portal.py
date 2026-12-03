@@ -7,7 +7,7 @@ from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 
 from .agent import (
-    ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_MESSAGE_CHARS, agent_config_dir, stream_conversation,
+    ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_MESSAGE_CHARS, PET_SPRITE_PATH, agent_config_dir, stream_conversation,
 )
 from .agent_conversations import agent_data_dir
 from .agent_http import agent_conversation_id, conversation_response, conversation_store, send_agent_stream
@@ -22,9 +22,12 @@ PORTAL_FILES = {
     "/wall-e": ("templates/customer_agent.html", "text/html; charset=utf-8"),
     "/static/customer-agent.css": ("static/customer-agent.css", "text/css; charset=utf-8"),
     "/static/customer-agent.js": ("static/customer-agent.js", "text/javascript; charset=utf-8"),
+    "/static/agent-pet.css": ("static/agent-pet.css", "text/css; charset=utf-8"),
+    "/static/agent-pet.js": ("static/agent-pet.js", "text/javascript; charset=utf-8"),
     "/static/agent-stream.js": ("static/agent-stream.js", "text/javascript; charset=utf-8"),
     "/static/markdown.js": ("static/markdown.js", "text/javascript; charset=utf-8"),
     "/static/assets/agent-avatar.webp": ("static/assets/agent-avatar.webp", "image/webp"),
+    PET_SPRITE_PATH: (PET_SPRITE_PATH.lstrip("/"), "image/webp"),
 }
 
 

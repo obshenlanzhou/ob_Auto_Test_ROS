@@ -143,7 +143,7 @@ ORBBEC_FEEDBACK_URL=https://feedback.example.internal:8765 ./run_camera_auto_tes
 
 ## 主页面测试助手
 
-客户通过内网或 VPN 打开服务器上的 `/wall-e` 页面即可提问，同一浏览器保留站点 Cookie 时可以继续之前的对话。已有本地测试 Web UI 且未配置本地助手时，点击右下角的 WALL-E 会打开这个客户页面。地址默认取反馈服务器，可通过 `ORBBEC_AGENT_PORTAL_URL` 指定。[客户服务部署说明](../docs/agent/nanobot-runtime.md#客户浏览器接入)
+客户通过内网或 VPN 打开服务器上的 `/wall-e` 页面即可提问、拖动 WALL-E 或预览角色动作。同一浏览器保留站点 Cookie 时可以继续之前的对话。已有本地测试 Web UI 且未配置本地助手时，点击右下角的 WALL-E 会打开这个客户页面。地址默认取反馈服务器，可通过 `ORBBEC_AGENT_PORTAL_URL` 指定。[客户服务部署说明](../docs/agent/nanobot-runtime.md#客户浏览器接入)
 
 以下安装步骤由服务器管理员执行。WALL-E 使用独立的 nanobot Gateway。请以运行服务的用户身份执行安装脚本，它会创建 Python 3.11+ 的独立环境。
 
@@ -157,7 +157,7 @@ ORBBEC_FEEDBACK_URL=https://feedback.example.internal:8765 ./run_camera_auto_tes
 
 同一浏览器所有者的多个对话共享个人人格和长期记忆。Gateway 提供原生 Skills、MCP、Dream、Heartbeat 和定时任务。关闭页面后，运行中的 Gateway 继续处理调度，结果可在对应对话里查看。[架构、安装与运行说明](../docs/agent/nanobot-runtime.md)
 
-将 Petdex 原始雪碧图保存为 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent-pet.webp`，页面会直接读取其中的动作帧。也可以将 WebP 头像保存为同目录下的 `agent-avatar.webp`，用于没有雪碧图的页面。
+WALL-E 动画随仓库提供，更新后即可在测试 Web UI 和客户聊天页使用。本机测试 Web UI 可以用 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent-pet.webp` 中的雪碧图覆盖默认动画。
 
 ## 环境
 

@@ -1,0 +1,107 @@
+.agent-widget {
+  --pet-width: 86px;
+  --pet-height: calc(var(--pet-width) * 13 / 12);
+  width: calc(var(--pet-width) + 8px);
+  height: calc(var(--pet-height) + 8px);
+}
+
+.agent-widget.is-pet-positioned {
+  position: fixed;
+  z-index: 12;
+  right: auto;
+  bottom: auto;
+}
+
+.agent-trigger {
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border: 0;
+  border-radius: 18px;
+  padding: 4px;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.agent-trigger:not([hidden]) {
+  display: grid;
+}
+
+.agent-trigger:hover,
+.agent-trigger:active {
+  background: transparent;
+  transform: none;
+}
+
+.agent-widget.has-pet .agent-trigger {
+  cursor: grab;
+  touch-action: none;
+}
+
+.agent-widget.is-dragging .agent-trigger {
+  cursor: grabbing;
+}
+
+.agent-trigger img,
+.agent-pet-sprite {
+  width: var(--pet-width);
+  height: var(--pet-height);
+  pointer-events: none;
+}
+
+.agent-trigger img {
+  object-fit: contain;
+  filter: drop-shadow(0 3px 3px rgb(15 23 42 / 24%));
+}
+
+.agent-pet-sprite,
+.agent-pet-portrait {
+  --pet-sheet: url("/static/assets/agent-pet.webp");
+}
+
+.agent-pet-sprite:not([hidden]) {
+  background: var(--pet-sheet) 0 calc(var(--pet-row, 0) * 12.5%) / 800% 900% no-repeat;
+  image-rendering: pixelated;
+  animation: agent-pet-frames var(--pet-duration, 1100ms) steps(var(--pet-frames, 6)) var(--pet-iterations, infinite);
+}
+
+@keyframes agent-pet-frames {
+  from { background-position-x: 0; }
+  to { background-position-x: calc(var(--pet-frames, 6) * 100% / 7); }
+}
+
+.agent-pet-portrait::before {
+  display: block;
+  width: var(--pet-portrait-inner-size, 100%);
+  aspect-ratio: 12 / 13;
+  background: var(--pet-sheet) 0 0 / 800% 900% no-repeat;
+  image-rendering: pixelated;
+  content: "";
+}
+
+.agent-pet-actions {
+  position: fixed;
+  z-index: 1;
+  width: min(236px, calc(100vw - 28px));
+  gap: 5px;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--surface-solid, #fff);
+  box-shadow: var(--shadow, 0 8px 24px rgb(15 23 42 / 16%));
+}
+
+.agent-pet-actions:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.agent-pet-actions button {
+  min-height: 34px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-pet-sprite:not([hidden]) { animation-name: none; }
+}

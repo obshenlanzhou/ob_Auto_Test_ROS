@@ -3,12 +3,13 @@ from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
+from pathlib import Path
 import threading
 
 import pytest
 
 from orbbec_camera_auto_test_ui import agent
-from orbbec_camera_auto_test_ui.agent import ANALYZE_STREAM_PATH, CONVERSATIONS_PATH
+from orbbec_camera_auto_test_ui.agent import ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, PET_SPRITE_PATH
 from orbbec_camera_auto_test_ui.customer_portal import PORTAL_FILES, SESSION_PATH
 from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler
 
@@ -64,13 +65,26 @@ def open_session(port, previous=""):
 
 
 def test_customer_surface_is_opt_in_and_only_serves_chat_assets(portal, tmp_path):
+    pet_stylesheet = "/static/agent-pet.css"
+    pet_script = "/static/agent-pet.js"
     with listener(tmp_path, enabled=False) as feedback:
         assert request(feedback, "GET", "/health")[0] == 200
-        assert request(feedback, "GET", "/wall-e")[0] == 404
+        for path in ("/wall-e", pet_stylesheet, pet_script, PET_SPRITE_PATH):
+            assert request(feedback, "GET", path)[0] == 404
         assert request(feedback, "POST", SESSION_PATH)[0] == 404
     for asset in PORTAL_FILES:
         status, body, _ = request(portal, "GET", asset)
         assert status == 200 and body
+    status, page, _ = request(portal, "GET", "/wall-e")
+    assert status == 200 and pet_stylesheet.encode() in page and pet_script.encode() in page
+    for path in (pet_stylesheet, pet_script):
+        assert request(portal, "GET", path)[0] == 200
+    config_dir = agent.agent_config_dir()
+    config_dir.mkdir()
+    (config_dir / "agent-pet.webp").write_bytes(b"local sprite")
+    status, sprite, _ = request(portal, "GET", PET_SPRITE_PATH)
+    bundled_sprite = Path(agent.__file__).with_name("static") / "assets" / "agent-pet.webp"
+    assert status == 200 and sprite == bundled_sprite.read_bytes()
     for path in ("/api/config", "/api/feedback/inbox", "/static/app.js", "/"):
         assert request(portal, "GET", path)[0] == 404
     for path in ("/api/run", "/api/devices", "/api/agent/analyze", "/api/agent/login", "/api/agent/logout"):
