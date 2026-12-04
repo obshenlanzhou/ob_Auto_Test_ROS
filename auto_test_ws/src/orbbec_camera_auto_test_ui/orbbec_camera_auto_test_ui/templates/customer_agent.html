@@ -45,6 +45,10 @@
           <select id="history-list" disabled></select>
           <button id="new-chat" type="button" disabled>新对话</button>
         </nav>
+        <section id="device-control" class="device-control" aria-label="测试电脑控制" hidden>
+          <p id="control-device" role="status" hidden></p>
+          <p id="control-notice" role="status" hidden></p>
+        </section>
         <div id="scroll-area" tabindex="0" aria-label="对话内容">
           <div id="welcome" class="welcome">
             <div class="welcome-character">
@@ -55,6 +59,7 @@
             <p>可以询问相机型号、SDK 接口或 ROS 测试问题。</p>
           </div>
           <div id="transcript" role="log" aria-label="消息"></div>
+          <div id="control-action" hidden></div>
         </div>
         <form id="composer" class="composer">
           <label for="question">给 WALL-E 发消息</label>
@@ -64,5 +69,21 @@
       </section>
       <div class="connection"><p id="notice" role="status">正在连接 WALL-E…</p><button id="retry" type="button" hidden>重新连接</button></div>
     </main>
+    <template id="control-proposal">
+      <section class="control-proposal" aria-label="远程操作确认">
+        <h2>远程操作确认</h2>
+        <dl>
+          <dt>设备</dt><dd data-control-device></dd>
+          <dt>操作</dt><dd data-control-label></dd>
+        </dl>
+        <div class="control-decisions">
+          <button type="button" class="primary" data-control-approve disabled>批准执行</button>
+          <button type="button" data-control-dismiss disabled>拒绝</button>
+        </div>
+        <p data-control-notice role="status" hidden></p>
+        <pre class="control-output" data-control-output tabindex="0" aria-label="操作输出" hidden></pre>
+        <button type="button" data-control-copy hidden>将输出放入输入框</button>
+      </section>
+    </template>
   </body>
 </html>

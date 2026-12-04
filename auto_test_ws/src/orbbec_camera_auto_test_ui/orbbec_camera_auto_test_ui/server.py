@@ -50,7 +50,7 @@ from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
     CAPTURE_PATH, INBOX_PATH, ISSUE_DETAILS_VERSION, REMOTE_ISSUE_PATH, SSH_INFO_PATH, SUBMISSION_PATHS, TASK_SUMMARY_PATH,
     FeedbackError, default_database, feedback_inbox_page, feedback_workflow, forward_submission,
-    get_feedback_diagnostics, get_feedback_record, read_feedback_json, read_field, read_remote_submission,
+    get_feedback_diagnostics, get_feedback_record, read_feedback_json, read_field, read_json_object, read_remote_submission,
     read_submission, remote_feedback_available,
 )
 from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info, remote_log_source
@@ -85,6 +85,8 @@ from .standalone import (
     packageable_test_ids,
     public_manifest,
 )
+from .wall_e_control_client import ClientControl, detect_ssh_address
+from .wall_e_control_protocol import CLIENT_CONTROL_PATH
 
 
 MANAGER = RunManager()
@@ -97,6 +99,7 @@ REPOSITORY_UPDATE = RepositoryUpdate(AUTO_TEST_WS.parent)
 UI_PACKAGE_DIR = Path(__file__).resolve().parent
 RUNTIME_CONFIG: Dict[str, Any] = load_config()
 AGENT_OWNER_COOKIE = "orbbec_wall_e_owner"
+CLIENT_CONTROL = ClientControl()
 
 
 def _read_asset(relative_path: str) -> bytes:
@@ -682,6 +685,41 @@ class UiHandler(BaseHTTPRequestHandler):
         if not self._feedback_local_client():
             raise FeedbackError(HTTPStatus.FORBIDDEN, "请在测试工具的本机主页面打开测试助手。")
 
+    def _device_control_local(self) -> bool:
+        forwarded = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP")
+        return (self._feedback_local_client() and len(self.headers.get_all("Host", [])) == 1
+                and not any(name in self.headers for name in forwarded))
+
+    def _device_control(self, *, detect_address: bool = False) -> None:
+        origins = self.headers.get_all("Origin", [])
+        if not self._device_control_local() or not (
+            origins == [f"http://{self.headers['Host']}"] or self.command == "GET" and not origins
+        ):
+            raise FeedbackError(HTTPStatus.FORBIDDEN, "请在客户机上直接打开测试 Web UI 进行授权。")
+        if self.command == "GET":
+            if detect_address:
+                ssh = local_ssh_info()
+                self._send_json({"address": detect_ssh_address(customer_portal_url(), ssh["host"], ssh["port"])})
+            else:
+                self._send_json(CLIENT_CONTROL.status())
+            return
+        if self.headers.get_content_type() != "application/json":
+            raise FeedbackError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "请使用 JSON 请求。")
+        payload = read_json_object(self, limit=4096)
+        enabled = payload.get("enabled")
+        expected = {"enabled", "address", "password"} if enabled is True else {"enabled"}
+        if type(enabled) is not bool or payload.keys() != expected:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "客户机控制请求格式无效。")
+        if not enabled:
+            CLIENT_CONTROL.disable()
+            self._send_json(CLIENT_CONTROL.status())
+            return
+        portal = customer_portal_url()
+        if not portal.startswith("https://"):
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "请先将测试助手的服务地址配置为 HTTPS。")
+        chat_url = CLIENT_CONTROL.authorize(portal, payload["address"], payload.pop("password"))
+        self._send_json({"enabled": True, "chat_url": chat_url})
+
     def _agent_owner(self) -> str | None:
         try:
             owner = SimpleCookie(self.headers.get("Cookie", "")).get(AGENT_OWNER_COOKIE)
@@ -829,6 +867,8 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._send_feedback_workflow(int(match[1]))
             elif path == CONVERSATIONS_PATH:
                 self._agent_conversations()
+            elif path in {CLIENT_CONTROL_PATH, f"{CLIENT_CONTROL_PATH}/address"}:
+                self._device_control(detect_address=path.endswith("/address"))
             elif path.startswith(f"{CONVERSATIONS_PATH}/"):
                 self._agent_conversations(_agent_conversation_id(path.removeprefix(f"{CONVERSATIONS_PATH}/")))
             elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/(diagnostics|summary\.md)", path):
@@ -875,6 +915,7 @@ class UiHandler(BaseHTTPRequestHandler):
                         "setup_defaults": setup_defaults(),
                         "feedback_inbox_available": self._local_client() and default_database().is_file(),
                         "agent_available": agent_configured and not needs_runtime,
+                        "agent_device_control_available": self._device_control_local(),
                         "agent_portal_url": customer_portal_url(),
                         "agent_setup_hint": INSTALL_HINT if needs_runtime else "",
                         "agent_pet_available": self._agent_pet() is not None,
@@ -923,6 +964,9 @@ class UiHandler(BaseHTTPRequestHandler):
                 raise FeedbackError(HTTPStatus.GONE, "请在 Agent 问题处理中心审核分析结果。")
             if parsed.path == CONVERSATIONS_PATH:
                 self._agent_conversations(create=True)
+                return
+            if parsed.path == CLIENT_CONTROL_PATH:
+                self._device_control()
                 return
             if parsed.path in {ANALYZE_PATH, ANALYZE_STREAM_PATH}:
                 self._analyze_agent_request(stream=parsed.path == ANALYZE_STREAM_PATH)
@@ -1085,6 +1129,7 @@ def main() -> None:
             print("Second interrupt received; forcing active test to stop...", flush=True)
             MANAGER.shutdown(timeout=3.0, force=True)
     finally:
+        CLIENT_CONTROL.close()
         server.server_close()
         signal.signal(signal.SIGTERM, previous_sigterm)
     if RESTART_REQUESTED.is_set():

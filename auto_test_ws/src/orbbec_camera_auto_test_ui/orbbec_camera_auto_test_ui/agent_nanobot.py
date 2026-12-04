@@ -127,7 +127,7 @@ def _client(config_dir: Path, endpoint: tuple[Path, str], **request) -> Iterator
 @contextmanager
 def nanobot_stream(
     config_dir: Path, *, data_dir: Path, owner_key: str, chat_id: str | None,
-    message: str, feedback: dict | None, history: list[dict],
+    message: str, feedback: dict | None, history: list[dict], control_context: str = "",
 ) -> Iterator[Iterator[dict]]:
     try:
         endpoint = ensure_gateway(config_dir, data_dir, owner_key)
@@ -136,7 +136,7 @@ def nanobot_stream(
     except (OSError, RuntimeError, ValueError) as exc:
         raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "WALL-E Gateway 未就绪，请检查模型配置和服务日志。") from exc
     with _client(config_dir, endpoint, operation="chat", chat_id=chat_id, message=message,
-                 history=history, feedback=feedback) as records:
+                 history=history, feedback=feedback, control_context=control_context) as records:
         events = _events(records)
         first = next(events)
         yield chain((first,), events)

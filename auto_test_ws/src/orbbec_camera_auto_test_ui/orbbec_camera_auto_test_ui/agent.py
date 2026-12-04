@@ -92,12 +92,14 @@ def _reply_events(
 @contextmanager
 def stream_analysis(
     question: str, feedback: dict | None, history: list[dict], *, turn: ConversationTurn | None = None,
+    control_context: str = "",
 ) -> Iterator[Iterator[dict]]:
     prompt = question or "请分析这条反馈并建议后续处理步骤。"
     with (_analysis_slot() if turn is None else nullcontext()), nanobot_stream(
         agent_config_dir(), data_dir=turn.store.data_dir if turn else agent_data_dir(),
         owner_key=turn.owner_key if turn else "temporary", chat_id=turn.conversation_id if turn else None,
         message=prompt, feedback=_feedback_context(feedback) if feedback else None, history=history,
+        **({"control_context": control_context} if control_context else {}),
     ) as events:
         yield _reply_events(events, turn, prompt, feedback)
 
@@ -115,11 +117,11 @@ def collect_answer(events: Iterator[dict]) -> dict:
 @contextmanager
 def stream_conversation(
     store: ConversationStore, owner: str, conversation_id: str,
-    question: str, feedback: dict | None,
+    question: str, feedback: dict | None, *, control_context: str = "",
 ) -> Iterator[Iterator[dict]]:
     try:
         with store.turn(owner, conversation_id) as turn, stream_analysis(
-            question, feedback, turn.legacy_history, turn=turn,
+            question, feedback, turn.legacy_history, turn=turn, control_context=control_context,
         ) as events:
             yield events
     except (OSError, sqlite3.Error) as exc:

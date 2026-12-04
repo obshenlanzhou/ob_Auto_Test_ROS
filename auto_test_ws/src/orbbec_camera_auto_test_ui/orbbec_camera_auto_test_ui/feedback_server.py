@@ -25,6 +25,7 @@ from .feedback import (
     read_remote_submission, read_submission,
 )
 from .feedback_credentials import seal_ssh_password
+from .wall_e_control_server import RemoteControl
 
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -148,9 +149,10 @@ def _source_context(source: object, host: str, task: dict) -> tuple[dict, str, s
 class FeedbackHandler(BaseHTTPRequestHandler):
     timeout = IO_TIMEOUT
 
-    def __init__(self, *args, database: Path, wall_e: bool = False):
+    def __init__(self, *args, database: Path, wall_e: bool = False, remote_control: RemoteControl | None = None):
         self.database = database
         self.wall_e = wall_e
+        self.remote_control = remote_control
         super().__init__(*args)
 
     def log_request(self, code="-", size="-") -> None:
@@ -312,7 +314,8 @@ def main() -> None:
         return
 
     init_database(path)
-    handler = partial(FeedbackHandler, database=path, wall_e=args.wall_e)
+    remote_control = RemoteControl() if args.wall_e and args.tls_cert else None
+    handler = partial(FeedbackHandler, database=path, wall_e=args.wall_e, remote_control=remote_control)
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
         scheme = "http"
         if args.tls_cert:
@@ -333,6 +336,8 @@ def main() -> None:
             pass
         finally:
             stopping.set()
+            if remote_control is not None:
+                remote_control.close()
 
 
 if __name__ == "__main__":

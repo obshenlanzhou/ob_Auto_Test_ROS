@@ -2,7 +2,7 @@
 
 const AGENT_STREAM_LIMIT = 2 * 1024 * 1024;
 
-async function streamAgentReply(request, receiveText) {
+async function streamAgentReply(request, receiveText, receiveProposal) {
   const interrupted = Object.assign(new Error("回复连接中断，请重新发送。"), { mayHaveSaved: true });
   const invalidResponse = "收到的回复格式无效，请重新发送。";
   const response = await fetch("/api/agent/analyze/stream", {
@@ -50,6 +50,7 @@ async function streamAgentReply(request, receiveText) {
           if (event?.type === "delta" && typeof event.text === "string") {
             if (event.text) receiveText(event.text);
           } else if (event?.type === "done" && typeof event.truncated === "boolean") {
+            if (event.ssh_proposal) receiveProposal?.(event.ssh_proposal);
             return event.truncated;
           } else if (event?.type === "error") {
             throw new Error(event.error || interrupted.message);

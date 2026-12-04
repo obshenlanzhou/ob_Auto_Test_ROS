@@ -57,6 +57,21 @@ Issue 工作台与 WALL-E 聊天共享模型配置和虚拟环境。反馈接收
 
 客户可以粘贴自己的报告片段。管理员的反馈收件箱、模型凭据、附加 MCP 和 ROS 测试控制台仅供服务端使用。测试管理员继续在服务器上访问 `http://127.0.0.1:8000`。
 
+## 客户机 SSH 控制
+
+客户在测试电脑的本机 Web UI 点击「允许 WALL-E 控制本机」，填写客户机 SSH 地址和运行 Web UI 的 Linux 用户登录密码，再打开生成的授权对话。可以问“请查看这台测试机连接的 Orbbec USB 相机”，核对目标设备和操作后点击确认。SSH 由服务端发起，结果显示在对话里，客户可主动将结果放入聊天输入框。密码只用于建立此次 SSH 连接，聊天模型只收到可提议的操作。点击「停止控制」即可撤销，重启后需要重新授权。
+
+服务端和客户机需要通过内网或 VPN 直连。点击 SSH 地址旁的「自动获取」可填入本机地址和检测到的 SSH 端口，填入后可以修改。也可手动输入服务器能访问的 IPv4 或 IPv6 地址，默认端口为 22，可用 `192.0.2.10:2222` 或 `[2001:db8::10]:2222` 指定其他端口。服务端核对该地址与客户机直连 HTTPS 的源地址，使用测试工具自动读取的系统 SSH 主机公钥校验连接。客户机需要运行 OpenSSH，并允许当前 Linux 用户通过密码登录。
+
+服务端需要在反馈服务的 Python 环境安装 `paramiko>=3.2` 并启用 HTTPS。客户机的浏览器和测试 Web UI 的 Python 环境都需要信任服务端证书。将客户机启动环境里的 `ORBBEC_AGENT_PORTAL_URL` 指向 HTTPS `/wall-e` 地址。现有 HTTP 地址仍可用于普通聊天。
+
+```bash
+./auto_test_ws/run_feedback_server.sh --host 0.0.0.0 --port 8765 --wall-e \
+  --tls-cert /srv/wall-e/tls/cert.pem --tls-key /srv/wall-e/tls/key.pem
+```
+
+客户机支持查看系统状态和通过 `lsusb` 查看 Orbbec USB 相机。若客户机已有相机用户服务，启动测试 Web UI 前可将 `ORBBEC_WALL_E_CLIENT_CAMERA_SERVICE` 设为其 `systemd --user` 服务名，例如 `orbbec-camera.service`，启用查看和重启这一服务。正在执行的 SSH 操作会在停止控制时断开，已发送给系统服务管理器的重启请求仍可能完成。
+
 ## 在聊天窗口使用
 
 | 能力 | 使用方式 |

@@ -2990,6 +2990,8 @@ async function loadConfig() {
   state.config = config;
   $("feedbackViews").hidden = !config.feedback_inbox_available;
   updateAgentControls(config);
+  $("agentDeviceControl").hidden = !config.agent_device_control_available;
+  if (config.agent_device_control_available) syncAgentDeviceControl();
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
   $("rosVersion").value = config.ros_version || "2";
@@ -3586,6 +3588,154 @@ function showFeedbackView(showInbox) {
   }
 }
 
+const AGENT_DEVICE_CONTROL_PATH = "/api/agent/device-control";
+let agentDeviceControlEnabled = null;
+let agentDeviceControlBusy = false;
+let agentDeviceControlDefaultAddress = "";
+let agentDeviceControlAddressRequest;
+
+function setAgentDeviceControlStatus(message, error = false) {
+  const status = $("agentDeviceControlStatus");
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function setAgentDeviceControlDialogStatus(message, error = false) {
+  const status = $("agentDeviceControlDialogStatus");
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function cancelAgentDeviceControlAddressLookup() {
+  if (!agentDeviceControlAddressRequest) return;
+  agentDeviceControlAddressRequest.abort();
+  agentDeviceControlAddressRequest = undefined;
+  $("detectAgentDeviceControlAddress").disabled = false;
+  setAgentDeviceControlDialogStatus("");
+}
+
+async function detectAgentDeviceControlAddress() {
+  const dialog = $("agentDeviceControlDialog");
+  if (!dialog.open || agentDeviceControlBusy || agentDeviceControlAddressRequest) return;
+  const button = $("detectAgentDeviceControlAddress");
+  const field = $("agentDeviceControlAddress");
+  const originalAddress = field.value;
+  const controller = new AbortController();
+  agentDeviceControlAddressRequest = controller;
+  button.disabled = true;
+  setAgentDeviceControlDialogStatus("正在获取 SSH 地址…");
+  try {
+    const { address } = await api(`${AGENT_DEVICE_CONTROL_PATH}/address`, { cache: "no-store", signal: controller.signal });
+    if (!dialog.open || controller.signal.aborted) return;
+    if (field.value !== originalAddress) {
+      setAgentDeviceControlDialogStatus("");
+      return;
+    }
+    if (typeof address !== "string" || !address.trim()) throw new Error("SSH 地址为空。");
+    field.value = address.trim();
+    setAgentDeviceControlDialogStatus("已获取 SSH 地址。");
+  } catch (_) {
+    if (dialog.open && !controller.signal.aborted) {
+      setAgentDeviceControlDialogStatus("无法自动获取 SSH 地址，请手动输入。", true);
+    }
+  } finally {
+    if (agentDeviceControlAddressRequest === controller) {
+      agentDeviceControlAddressRequest = undefined;
+      button.disabled = false;
+    }
+  }
+}
+
+function showAgentDeviceControlDialog() {
+  const dialog = $("agentDeviceControlDialog");
+  if (dialog.open) return;
+  cancelAgentDeviceControlAddressLookup();
+  const address = $("agentDeviceControlAddress");
+  const password = $("agentDeviceControlPassword");
+  address.value = agentDeviceControlDefaultAddress;
+  password.value = "";
+  setAgentDeviceControlDialogStatus("");
+  dialog.showModal();
+  (address.value ? password : address).focus();
+}
+
+function closeAgentDeviceControlDialog() {
+  cancelAgentDeviceControlAddressLookup();
+  $("agentDeviceControlPassword").value = "";
+  $("agentDeviceControlDialog").close();
+}
+
+function clearAgentDeviceControlLink() {
+  const link = $("openAgentDeviceControlChat");
+  link.hidden = true;
+  link.removeAttribute("href");
+}
+
+function showAgentDeviceControlLink(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch (_) {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/wall-e" || url.search
+      || !/^#wall-e-control=[A-Za-z0-9_-]{43}$/.test(url.hash)) return false;
+  const link = $("openAgentDeviceControlChat");
+  link.href = url.href;
+  link.hidden = false;
+  return true;
+}
+
+async function syncAgentDeviceControl(payload) {
+  if (agentDeviceControlBusy) return;
+  cancelAgentDeviceControlAddressLookup();
+  agentDeviceControlBusy = true;
+  const button = $("toggleAgentDeviceControl");
+  const dialog = $("agentDeviceControlDialog");
+  const inputs = [$("agentDeviceControlAddress"), $("agentDeviceControlPassword"), $("submitAgentDeviceControl"),
+    $("detectAgentDeviceControlAddress")];
+  const changing = payload !== undefined;
+  const authorizing = Boolean(payload?.enabled);
+  button.disabled = true;
+  for (const input of inputs) input.disabled = true;
+  if (changing) clearAgentDeviceControlLink();
+  if (authorizing) setAgentDeviceControlDialogStatus("正在验证 SSH 登录…");
+  setAgentDeviceControlStatus(changing ? (authorizing ? "正在开启授权…" : "正在停止控制…") : "正在读取授权状态…");
+  try {
+    const options = changing ? { method: "POST", body: JSON.stringify(payload) } : { cache: "no-store" };
+    const result = await api(AGENT_DEVICE_CONTROL_PATH, options);
+    if (typeof result.enabled !== "boolean") throw new Error("无法确认本机控制状态。");
+    agentDeviceControlEnabled = result.enabled;
+    if (!changing) agentDeviceControlDefaultAddress = typeof result.address === "string" ? result.address : "";
+    if (authorizing && !result.enabled) throw new Error("服务器未开启本机控制。");
+    if (authorizing) closeAgentDeviceControlDialog();
+    if (authorizing && !showAgentDeviceControlLink(result.chat_url)) {
+      setAgentDeviceControlStatus("本机已授权，暂时未获得有效的 HTTPS 对话链接。", true);
+    } else {
+      setAgentDeviceControlStatus(result.enabled ? "本机控制已授权。" : changing ? "已停止本机控制。" : "");
+    }
+  } catch (error) {
+    agentDeviceControlEnabled = null;
+    const message = error.message && !(payload?.password && error.message.includes(payload.password)) ? error.message
+      : "无法更新本机控制状态。";
+    if (authorizing && dialog.open) {
+      setAgentDeviceControlStatus("");
+      setAgentDeviceControlDialogStatus(message, true);
+    } else {
+      setAgentDeviceControlStatus(message, true);
+    }
+  } finally {
+    agentDeviceControlBusy = false;
+    for (const input of inputs) input.disabled = false;
+    button.textContent = agentDeviceControlEnabled === null ? "检查控制状态"
+      : agentDeviceControlEnabled ? "停止 WALL-E 控制" : "允许 WALL-E 控制本机";
+    if (agentDeviceControlEnabled === false) button.setAttribute("aria-haspopup", "dialog");
+    else button.removeAttribute("aria-haspopup");
+    button.disabled = false;
+    if (authorizing && dialog.open) $("agentDeviceControlPassword").focus();
+  }
+}
+
 const AGENT_CONVERSATIONS_PATH = "/api/agent/conversations";
 const AGENT_CONVERSATION_STORAGE_KEY = "orbbec-agent-conversation";
 const AGENT_REPLY_POLL_INTERVAL = 1800;
@@ -4111,6 +4261,43 @@ async function init() {
       ? "standalone"
       : "framework";
   switchWorkspace(initialWorkspace, false);
+  $("toggleAgentDeviceControl").addEventListener("click", () => {
+    if (agentDeviceControlBusy) return;
+    if (agentDeviceControlEnabled === false) showAgentDeviceControlDialog();
+    else syncAgentDeviceControl(agentDeviceControlEnabled ? { enabled: false } : undefined);
+  });
+  $("detectAgentDeviceControlAddress").addEventListener("click", detectAgentDeviceControlAddress);
+  $("agentDeviceControlAddress").addEventListener("input", cancelAgentDeviceControlAddressLookup);
+  $("agentDeviceControlForm").addEventListener("submit", event => {
+    event.preventDefault();
+    if (agentDeviceControlBusy) return;
+    const addressInput = $("agentDeviceControlAddress");
+    const passwordInput = $("agentDeviceControlPassword");
+    const payload = { enabled: true, address: addressInput.value.trim(), password: passwordInput.value };
+    passwordInput.value = "";
+    if (!payload.address) {
+      setAgentDeviceControlDialogStatus("请输入 SSH 地址。", true);
+      addressInput.focus();
+    } else if (payload.password) {
+      syncAgentDeviceControl(payload);
+    }
+  });
+  $("closeAgentDeviceControl").addEventListener("click", closeAgentDeviceControlDialog);
+  $("agentDeviceControlDialog").addEventListener("cancel", () => {
+    cancelAgentDeviceControlAddressLookup();
+    $("agentDeviceControlPassword").value = "";
+  });
+  $("agentDeviceControlDialog").addEventListener("close", () => {
+    if (!$("agentDeviceControlDialog").open) {
+      cancelAgentDeviceControlAddressLookup();
+      $("agentDeviceControlForm").reset();
+    }
+  });
+  for (const event of ["click", "auxclick"]) {
+    $("openAgentDeviceControlChat").addEventListener(event, click => {
+      if (click.button <= 1) setTimeout(clearAgentDeviceControlLink, 0);
+    });
+  }
   $("openAgent").addEventListener("click", (event) => {
     if (!agentPet.acceptClick(event)) return;
     if (agentPortalUrl) window.open(agentPortalUrl, "_blank", "noopener,noreferrer");

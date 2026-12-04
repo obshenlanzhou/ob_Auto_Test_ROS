@@ -247,6 +247,13 @@ textarea:disabled {
   white-space: nowrap;
 }
 
+.header-tools:has(.agent-device-control:not([hidden])) { flex-wrap: wrap; }
+.agent-device-control:not([hidden]) { display: grid; justify-items: start; gap: 3px; max-width: 180px; }
+.agent-device-control a { color: var(--primary-dark); font-size: 11px; text-decoration: underline; }
+.agent-device-control .field-note { margin: 0; }
+.agent-device-control .field-note:empty { display: none; }
+.agent-device-control .field-note[data-error="true"] { color: var(--danger); }
+
 .theme-switch {
   display: flex;
   gap: 3px;
@@ -2630,6 +2637,15 @@ button.danger {
   font-size: 11px;
   line-height: 1.6;
 }
+
+.exit-code-dialog.agent-device-control-dialog { width: min(460px, calc(100vw - 32px)); }
+.agent-device-control-fields { display: grid; gap: 6px; }
+.agent-device-control-address-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.agent-device-control-fields label { font-weight: 650; }
+.agent-device-control-fields input + label { margin-top: 4px; }
+#agentDeviceControlDialogStatus { margin: 10px 0 0; }
+#agentDeviceControlDialogStatus:empty { display: none; }
+#agentDeviceControlDialogStatus[data-error="true"] { color: var(--danger); }
 
 .exit-code-table-wrap {
   overflow: auto;

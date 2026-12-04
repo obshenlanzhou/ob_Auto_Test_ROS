@@ -27,7 +27,7 @@ def encode(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def prompt(message, feedback, history, byte_limit) -> tuple[str, bool]:
+def prompt(message, feedback, history, byte_limit, *, control_context="") -> tuple[str, bool]:
     """Keep the question intact, clip oversized reports, then fit recent history."""
     message = message.strip() or "请分析这条反馈并建议后续处理步骤。"
     command = message.split(maxsplit=1)[0]
@@ -40,6 +40,8 @@ def prompt(message, feedback, history, byte_limit) -> tuple[str, bool]:
 
     if feedback:
         context["feedback"] = dict(feedback)
+    if control_context:
+        context["device_control"] = control_context
 
     def rendered():
         if context or CONTEXT_MARKER in message:
@@ -317,7 +319,10 @@ def run(request):
             return
         legacy = request.get("history") or []
         byte_limit = bootstrap.get("limits", {}).get("message", {}).get("max_text_bytes", MAX_TEXT_BYTES)
-        message, legacy_context_sent = prompt(request["message"], request.get("feedback"), legacy, byte_limit)
+        message, legacy_context_sent = prompt(
+            request["message"], request.get("feedback"), legacy, byte_limit,
+            control_context=request.get("control_context", ""),
+        )
         control = False
         if message.startswith("/"):
             from nanobot.command.application import builtin_command_starts_agent_turn

@@ -1,7 +1,17 @@
 "use strict";
 
+function readControlFragment() {
+  const fragment = location.hash;
+  if (fragment) history.replaceState(null, "", location.pathname + location.search);
+  const code = /^#wall-e-control=([A-Za-z0-9_-]{43})$/.exec(fragment)?.[1];
+  return { code, invalid: !code && fragment.startsWith("#wall-e-control=") };
+}
+
+let { code: pendingControlCode, invalid: invalidControlFragment } = readControlFragment();
+
 const byId = id => document.getElementById(id);
 const conversationsPath = "/api/agent/conversations";
+const controlPath = "/api/agent/control";
 const selectedKey = "wall-e-customer-conversation";
 const agentPet = mountAgentPet({ storageKey: "orbbec-customer-pet-position" });
 let selectedId = "";
@@ -12,6 +22,9 @@ let gatewayBusy = false;
 let pollTimer;
 let visibleRows = 0;
 let showingCache = false;
+let controlDevice = "";
+let controlRevision = 0;
+let controlAction = null;
 
 function notice(message = "", error = false) {
   byId("notice").textContent = message;
@@ -22,6 +35,7 @@ function controls() {
   byId("send").disabled = !ready || changing || gatewayBusy || !byId("question").value.trim();
   byId("new-chat").disabled = !ready || changing || !selectedId;
   byId("history-list").disabled = !ready || changing || byId("history-list").options.length <= 1;
+  updateControlButtons();
 }
 
 async function request(path, method = "GET", payload = {}, signal) {
@@ -36,6 +50,158 @@ async function request(path, method = "GET", payload = {}, signal) {
     throw Object.assign(new Error(error.error || "无法访问 WALL-E 服务。"), { status: response.status });
   }
   return response.json();
+}
+
+function updateControlBanner() {
+  byId("device-control").hidden = byId("control-device").hidden && byId("control-notice").hidden;
+}
+
+function setControlNotice(message = "", error = false) {
+  const status = byId("control-notice");
+  status.textContent = message;
+  status.dataset.error = String(error);
+  status.hidden = !message;
+  updateControlBanner();
+}
+
+function setControlDevice(device) {
+  const label = typeof device?.label === "string" ? device.label : "";
+  if (label !== controlDevice) {
+    controlRevision += 1;
+    if (controlAction && !controlAction.settled) {
+      controlAction.settled = true;
+      setControlActionNotice(controlAction, "设备授权已变更，请重新提出操作请求。", true);
+    }
+    controlDevice = label;
+  }
+  const status = byId("control-device");
+  status.textContent = label ? `已关联测试电脑 ${label}。每项操作需要单独确认。` : "";
+  status.hidden = !label;
+  updateControlBanner();
+  updateControlButtons();
+}
+
+async function bindControlDevice(code, revision) {
+  setControlNotice("正在关联测试电脑…");
+  try {
+    const { device } = await request(`${controlPath}/bind`, "POST", { code });
+    if (typeof device?.label !== "string" || !device.label) throw new Error("服务器未返回已关联的测试电脑。");
+    if (revision === controlRevision) {
+      setControlDevice(device);
+      setControlNotice();
+    }
+  } catch (error) {
+    if (revision === controlRevision) {
+      setControlNotice(error.message || "关联测试电脑失败。请从测试客户端重新发起授权。", true);
+    }
+  }
+}
+
+async function refreshControlDevice() {
+  if (!ready || !controlDevice) return;
+  const revision = controlRevision;
+  try {
+    const { device } = await request(`${controlPath}/status`);
+    if (revision === controlRevision) {
+      setControlDevice(device);
+      if (!controlDevice) setControlNotice("测试电脑授权已停止。");
+    }
+  } catch (error) {
+    if (revision === controlRevision && [401, 403, 404].includes(error.status)) {
+      setControlDevice(null);
+      setControlNotice("无法确认测试电脑授权。请回到测试客户端检查授权状态。", true);
+    }
+  }
+}
+
+function clearControlAction() {
+  controlAction = null;
+  const container = byId("control-action");
+  container.hidden = true;
+  container.replaceChildren();
+}
+
+function setControlActionNotice(action, message, error = false) {
+  action.notice.textContent = message;
+  action.notice.dataset.error = String(error);
+  action.notice.hidden = false;
+}
+
+function updateControlButtons() {
+  if (!controlAction) return;
+  const action = controlAction;
+  const busy = !ready || changing || gatewayBusy || selectedId !== action.conversationId;
+  action.approve.disabled = busy || !controlDevice || action.settled;
+  action.dismiss.disabled = action.approve.disabled;
+  action.copy.disabled = busy;
+}
+
+function copyControlOutput(action, result, output) {
+  if (controlAction !== action || action.copy.disabled) return;
+  const input = byId("question");
+  const header = `请分析以下测试电脑操作结果（退出码 ${result.exit_code}${result.truncated ? "，输出已截断" : ""}）：\n`;
+  const prefix = input.value ? `${input.value}\n\n${header}` : header;
+  const available = input.maxLength - prefix.length;
+  const clip = "\n[输出已截断]";
+  if (available <= clip.length) {
+    notice("输入框空间不足，请缩短草稿后再放入输出。", true);
+  } else {
+    input.value = prefix + (output.length <= available ? output : output.slice(0, available - clip.length) + clip);
+    action.copy.hidden = true;
+    notice();
+    controls();
+  }
+  input.focus();
+}
+
+async function decideControlAction(action, approve) {
+  if (controlAction !== action || action.approve.disabled) return;
+  action.settled = true;
+  updateControlButtons();
+  setControlActionNotice(action, approve ? "已批准，正在执行…" : "正在拒绝操作…");
+  try {
+    const result = await request(`${controlPath}/${approve ? "approve" : "dismiss"}`, "POST", {
+      conversation_id: action.conversationId, proposal_id: action.id,
+    });
+    if (controlAction !== action) return;
+    if (approve) {
+      const output = typeof result.output === "string" ? result.output : "";
+      const follow = nearBottom();
+      setControlActionNotice(action, `退出码 ${result.exit_code}${result.truncated ? " · 输出已截断" : ""}`, result.exit_code !== 0);
+      action.output.textContent = output || "（无输出）";
+      action.output.hidden = false;
+      action.copy.hidden = !output;
+      action.copy.addEventListener("click", () => copyControlOutput(action, result, output));
+      if (follow) scrollDown();
+    } else {
+      setControlActionNotice(action, "已拒绝操作。");
+    }
+  } catch (error) {
+    if (controlAction === action) setControlActionNotice(action, error.message || "无法确认操作结果。", true);
+    refreshControlDevice();
+  }
+}
+
+function showControlProposal(proposal, conversationId) {
+  if (!controlDevice || conversationId !== selectedId || typeof proposal?.id !== "string"
+      || typeof proposal.label !== "string" || typeof proposal.device !== "string") return;
+  clearControlAction();
+  const card = byId("control-proposal").content.firstElementChild.cloneNode(true);
+  const element = name => card.querySelector(`[data-control-${name}]`);
+  element("device").textContent = proposal.device;
+  element("label").textContent = proposal.label;
+  const action = {
+    id: proposal.id, conversationId, settled: false,
+    approve: element("approve"), dismiss: element("dismiss"), notice: element("notice"),
+    copy: element("copy"), output: element("output"),
+  };
+  controlAction = action;
+  action.approve.addEventListener("click", () => decideControlAction(action, true));
+  action.dismiss.addEventListener("click", () => decideControlAction(action, false));
+  const container = byId("control-action");
+  container.replaceChildren(card);
+  container.hidden = false;
+  updateControlButtons();
 }
 
 function changeLease(db, token, release = false) {
@@ -98,6 +264,7 @@ async function establishBrowserSession() {
 }
 
 function remember(id) {
+  if (selectedId !== id) clearControlAction();
   selectedId = id;
   try {
     sessionStorage.setItem(selectedKey, id);
@@ -224,7 +391,18 @@ async function connectSession() {
   byId("retry").hidden = true;
   notice("正在连接 WALL-E…");
   try {
-    await establishBrowserSession();
+    const session = await establishBrowserSession();
+    const restoringControl = !pendingControlCode && Boolean(session.ssh_control?.device);
+    controlRevision += 1;
+    clearControlAction();
+    if (pendingControlCode) {
+      const code = pendingControlCode;
+      pendingControlCode = undefined;
+      setControlDevice(null);
+      bindControlDevice(code, controlRevision);
+    } else {
+      setControlDevice(session.ssh_control?.device);
+    }
     const list = await listConversations();
     let preferred;
     try {
@@ -234,12 +412,14 @@ async function connectSession() {
     if (item) await openConversation(item.id, false);
     else resetView(false);
     ready = true;
+    if (restoringControl) refreshControlDevice();
     byId("question").focus();
   } catch (error) {
     const message = error.status === 401
       ? "浏览器需要允许此网站保存 Cookie 才能继续对话。"
       : "暂时无法连接 WALL-E，请检查网络后重试。";
     notice(message, true);
+    if (pendingControlCode) setControlNotice("暂未关联测试电脑，连接恢复后可重试。", true);
     agentPet.setReplyState("failed");
     byId("retry").hidden = false;
   } finally {
@@ -250,6 +430,9 @@ async function connectSession() {
 }
 
 byId("retry").addEventListener("click", connectSession);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshControlDevice();
+});
 
 byId("openAgent").addEventListener("click", event => {
   if (agentPet.acceptClick(event)) byId("question").focus();
@@ -297,6 +480,7 @@ byId("composer").addEventListener("submit", async event => {
   changing = true;
   controls();
   clearTimeout(pollTimer);
+  clearControlAction();
   const previousCount = visibleRows;
   const draft = input.value;
   input.value = "";
@@ -312,15 +496,21 @@ byId("composer").addEventListener("submit", async event => {
       const { conversation } = await request(conversationsPath, "POST");
       remember(conversation.id);
     }
-    const truncated = await streamAgentReply({ conversation_id: selectedId, question }, delta => {
+    const id = selectedId;
+    const revision = controlRevision;
+    let proposal;
+    const truncated = await streamAgentReply({ conversation_id: id, question }, delta => {
       const follow = nearBottom();
       text.appendData(delta);
       if (follow) scrollDown();
+    }, action => {
+      proposal = action;
     });
     const follow = nearBottom();
     reply.classList.remove("preserve-space");
     reply.replaceChildren(feedbackReportPreview(text.data));
     visibleRows += 2;
+    if (proposal && revision === controlRevision) showControlProposal(proposal, id);
     if (follow) scrollDown();
     notice(truncated ? "回答达到长度上限，可以让助手继续。" : "");
     agentPet.setReplyState("review");
@@ -356,8 +546,8 @@ byId("composer").addEventListener("submit", async event => {
   }
 });
 
-// Old invitation fragments are unnecessary and should disappear from the address bar.
-if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+if (pendingControlCode) setControlNotice("正在关联测试电脑…");
+else if (invalidControlFragment) setControlNotice("授权链接无效。请从测试客户端重新发起授权。", true);
 agentPet.configure(false);
 const petAsset = new Image();
 petAsset.addEventListener("load", () => {

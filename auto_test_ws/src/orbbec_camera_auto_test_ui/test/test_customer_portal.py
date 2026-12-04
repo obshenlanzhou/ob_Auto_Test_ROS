@@ -1,9 +1,14 @@
 from contextlib import closing, contextmanager
+import base64
 from functools import partial
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPSConnection
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
+import shutil
+import ssl
+import subprocess
+from tempfile import TemporaryDirectory
 import threading
 
 import pytest
@@ -15,9 +20,12 @@ from orbbec_camera_auto_test_ui.feedback_server import FeedbackHandler
 
 
 @contextmanager
-def listener(directory, *, enabled):
-    handler = partial(FeedbackHandler, database=directory / "feedback.sqlite3", wall_e=enabled)
+def listener(directory, *, enabled, tls=None, remote_control=None):
+    handler = partial(FeedbackHandler, database=directory / "feedback.sqlite3", wall_e=enabled,
+                      remote_control=remote_control)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        if tls is not None:
+            server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -27,7 +35,7 @@ def listener(directory, *, enabled):
             thread.join()
 
 
-def request(port, method, path, *, cookie="", payload=None, origin="http://walle.example", site=None):
+def request(port, method, path, *, cookie="", payload=None, origin="http://walle.example", site=None, tls=None):
     # Customers access the network name, unlike the existing loopback-only operator UI.
     headers = {"Host": "walle.example"}
     body = None
@@ -40,7 +48,9 @@ def request(port, method, path, *, cookie="", payload=None, origin="http://walle
         headers["Content-Type"] = "application/json"
         if origin is not None:
             headers["Origin"] = origin
-    with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as connection:
+    client = (HTTPSConnection("127.0.0.1", port, timeout=5, context=tls) if tls is not None
+              else HTTPConnection("127.0.0.1", port, timeout=5))
+    with closing(client) as connection:
         connection.request(method, path, body, headers)
         with closing(connection.getresponse()) as response:
             return response.status, response.read(), response.getheader("Set-Cookie", "")
@@ -145,3 +155,150 @@ def test_customer_chats_are_scoped_to_the_server_issued_session(portal, monkeypa
     # A body supplied by the client never selects an owner, even if copied from a saved browser.
     _, _, cookie = request(portal, "POST", SESSION_PATH, payload={"key": first, "owner": observed[0]["owner_key"]})
     assert request(portal, "GET", path, cookie=cookie.split(";", 1)[0])[0] == 404
+
+
+def test_client_authorizes_server_control_and_revokes_pending_actions(tmp_path, monkeypatch):
+    from orbbec_camera_auto_test_ui import server, wall_e_control_client, wall_e_control_server
+    from orbbec_camera_auto_test_ui.feedback import FeedbackError
+    from orbbec_camera_auto_test_ui.wall_e_control_protocol import CLIENT_CONTROL_PATH, CONTROL_FRAGMENT, CONTROL_PATH
+    from test_feedback import request as local_request, serve
+
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl is needed for the TLS control integration test")
+    cert, key = tmp_path / "tls.pem", tmp_path / "tls.key"
+    subprocess.run(
+        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost",
+         "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", str(key), "-out", str(cert)],
+        check=True, capture_output=True,
+    )
+    server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_tls.load_cert_chain(cert, key)
+    client_tls = ssl.create_default_context(cafile=str(cert))
+    monkeypatch.setenv("SSL_CERT_FILE", str(cert))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("ORBBEC_AGENT_DATA_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://models.example")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-only")
+    monkeypatch.delenv("ORBBEC_WALL_E_CLIENT_CAMERA_SERVICE", raising=False)
+    remote_control = wall_e_control_server.RemoteControl()
+    executed, prompts, ssh_connections = [], [], []
+    password = "test-ssh-password"
+    public_key = "ssh-ed25519 " + base64.b64encode(b"\0\0\0\x0bssh-ed25519\0\0\0 " + b"p" * 32).decode()
+
+    class Connection:
+        active = True
+
+        def exchange(self, operation, token, action=None):
+            assert self.active
+            if operation == "run":
+                executed.append(action)
+            command = f"wall-e-control {operation} {token}" + (f" {action}" if action else "")
+            result = wall_e_control_client._query_gate(command)
+            if not result["ok"]:
+                raise FeedbackError(result["status"], result["error"])
+            return result
+
+        def is_active(self):
+            return self.active
+
+        def close(self):
+            self.active = False
+
+    def connect(endpoint, secret, _host_keys):
+        assert endpoint.host == "127.0.0.1"
+        if secret != password:
+            raise FeedbackError(401, "客户机 SSH 密码认证失败。")
+        connection = Connection()
+        ssh_connections.append(connection)
+        return connection
+
+    @contextmanager
+    def model(_config_dir, **kwargs):
+        prompts.append(kwargs)
+        events = [{"type": "delta", "text": "查看系统状态。"}]
+        if kwargs.get("control_context"):
+            events.extend([{"type": "delta", "text": "\n[[wall-e-control:"},
+                           {"type": "delta", "text": "system_status]]"}])
+        yield iter([*events, {"type": "done", "truncated": False}])
+
+    monkeypatch.setattr(wall_e_control_server, "_connect_ssh", connect)
+    monkeypatch.setattr(wall_e_control_client, "_host_keys", lambda: [public_key])
+    monkeypatch.setattr(server, "local_ssh_info", lambda: {"host": "192.0.2.10", "port": 2222})
+    monkeypatch.setattr(agent, "nanobot_stream", model)
+    local = wall_e_control_client.ClientControl()
+    monkeypatch.setattr(server, "CLIENT_CONTROL", local)
+    with TemporaryDirectory(prefix="wall-e-gate-") as gate_dir:
+        monkeypatch.setattr(wall_e_control_client, "_socket_path", lambda: Path(gate_dir) / "0123456789abcdef.sock")
+        try:
+            with listener(tmp_path, enabled=True, remote_control=remote_control) as plain:
+                assert request(plain, "POST", f"{CONTROL_PATH}/bind", origin="https://walle.example")[0] == 404
+            with listener(tmp_path, enabled=True, tls=server_tls, remote_control=remote_control) as central, serve(server.UiHandler) as ui:
+                monkeypatch.setenv("ORBBEC_AGENT_PORTAL_URL", f"https://127.0.0.1:{central}/wall-e")
+                status, address = local_request(ui, "GET", f"{CLIENT_CONTROL_PATH}/address")
+                assert status == 200 and json.loads(address) == {"address": "127.0.0.1:2222"}
+                assert local_request(ui, "GET", f"{CLIENT_CONTROL_PATH}/address", headers={"Host": "device.example"})[0] == 403
+                assert not local.status()["enabled"] and not ssh_connections
+
+                def call(path, payload=None, *, cookie="", **headers):
+                    method = "GET" if payload is None else "POST"
+                    status, data, header = request(central, method, path, cookie=cookie, payload=payload,
+                                                   origin="https://walle.example", tls=client_tls, **headers)
+                    body = ([json.loads(line) for line in data.splitlines()]
+                            if path == ANALYZE_STREAM_PATH else json.loads(data))
+                    return status, body, header.split(";", 1)[0]
+
+                def toggle(enabled, *, address="127.0.0.1", secret=password, **headers):
+                    body = {"enabled": enabled}
+                    if enabled:
+                        body.update(address=address, password=secret)
+                    return local_request(ui, "POST", CLIENT_CONTROL_PATH, body=json.dumps(body),
+                                         headers={"Origin": f"http://127.0.0.1:{ui}",
+                                                  "Content-Type": "application/json", **headers})
+
+                assert toggle(True, Origin="https://foreign.example")[0] == 403
+                assert toggle(True, Host="device.example")[0] == 403
+                assert not local.status()["enabled"]
+                _, body, first = call(SESSION_PATH, {})
+                assert body["ssh_control"] == {"device": None}
+                _, _, second = call(SESSION_PATH, {})
+                assert call(f"{CONTROL_PATH}/connect", {})[0] == 403
+                assert toggle(True, address="192.0.2.10")[0] == 403
+                assert toggle(True, secret="wrong")[0] == 401
+                assert not ssh_connections and not local.status()["enabled"]
+
+                status, data = toggle(True)
+                assert status == 200
+                code = json.loads(data)["chat_url"].split(f"#{CONTROL_FRAGMENT}=", 1)[1]
+                assert call(f"{CONTROL_PATH}/bind", {"code": code}, cookie=first, site="cross-site")[0] == 403
+                status, binding, _ = call(f"{CONTROL_PATH}/bind", {"code": code}, cookie=first)
+                assert status == 200 and "127.0.0.1" in binding["device"]["label"]
+                assert call(f"{CONTROL_PATH}/bind", {"code": code}, cookie=second)[0] == 409
+                _, chat, _ = call(CONVERSATIONS_PATH, {}, cookie=first)
+                chat_id = chat["conversation"]["id"]
+                payload = {"conversation_id": chat_id, "question": "查看测试机系统状态"}
+
+                def suggest():
+                    status, events, _ = call(ANALYZE_STREAM_PATH, payload, cookie=first)
+                    assert status == 200 and events[0] == {"type": "delta", "text": "查看系统状态。"}
+                    return events[-1]["ssh_proposal"]
+
+                proposal = suggest()
+                assert proposal["label"] == "查看系统状态" and "system_status" in prompts[-1]["control_context"]
+                assert code not in repr(prompts) and password not in repr(prompts) and not executed
+                approval = {"conversation_id": chat_id, "proposal_id": proposal["id"]}
+                assert call(f"{CONTROL_PATH}/approve", approval, cookie=second)[0] == 409
+                status, result, _ = call(f"{CONTROL_PATH}/approve", approval, cookie=first)
+                assert status == 200 and result["exit_code"] == 0 and "Linux" in result["output"]
+                assert call(f"{CONTROL_PATH}/approve", approval, cookie=first)[0] == 409
+                assert executed == ["system_status"]
+                approval["proposal_id"] = suggest()["id"]
+                assert toggle(False)[0] == 200
+                assert len(ssh_connections) == 1 and not ssh_connections[0].is_active()
+                assert call(f"{CONTROL_PATH}/approve", approval, cookie=first)[0] == 409
+                assert executed == ["system_status"]
+                assert call(f"{CONTROL_PATH}/status", cookie=first)[1] == {"device": None}
+                assert call(ANALYZE_STREAM_PATH, payload, cookie=first)[1][-1] == {"type": "done", "truncated": False}
+        finally:
+            local.close()
+            remote_control.close()

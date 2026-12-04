@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ssl
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
@@ -14,10 +15,13 @@ from .agent_http import agent_conversation_id, conversation_response, conversati
 from .customer_access import SESSION_SECONDS, browser_owner, open_browser_session
 from .feedback import FeedbackError, read_field, read_json_object
 from .wall_e_config import configured_model_presets, model_configured
+from .wall_e_control_protocol import CONTROL_PATH, clean_control_reply, control_prompt, control_reply
 
 
 CUSTOMER_COOKIE = "orbbec_wall_e_customer"
 SESSION_PATH = "/api/agent/session"
+CONTROL_ROUTES = {"status": "GET", "bind": "POST", "approve": "POST", "dismiss": "POST"}
+CLIENT_ROUTES = {f"{CONTROL_PATH}/connect", f"{CONTROL_PATH}/release"}
 PORTAL_FILES = {
     "/wall-e": ("templates/customer_agent.html", "text/html; charset=utf-8"),
     "/static/customer-agent.css": ("static/customer-agent.css", "text/css; charset=utf-8"),
@@ -84,23 +88,84 @@ def _customer_question(payload: dict, config_dir: Path) -> str:
     raise FeedbackError(HTTPStatus.FORBIDDEN, "客户对话不支持这条指令。")
 
 
+def _remote_control(request):
+    forwarded = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP")
+    origin = request.headers.get("Origin")
+    if (isinstance(request.connection, ssl.SSLSocket) and not any(name in request.headers for name in forwarded)
+            and (origin is None or origin.startswith("https://"))):
+        return request.remote_control
+    return None
+
+
+def _serve_control(request, control, owner: str, operation: str) -> None:
+    if operation == "status":
+        result = control.status(owner, verify=True)
+    else:
+        payload = _payload(request, 1024)
+        expected = {"code"} if operation == "bind" else {"proposal_id", "conversation_id"}
+        if payload.keys() != expected:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "客户机控制请求格式无效。")
+        if operation == "bind":
+            result = control.bind(owner, request.client_address[0], payload["code"])
+        else:
+            conversation_id = agent_conversation_id(payload["conversation_id"])
+            result = control.resolve(owner, conversation_id, payload["proposal_id"], approve=operation == "approve")
+    request.send_json(HTTPStatus.OK, result)
+
+
+def _serve_client_control(request, path: str) -> None:
+    control = _remote_control(request)
+    if control is None:
+        raise FeedbackError(HTTPStatus.NOT_FOUND, "此连接未启用客户机 SSH 控制。")
+    if ("Origin" in request.headers or "Sec-Fetch-Site" in request.headers
+            or len(request.headers.get_all("Host", [])) != 1):
+        raise FeedbackError(HTTPStatus.FORBIDDEN, "请从客户机的本机测试 Web UI 开启控制。")
+    peer = request.client_address[0]
+    payload = _payload(request, 8192)
+    if path == f"{CONTROL_PATH}/connect":
+        try:
+            result = control.connect(peer, payload)
+        finally:
+            payload.pop("password", None)
+    else:
+        if payload.keys() != {"token"}:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "客户机控制请求格式无效。")
+        result = control.release(peer, payload["token"])
+    request.send_json(HTTPStatus.OK, result)
+
+
 def serve_customer_request(request, path: str) -> bool:
     """Return False outside the customer surface so the feedback routes remain independent."""
     if request.command == "GET" and path in PORTAL_FILES:
         relative, mime = PORTAL_FILES[path]
         request.send_body(HTTPStatus.OK, (Path(__file__).parent / relative).read_bytes(), mime)
         return True
+    if request.command == "POST" and path in CLIENT_ROUTES:
+        _serve_client_control(request, path)
+        return True
     detail = request.command == "GET" and path.startswith(CONVERSATIONS_PATH + "/")
-    if path != CONVERSATIONS_PATH and not detail and not (
+    operation = path.removeprefix(CONTROL_PATH + "/") if path.startswith(CONTROL_PATH + "/") else ""
+    control_route = CONTROL_ROUTES.get(operation) == request.command
+    if path != CONVERSATIONS_PATH and not detail and not control_route and not (
         request.command == "POST" and path in {SESSION_PATH, ANALYZE_STREAM_PATH}
     ):
         return False
 
     _check_origin(request)
+    control = _remote_control(request)
+    if control_route:
+        if control is None:
+            raise FeedbackError(HTTPStatus.NOT_FOUND, "此连接未启用客户机 SSH 控制。")
+        _serve_control(request, control, _owner(request), operation)
+        return True
     if path == SESSION_PATH:
         _payload(request, 1024)
-        session = open_browser_session(agent_config_dir(), _session(request))
-        request.send_json(HTTPStatus.OK, {"ready": True}, cookie=_cookie(request, session))
+        config_dir = agent_config_dir()
+        session = open_browser_session(config_dir, _session(request))
+        body = {"ready": True}
+        if control is not None:
+            body["ssh_control"] = control.status(browser_owner(config_dir, session))
+        request.send_json(HTTPStatus.OK, body, cookie=_cookie(request, session))
         return True
 
     owner = _owner(request)
@@ -111,7 +176,11 @@ def serve_customer_request(request, path: str) -> bool:
         question = _customer_question(payload, agent_config_dir())
         if not model_configured(agent_config_dir()):
             raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "模型服务暂不可用，请联系服务管理员。")
-        reply = stream_conversation(store, owner, conversation_id, question, None)
+        access = control.access(owner) if control is not None and not question.startswith("/") else None
+        reply = stream_conversation(store, owner, conversation_id, question, None,
+                                    control_context=control_prompt(access.actions) if access is not None else "")
+        if access is not None:
+            reply = control_reply(reply, lambda action: control.propose(access, conversation_id, action))
         send_agent_stream(request, reply, finish_on_disconnect=True)
     else:
         create = request.command == "POST"
@@ -119,5 +188,9 @@ def serve_customer_request(request, path: str) -> bool:
             _payload(request, 1024)
         conversation_id = agent_conversation_id(path[len(CONVERSATIONS_PATH) + 1:]) if detail else None
         body, status = conversation_response(store, owner, conversation_id=conversation_id, create=create)
+        if detail:
+            for row in body["conversation"]["messages"]:
+                if row["role"] == "assistant":
+                    row["content"] = clean_control_reply(row["content"])
         request.send_json(status, body)
     return True
