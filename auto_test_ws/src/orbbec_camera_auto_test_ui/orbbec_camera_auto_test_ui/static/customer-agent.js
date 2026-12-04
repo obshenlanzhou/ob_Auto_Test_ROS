@@ -552,7 +552,6 @@ agentPet.configure(false);
 const petAsset = new Image();
 petAsset.addEventListener("load", () => {
   agentPet.configure(true);
-  document.body.classList.add("customer-pet-ready");
 }, { once: true });
 petAsset.src = "/static/assets/agent-pet.webp";
 connectSession();

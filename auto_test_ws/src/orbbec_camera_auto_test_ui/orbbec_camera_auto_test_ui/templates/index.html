@@ -52,11 +52,6 @@
           </button>
           <button type="button" class="device-info-button" id="showToolUpdate">在线更新</button>
           <button type="button" class="device-info-button" id="showFeedback">问题反馈</button>
-          <div id="agentDeviceControl" class="agent-device-control" hidden>
-            <button type="button" class="device-info-button" id="toggleAgentDeviceControl" disabled>允许 WALL-E 控制本机</button>
-            <a id="openAgentDeviceControlChat" target="_blank" rel="noopener noreferrer" hidden>打开 WALL-E 授权对话</a>
-            <span class="field-note" id="agentDeviceControlStatus" role="status"></span>
-          </div>
           <div class="theme-switch" role="group" aria-label="页面主题">
             <button type="button" data-theme-value="light" aria-pressed="true"><span aria-hidden="true">☀</span> 浅色</button>
             <button type="button" data-theme-value="dark" aria-pressed="false"><span aria-hidden="true">☾</span> 深色</button>
@@ -737,6 +732,11 @@
           <img id="agentAvatar" data-src="/static/assets/agent-avatar.webp" alt="" draggable="false" hidden />
           <span id="agentPetSprite" class="agent-pet-sprite" aria-hidden="true" hidden></span>
         </button>
+        <div id="agentDeviceControl" class="agent-device-control" hidden>
+          <button type="button" class="device-info-button" id="toggleAgentDeviceControl" disabled>允许 WALL-E 控制本机</button>
+          <a id="openAgentDeviceControlChat" target="_blank" rel="noopener noreferrer" hidden>打开 WALL-E 授权对话</a>
+          <span class="field-note" id="agentDeviceControlStatus" role="status"></span>
+        </div>
         <section id="agentPetActions" class="panel agent-pet-actions" aria-label="动作预览" hidden>
           <button type="button" data-pet-action="idle">待机</button>
           <button type="button" data-pet-action="run-right">向右跑</button>

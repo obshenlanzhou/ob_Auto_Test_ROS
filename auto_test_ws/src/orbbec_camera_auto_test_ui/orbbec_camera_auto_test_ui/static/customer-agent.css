@@ -25,6 +25,7 @@ button:disabled, select:disabled { opacity: .55; cursor: default; }
 .identity { display: flex; align-items: center; gap: 12px; }
 .customer-pet-slot { flex: 0 0 58px; height: 63px; }
 .customer-pet { --pet-width: 50px; }
+.customer-pet-label { color: var(--teal); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .customer-pet.is-pet-positioned { z-index: 2; }
 .customer-pet .agent-pet-actions { z-index: 3; border: 1px solid var(--line); border-radius: 12px; }
 #showAgentPetActions { flex: none; }
@@ -45,10 +46,7 @@ h2 { margin: 0 0 10px; font-size: 23px; }
 #scroll-area { flex: 1; min-height: 0; overflow: auto; padding: clamp(16px, 4vw, 36px); }
 .welcome { min-height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; flex-direction: column; }
 .welcome-character { display: grid; width: 80px; height: 80px; margin-bottom: 12px; place-items: center; }
-.welcome-character img { object-fit: contain; }
-.welcome-character .agent-pet-portrait { display: none; width: 74px; aspect-ratio: 12 / 13; }
-.customer-pet-ready .welcome-character img { display: none; }
-.customer-pet-ready .welcome-character .agent-pet-portrait { display: grid; place-items: center; }
+.welcome-character .agent-pet-portrait { display: grid; width: 74px; aspect-ratio: 12 / 13; place-items: center; }
 .message { margin: 0 0 24px; overflow-wrap: anywhere; }
 .message.you { margin-left: auto; width: fit-content; max-width: 88%; background: #e5f3f6; border-radius: 12px; padding: 10px 16px; }
 .message strong.speaker { display: block; margin-bottom: 4px; font-size: .8rem; color: var(--teal); }

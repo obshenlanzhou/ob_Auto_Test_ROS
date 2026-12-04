@@ -18,7 +18,7 @@
         <div class="customer-pet-slot">
           <div id="agentWidget" class="agent-widget customer-pet">
             <button id="openAgent" type="button" class="agent-trigger" aria-controls="question" aria-label="给 WALL-E 发消息" hidden>
-              <img id="agentAvatar" data-src="/static/assets/agent-avatar.webp" alt="" draggable="false" hidden>
+              <span id="agentAvatar" class="customer-pet-label" aria-hidden="true" hidden>WALL-E</span>
               <span id="agentPetSprite" class="agent-pet-sprite" aria-hidden="true" hidden></span>
             </button>
             <section id="agentPetActions" class="agent-pet-actions" aria-label="动作预览" hidden>
@@ -52,7 +52,6 @@
         <div id="scroll-area" tabindex="0" aria-label="对话内容">
           <div id="welcome" class="welcome">
             <div class="welcome-character">
-              <img src="/static/assets/agent-avatar.webp" width="80" height="80" alt="">
               <span class="agent-pet-portrait" aria-hidden="true"></span>
             </div>
             <h2>需要排查什么？</h2>

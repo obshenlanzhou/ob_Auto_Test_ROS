@@ -2991,6 +2991,7 @@ async function loadConfig() {
   $("feedbackViews").hidden = !config.feedback_inbox_available;
   updateAgentControls(config);
   $("agentDeviceControl").hidden = !config.agent_device_control_available;
+  agentPet.positionOverlays();
   if (config.agent_device_control_available) syncAgentDeviceControl();
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
@@ -3843,17 +3844,23 @@ function updateAgentConversationControls() {
 
 function showAgent(open) {
   const messages = $("agentMessages");
+  const control = $("agentDeviceControl");
   if (!open) {
     setAgentFullscreen(false);
     agentSavedScrollTop = messages.scrollTop;
     agentClosedAtLatest = isAgentNearLatest();
     showAgentHistory(false);
     stopAgentReplyPolling();
+    $("openAgent").after(control);
+  } else {
+    $("agentQuestion").parentElement.before(control);
+    for (const property of ["left", "top", "maxWidth", "maxHeight"]) control.style[property] = "";
   }
   $("agentPanel").hidden = !open;
   $("openAgent").setAttribute("aria-expanded", String(open));
   if (!open) {
     agentPet.closeActions(false);
+    agentPet.positionOverlays();
     $("openAgent").focus({ preventScroll: true });
     return;
   }
@@ -4254,7 +4261,7 @@ async function submitAgentAnalysis(event) {
 
 async function init() {
   initTheme();
-  agentPet = mountAgentPet();
+  agentPet = mountAgentPet({ dock: $("agentDeviceControl") });
   setStatus("idle");
   const initialWorkspace =
     new URLSearchParams(window.location.search).get("workspace") === "standalone"
@@ -4315,7 +4322,7 @@ async function init() {
         && !$("toggleAgentHistory").contains(event.target)) showAgentHistory(false);
   });
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden) return;
+    if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden || $("agentDeviceControlDialog").open) return;
     if (!isAgentFullscreen() && !$("agentWidget").contains(event.target)) return;
     event.preventDefault();
     if (!$("agentHistoryPanel").hidden) {

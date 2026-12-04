@@ -87,6 +87,7 @@ def test_customer_surface_is_opt_in_and_only_serves_chat_assets(portal, tmp_path
         assert status == 200 and body
     status, page, _ = request(portal, "GET", "/wall-e")
     assert status == 200 and pet_stylesheet.encode() in page and pet_script.encode() in page
+    assert b"/static/assets/agent-avatar.webp" not in page
     for path in (pet_stylesheet, pet_script):
         assert request(portal, "GET", path)[0] == 200
     config_dir = agent.agent_config_dir()

@@ -11,7 +11,7 @@ const AGENT_PET_MOTIONS = {
 };
 const AGENT_PET_POSITION_KEY = "orbbec-pet-position";
 
-function mountAgentPet({ storageKey = AGENT_PET_POSITION_KEY } = {}) {
+function mountAgentPet({ storageKey = AGENT_PET_POSITION_KEY, dock } = {}) {
   const widget = document.getElementById("agentWidget");
   const trigger = document.getElementById("openAgent");
   const panel = document.getElementById("agentPanel");
@@ -109,9 +109,14 @@ function mountAgentPet({ storageKey = AGENT_PET_POSITION_KEY } = {}) {
         positionOverlay(panel, anchor);
       }
     }
+    positionDock(anchor);
     const menuAnchor = actionsOpener === actionsButton && (!panel || !panel.hidden)
       ? actionsButton.getBoundingClientRect() : anchor;
     positionOverlay(actions, menuAnchor);
+  }
+
+  function positionDock(anchor) {
+    if (dock?.parentElement === widget) positionOverlay(dock, anchor);
   }
 
   function movePet({ left, top }) {
@@ -214,6 +219,7 @@ function mountAgentPet({ storageKey = AGENT_PET_POSITION_KEY } = {}) {
     }
   }, { capture: true });
   window.addEventListener("resize", refreshLayout);
+  if (dock) new ResizeObserver(() => positionDock(trigger.getBoundingClientRect())).observe(dock);
 
   return {
     configure(available) {
@@ -224,7 +230,7 @@ function mountAgentPet({ storageKey = AGENT_PET_POSITION_KEY } = {}) {
       sprite.hidden = !enabled;
       actionsButton.hidden = !enabled;
       if (!enabled) {
-        avatar.src = avatar.dataset.src;
+        if (avatar.dataset.src) avatar.src = avatar.dataset.src;
         closeActions(false);
         return;
       }
