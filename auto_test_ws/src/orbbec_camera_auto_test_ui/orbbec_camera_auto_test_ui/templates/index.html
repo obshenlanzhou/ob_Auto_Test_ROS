@@ -521,7 +521,6 @@
           </section>
 
           <div class="monitor-content is-hidden" id="monitorContent">
-            <p class="transport-run-progress is-hidden" id="transportRunProgress"></p>
             <section class="run-result is-hidden" id="runResultSummary" aria-live="polite">
               <div class="run-result-hero">
                 <span class="run-result-mark" id="runResultMark" aria-hidden="true">✓</span>
@@ -529,7 +528,7 @@
                   <span class="panel-kicker">RUN COMPLETE</span>
                   <div class="run-result-heading">
                     <h3 id="runResultTitle">测试已完成</h3>
-                    <span id="runResultTiming" class="is-hidden"></span>
+                    <span id="runResultTiming"></span>
                   </div>
                   <p id="runResultMessage"></p>
                 </div>
@@ -556,6 +555,9 @@
               <div class="perf-metrics">
                 <div class="perf-metric accent"><span>运行时间</span><strong id="perfElapsed">00:00:00</strong></div>
                 <div class="perf-metric"><span>CPU 负载</span><strong id="perfCpu">—</strong></div>
+                <div class="perf-metric is-hidden" id="perfGpuCard">
+                  <span id="perfGpuLabel">GPU 占用率</span><strong id="perfGpu">—</strong>
+                </div>
                 <div class="perf-metric"><span>内存占用</span><strong id="perfRam">—</strong></div>
                 <div class="perf-metric"><span>进程数</span><strong id="perfPidCount">—</strong></div>
               </div>
@@ -569,10 +571,10 @@
               <div class="restart-message is-hidden" id="restartMessage"></div>
 
               <div class="data-section" id="systemMetrics">
-                <div class="data-title"><span>系统资源</span></div>
+                <div class="data-title"><span id="systemMetricsTitle">系统资源</span></div>
                 <div class="system-table-wrap">
                   <table class="system-table">
-                    <thead><tr><th>资源范围</th><th>CPU</th><th>RAM</th><th>进程数</th></tr></thead>
+                    <thead><tr><th>资源范围</th><th>CPU</th><th id="systemGpuColumn" class="is-hidden">GPU</th><th>RAM</th><th>进程数</th></tr></thead>
                     <tbody id="systemTableBody"><tr><td colspan="4">等待资源采样…</td></tr></tbody>
                   </table>
                 </div>
@@ -586,39 +588,26 @@
                 <div class="fps-table-wrap" id="fpsTableWrap">
                   <table class="fps-table">
                     <thead>
-                      <tr id="fpsColumns"><th>Topic</th><th>分辨率</th><th>格式</th><th>当前 FPS</th><th>平均 FPS</th><th>目标 FPS</th><th>丢帧</th><th>丢帧率</th></tr>
-                      <tr id="transportColumns" class="is-hidden"><th scope="col" class="transport-camera-column is-hidden">相机</th><th scope="col">话题</th><th scope="col">分辨率</th><th scope="col">格式</th><th scope="col">样本数</th><th scope="col">当前 FPS</th><th scope="col">平均 FPS</th><th scope="col">平均延迟 (ms)</th><th scope="col">P95 延迟 (ms)</th></tr>
+                      <tr><th>Topic</th><th>分辨率</th><th>格式</th><th>当前 FPS</th><th>平均 FPS</th><th>目标 FPS</th><th>丢帧</th><th>丢帧率</th></tr>
                     </thead>
                     <tbody id="fpsTableBody"><tr><td colspan="8">等待性能压测数据…</td></tr></tbody>
                   </table>
                 </div>
-                <div class="fps-table-wrap is-hidden" id="gpuStreamTableWrap">
-                  <table class="fps-table gpu-stream-table" id="gpuStreamTable" aria-labelledby="streamMetricsTitle">
+                <div class="fps-table-wrap is-hidden" id="transportTableWrap">
+                  <table class="fps-table transport-stream-table" id="transportTable" aria-labelledby="streamMetricsTitle">
                     <thead>
                       <tr>
-                        <th scope="col" class="transport-camera-column is-hidden">相机</th>
-                        <th scope="col">流</th>
+                        <th scope="col" class="is-hidden" id="transportCameraColumn">相机</th>
+                        <th scope="col" class="transport-stream-name">流</th>
                         <th scope="col">分辨率</th>
                         <th scope="col">格式</th>
                         <th scope="col">模式</th>
                         <th scope="col">接收后端</th>
-                        <th scope="col" class="gpu-transport-number">FPS</th>
-                        <th scope="col" class="gpu-transport-number" title="运行中显示最近采样窗口的平均值，结束后显示全阶段平均值">平均时延 (ms)</th>
-                        <th scope="col" class="gpu-transport-number">P95 时延 (ms)</th>
+                        <th scope="col" class="transport-number transport-fps" title="整个采样窗口的平均接收帧率">FPS</th>
+                        <th scope="col" class="transport-number" id="transportLatencyColumn">平均端到端时延 (ms)</th>
                       </tr>
                     </thead>
-                    <tbody id="gpuStreamTableBody"></tbody>
-                  </table>
-                </div>
-              </div>
-              <div class="data-section is-hidden" id="gpuSystemMetrics">
-                <div class="data-title"><span id="gpuSystemTitle">整机资源占用</span></div>
-                <div class="system-table-wrap">
-                  <table class="system-table gpu-system-table" aria-labelledby="gpuSystemTitle">
-                    <thead>
-                      <tr><th scope="col">模式</th><th scope="col">整机 CPU (%)</th><th scope="col">整机 GPU (%)</th></tr>
-                    </thead>
-                    <tbody id="gpuSystemTableBody"></tbody>
+                    <tbody id="transportTableBody"></tbody>
                   </table>
                 </div>
               </div>

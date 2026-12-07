@@ -4,15 +4,22 @@ import csv
 from pathlib import Path
 from typing import Any, Dict, List
 
+from ..core.nvidia_gpu_usage import NvidiaGpuSampler
+
 
 class ProcessTreeSampler:
-    def __init__(self, session, csv_path: Path) -> None:
+    def __init__(self, session, csv_path: Path, *, measure_gpu: bool = False) -> None:
         self.session = session
         self.csv_path = csv_path
         self.csv_path.parent.mkdir(parents=True, exist_ok=True)
         self.csv_file = self.csv_path.open("w", newline="", encoding="utf-8")
         self.csv_writer = csv.writer(self.csv_file)
-        self.csv_writer.writerow(["elapsed_seconds", "pid_count", "cpu_percent", "memory_rss_mb"])
+        columns = ["elapsed_seconds", "pid_count", "cpu_percent", "memory_rss_mb"]
+        if measure_gpu:
+            columns.extend(["gpu_percent", "gpu_scope"])
+        self.csv_writer.writerow(columns)
+        self._gpu = NvidiaGpuSampler() if measure_gpu else None
+        self._gpu_samples: dict[str, list[float]] = {}
         self._skip_first_sample = True
         self.sample_count = 0
         self.cpu_sum = 0.0
@@ -28,14 +35,20 @@ class ProcessTreeSampler:
             self._skip_first_sample = False
             return snapshot
 
-        self.csv_writer.writerow(
-            [
-                f"{elapsed_seconds:.3f}",
-                snapshot["pid_count"],
-                f"{snapshot['cpu_percent']:.3f}",
-                f"{snapshot['memory_rss_mb']:.3f}",
-            ]
-        )
+        row = [
+            f"{elapsed_seconds:.3f}",
+            snapshot["pid_count"],
+            f"{snapshot['cpu_percent']:.3f}",
+            f"{snapshot['memory_rss_mb']:.3f}",
+        ]
+        if self._gpu is not None:
+            usage = self._gpu.sample(snapshot["pids"])
+            if usage is None:
+                row.extend(["", ""])
+            else:
+                row.extend([f"{usage.percent:.3f}", usage.scope])
+                self._gpu_samples.setdefault(usage.scope, []).append(usage.percent)
+        self.csv_writer.writerow(row)
         self.csv_file.flush()
         self.sample_count += 1
         self.cpu_sum += snapshot["cpu_percent"]
@@ -62,7 +75,7 @@ class ProcessTreeSampler:
                 "min_memory_rss_mb": 0.0,
                 "max_memory_rss_mb": 0.0,
             }
-        return {
+        summary = {
             "avg_cpu_percent": self.cpu_sum / self.sample_count,
             "min_cpu_percent": self.min_cpu if self.min_cpu is not None else 0.0,
             "max_cpu_percent": self.max_cpu,
@@ -70,9 +83,24 @@ class ProcessTreeSampler:
             "min_memory_rss_mb": self.min_memory if self.min_memory is not None else 0.0,
             "max_memory_rss_mb": self.max_memory,
         }
+        if self._gpu is not None:
+            summary["gpu_poll_count"] = self.sample_count
+        for scope, samples in self._gpu_samples.items():
+            metric = "gpu_percent" if scope == "process" else "device_gpu_percent"
+            summary.update({
+                f"{scope}_gpu_sample_count": len(samples),
+                f"avg_{metric}": sum(samples) / len(samples),
+                f"min_{metric}": min(samples),
+                f"max_{metric}": max(samples),
+            })
+        return summary
 
     def close(self) -> None:
-        self.csv_file.close()
+        try:
+            self.csv_file.close()
+        finally:
+            if self._gpu is not None:
+                self._gpu.close()
 
 
 class MultiCameraSystemSampler:

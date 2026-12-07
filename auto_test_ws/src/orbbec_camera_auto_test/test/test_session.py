@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -119,3 +120,30 @@ def test_session_treats_ros_error_log_as_fatal(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="recoverable frame warning"):
         test_session.assert_healthy()
+
+
+def test_transport_process_tree_includes_camera_and_separate_subscriber(tmp_path, monkeypatch):
+    launch = Mock(pid=10)
+    camera = Mock(pid=11)
+    subscriber = Mock(pid=12)
+    helper = Mock(pid=13)
+    worker = Mock(pid=14)
+    candidates = {
+        launch.pid: (launch, ["ros2", "launch", "transport_benchmark.launch.py"], None, [
+            camera, subscriber, helper, worker,
+        ]),
+        camera.pid: (camera, ["component_container"], launch, []),
+        subscriber.pid: (subscriber, ["/test/lib/orbbec_camera_transport_test/transport_subscriber"], launch, [worker]),
+        helper.pid: (helper, ["unrelated_helper"], launch, []),
+        worker.pid: (worker, ["worker"], subscriber, []),
+    }
+    for process, cmdline, parent, children in candidates.values():
+        process.name.return_value = cmdline[0]
+        process.cmdline.return_value = cmdline
+        process.parent.return_value = parent
+        process.children.return_value = children
+    monkeypatch.setattr(session.psutil, "Process", lambda pid: candidates[pid][0])
+    test_session = session.TestSession("transport_benchmark.launch.py", {}, tmp_path, tmp_path / "launch.log")
+    test_session.root_pid = launch.pid
+
+    assert test_session.camera_pid_tree() == {camera.pid, subscriber.pid, worker.pid}

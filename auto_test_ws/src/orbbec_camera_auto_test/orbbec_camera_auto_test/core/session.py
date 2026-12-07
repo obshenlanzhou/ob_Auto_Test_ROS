@@ -23,6 +23,7 @@ CAMERA_PROCESS_HINTS = (
     "component_container",
     "component_container_mt",
     "orbbec_camera_node",
+    "transport_subscriber",
     "nodelet",
 )
 FATAL_LAUNCH_OUTPUT_MARKERS = (

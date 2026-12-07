@@ -232,6 +232,9 @@ class RunConfigurationTest(unittest.TestCase):
                   "latency_avg_ms,latency_p95_ms,invalid_stamps,delivery_mismatches\n")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            resources = root / "system_usage.csv"
+            resource_header = "elapsed_seconds,pid_count,cpu_percent,memory_rss_mb,gpu_percent,gpu_scope\n"
+            resources.write_text(resource_header + "1,1,8.5,125.1,0,device\n")
             (root / "transport_progress.csv").write_text(
                 header + "1,/camera/depth_registered/points,30,30,30,0,,0,0\n"
                 + "2,/camera/depth_registered/points,60,30,30,0,,0,0"
@@ -241,16 +244,50 @@ class RunConfigurationTest(unittest.TestCase):
             self.assertFalse(progress["transport_final"])
             self.assertEqual(progress["transport_sampling_seconds"], 1)
             self.assertEqual(progress["fps_topics"][0]["latency_avg_ms"], 0)
+            self.assertEqual(progress["gpu_percent"], 0)
+            self.assertEqual(progress["gpu_scope"], "device")
             self.assertIsNone(progress["fps_topics"][0]["latency_p95_ms"])
             (root / "transport_summary.csv").write_text(
                 header + "60,/camera/depth_registered/points,1800,30,30,12,15,0,0\n"
             )
+            resources.write_text(resource_header + "1,1,8.5,125.1,,\n")
             final = build_performance_metrics(root)
             self.assertTrue(final["transport_final"])
             self.assertEqual(final["elapsed_seconds"], 60)
             self.assertEqual(final["fps_topics"][0]["topic"], "/camera/depth_registered/points")
+            self.assertEqual(final["fps_topics"][0]["stream"], "colored_points")
             self.assertEqual(final["fps_topics"][0]["samples"], 1800)
             self.assertEqual(final["fps_topics"][0]["latency_p95_ms"], 15)
+            self.assertIsNone(final["gpu_percent"])
+
+    def test_transport_resource_averages_use_the_full_sampling_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "transport_progress.csv").touch()
+            header = "elapsed_seconds,scope,camera_name,pid_count,cpu_percent,memory_rss_mb,gpu_percent,gpu_scope\n"
+            rows = [
+                "1,total,all,1,0,100,0,process\n",
+                "1,camera,camera_01,1,8,100,,\n",
+                "2,camera,camera_01,1,12,200,,\n",
+                "2,total,all,3,20,300,90,device\n",
+                "3,total,all,3,20,300,20,process\n",
+                *(f"{elapsed},total,all,3,20,300,,\n" for elapsed in range(4, 1501)),
+                "1501,total,all,9,100,900,90,process",
+            ]
+            (root / "system_usage.csv").write_text(header + "".join(rows))
+
+            metrics = build_performance_metrics(root)
+            self.assertEqual(metrics["cpu_percent"], 20)
+            self.assertIsNone(metrics["gpu_percent"])
+            averages = {row["scope"]: row for row in metrics["system_averages"]}
+            total = averages["total"]
+            self.assertAlmostEqual(total["cpu_percent"], 20 * 1499 / 1500)
+            self.assertAlmostEqual(total["memory_rss_mb"], (100 + 300 * 1499) / 1500)
+            self.assertAlmostEqual(total["pid_count"], (1 + 3 * 1499) / 1500)
+            self.assertEqual(total["gpu_scope"], "process")
+            self.assertEqual(total["gpu_percent"], 10)
+            self.assertEqual(averages["camera"]["cpu_percent"], 10)
+            self.assertIsNone(averages["camera"]["gpu_percent"])
 
     def test_gpu_transport_metrics_include_stream_profiles(self):
         rows = [

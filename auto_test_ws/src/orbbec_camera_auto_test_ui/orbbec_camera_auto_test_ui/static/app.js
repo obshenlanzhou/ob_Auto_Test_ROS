@@ -9,7 +9,7 @@ const state = {
   standaloneTests: [],
   standaloneTest: null,
   setupDefaults: {},
-  resultSummaryRunId: null,
+  resultSummary: null,
   currentSnapshot: null,
   deviceQueryPending: false,
   activeMode: "functional",
@@ -1554,21 +1554,13 @@ function setStatus(status) {
   $("queryTransportCameraDevices").disabled = running || state.deviceQueryPending;
   $("showDevices").title = running ? "测试运行期间暂停设备枚举" : "查看已连接的 ROS 2 相机";
 
-  const monitor = $("monitorEmpty").closest(".monitor");
+  const empty = $("monitorEmpty");
+  const monitor = empty.closest(".monitor");
   monitor.dataset.state = value;
   monitor.dataset.terminal = String(TERMINAL_RUN_STATUSES.has(value));
-  updateMonitorVisibility();
-  if (!TERMINAL_RUN_STATUSES.has(value)) {
-    $("runResultSummary").classList.add("is-hidden");
-  }
-}
-
-function updateMonitorVisibility() {
-  const idle = $("monitorEmpty").closest(".monitor").dataset.state === "idle";
-  const preview = state.workspace === "framework" && $("mode").value === TRANSPORT_MODE;
-  const showMonitor = !idle || preview;
-  $("monitorEmpty").classList.toggle("is-hidden", showMonitor);
-  $("monitorContent").classList.toggle("is-hidden", !showMonitor);
+  const idle = value === "idle";
+  empty.classList.toggle("is-hidden", !idle);
+  $("monitorContent").classList.toggle("is-hidden", idle);
   if (idle) renderMonitor({ status: "idle" });
 }
 
@@ -1606,7 +1598,6 @@ function switchWorkspace(workspace, updateUrl = true) {
   $("currentModeLabel").textContent =
     state.workspace === "standalone" ? "任务类型" : "测试模式";
   updateMonitorEmptyCopy();
-  updateMonitorVisibility();
   if (updateUrl) {
     const url = new URL(window.location.href);
     if (state.workspace === "standalone") {
@@ -1618,13 +1609,16 @@ function switchWorkspace(workspace, updateUrl = true) {
   }
 }
 
-function renderCommands(commands = []) {
+function renderCommands(commands = [], runId = "") {
   const box = $("commandBox");
   const signature = JSON.stringify(commands);
-  if (box.dataset.commands === signature) return;
+  const sameRun = box.dataset.runId === runId;
+  if (sameRun && box.dataset.commands === signature) return;
+  const wasOpen = sameRun && box.open;
+  box.dataset.runId = runId;
   box.dataset.commands = signature;
   box.replaceChildren();
-  box.open = false;
+  box.open = wasOpen && commands.length > 0;
   if (!commands.length) return;
 
   const summary = document.createElement("summary");
@@ -1854,12 +1848,6 @@ function resultPayloadFrom(snapshot, detail = {}) {
 }
 
 function renderResultSummary(snapshot, detail = {}) {
-  const panel = $("runResultSummary");
-  if (!TERMINAL_RUN_STATUSES.has(snapshot.status) || !snapshot.run_id) {
-    panel.classList.add("is-hidden");
-    return;
-  }
-
   const presentation = resultStatusPresentation(snapshot.status);
   const result = resultPayloadFrom(snapshot, detail);
   const results = Object.values(detail.results || {}).filter(
@@ -1871,24 +1859,9 @@ function renderResultSummary(snapshot, detail = {}) {
     ? resultFailureMessage(result)
     : result.error?.message || result.error;
   const warningValue = warnings.length ? resultWarningMessage(warnings[0]) : "";
+  const message = errorValue || warningValue;
   const performance = snapshot.performance || {};
-  const compact = snapshot.runner_type !== "standalone"
-    && (snapshot.mode === TRANSPORT_MODE || Boolean(performance.transport));
-
-  panel.dataset.status = snapshot.status;
-  panel.classList.toggle("run-result-compact", compact);
-  $("runResultMark").textContent = presentation.mark;
-  panel.querySelector(".panel-kicker").textContent = presentation.kicker;
-  $("runResultTitle").textContent = presentation.title;
-  $("runResultMessage").textContent = errorValue
-    ? displayResultValue(errorValue)
-    : warningValue
-      ? displayResultValue(warningValue)
-      : compact ? "" : presentation.message;
-
-  const timing = $("runResultTiming");
-  timing.classList.toggle("is-hidden", !compact);
-  if (compact) {
+  if (snapshot.runner_type !== "standalone" && (snapshot.mode === TRANSPORT_MODE || performance.transport)) {
     const gpu = performance.gpu_transport || {};
     const sampling = gpu.final && gpu.duration_seconds > 0
       ? `采样 ${formatSamplingDuration(gpu.duration_seconds)}`
@@ -1896,10 +1869,24 @@ function renderResultSummary(snapshot, detail = {}) {
         ? `采样 ${formatSamplingDuration(performance.transport_sampling_seconds)}` : "";
     const wallElapsed = (Date.parse(snapshot.ended_at) - Date.parse(snapshot.started_at)) / 1000;
     const total = Number.isFinite(wallElapsed) ? wallElapsed : elapsed;
-    timing.textContent = [sampling, `总耗时 ${formatSamplingDuration(total)}`].filter(Boolean).join(" · ");
-    panel.classList.remove("is-hidden");
+    const timing = [sampling, `总耗时 ${formatSamplingDuration(total)}`].filter(Boolean).join(" · ");
+    renderTransportStatus(snapshot.status, presentation.title,
+      message ? displayResultValue(message) : snapshot.status === "failed" ? presentation.message : timing);
     return;
   }
+
+  const panel = $("runResultSummary");
+  panel.dataset.status = snapshot.status;
+  panel.classList.remove("run-result-compact");
+  panel.setAttribute("aria-live", "polite");
+  $("runResultMark").textContent = presentation.mark;
+  panel.querySelector(".panel-kicker").textContent = presentation.kicker;
+  $("runResultTitle").textContent = presentation.title;
+  $("runResultMessage").textContent = message ? displayResultValue(message) : presentation.message;
+  const report = $("viewCurrentReport");
+  report.textContent = "查看完整报告";
+  report.disabled = false;
+  delete report.dataset.action;
 
   const facts = [
     ["运行时长", formatDuration(elapsed)],
@@ -1971,22 +1958,21 @@ function renderResultSummary(snapshot, detail = {}) {
 async function updateResultSummary(snapshot) {
   state.currentSnapshot = snapshot;
   if (!TERMINAL_RUN_STATUSES.has(snapshot.status) || !snapshot.run_id) {
-    $("runResultSummary").classList.add("is-hidden");
-    state.resultSummaryRunId = null;
+    state.resultSummary = null;
     return;
   }
-  renderResultSummary(snapshot);
-  if (state.resultSummaryRunId === snapshot.run_id) return;
+  const cached = state.resultSummary?.runId === snapshot.run_id ? state.resultSummary : null;
+  renderResultSummary(snapshot, cached?.detail);
+  if (cached) return;
   try {
     const detail = await api(`/api/runs/${encodeURIComponent(snapshot.run_id)}`);
-    if (state.currentSnapshot?.run_id === snapshot.run_id) {
-      renderResultSummary(snapshot, detail);
-    }
+    if (state.currentSnapshot !== snapshot) return;
+    renderResultSummary(snapshot, detail);
     if (
       TERMINAL_RUN_STATUSES.has(detail.ui_status?.status) ||
       Object.keys(detail.results || {}).length
     ) {
-      state.resultSummaryRunId = snapshot.run_id;
+      state.resultSummary = { runId: snapshot.run_id, detail };
     }
   } catch (error) {
     appendLogs([`[UI] result summary load failed: ${error.message}`]);
@@ -2011,88 +1997,124 @@ function samplingProgress(elapsed, duration) {
 }
 
 function renderTransportProgress(status, message = "") {
-  const progress = $("transportRunProgress");
-  const visible = ACTIVE_RUN_STATUSES.has(status) && Boolean(message);
-  progress.classList.toggle("is-hidden", !visible);
-  if (visible && progress.textContent !== message) progress.textContent = message;
+  if (!ACTIVE_RUN_STATUSES.has(status)) return;
+  const label = STATUS_LABELS[status];
+  renderTransportStatus(status, label, message === label ? "" : message);
+}
+
+function renderTransportStatus(status, title, message) {
+  const panel = $("runResultSummary");
+  const active = ACTIVE_RUN_STATUSES.has(status);
+  const failed = status === "failed";
+  panel.dataset.status = status;
+  panel.classList.add("run-result-compact");
+  panel.setAttribute("aria-live", active ? "off" : "polite");
+  $("runResultMark").textContent = active ? "·" : resultStatusPresentation(status).mark;
+  $("runResultTitle").textContent = title;
+  const timing = $("runResultTiming");
+  timing.textContent = message;
+  timing.title = message;
+  const report = $("viewCurrentReport");
+  report.textContent = failed ? "查看日志" : "查看完整报告";
+  report.dataset.action = failed ? "logs" : "report";
+  report.disabled = active;
+  panel.classList.remove("is-hidden");
 }
 
 function gpuPhaseLabel(phase) {
   return { cpu: "CPU (DDS)", cuda: "CUDA Buffer" }[phase] || phase;
 }
 
-function renderGpuPerformance(gpu, status) {
-  const backend = gpu.backend || (status === "idle" ? state.transportGpuCapability?.gpu_backend : "");
-  const basis = gpu.latency_basis || (backend?.startsWith("NITROS_") ? "frame_to_callback" : "");
-  const phase = gpu.elapsed_seconds > 0
-    ? samplingProgress(gpu.elapsed_seconds, gpu.duration_seconds) : "等待数据与预热";
-  const progress = status === "running"
-    ? [gpuPhaseLabel(gpu.phase), gpu.final ? "整理结果" : phase].filter(Boolean).join(" · ")
-    : STATUS_LABELS[status];
-  renderTransportProgress(status, progress);
-  $("streamMetricsTitle").textContent = "GPU 传输延迟 · 帧时间戳到订阅回调";
-  $("transportProgress").classList.remove("is-hidden");
-  $("transportProgress").textContent = backend === "NONE" ? "" : backend || "";
+function transportBackendLabel(backend) {
+  return { cpu: "CPU", cuda: "CUDA Buffer", CUDA_BUFFER: "CUDA Buffer",
+    NITROS_GXF: "NITROS GXF", NITROS_BUFFER: "NITROS Buffer", NONE: "" }[backend] ?? backend;
+}
 
-  const resources = Object.entries(gpu.system || {});
-  const resourceBody = $("gpuSystemTableBody");
-  resourceBody.replaceChildren();
-  $("gpuSystemMetrics").classList.toggle("is-hidden", !resources.length);
-  for (const [mode, load] of resources) {
-    const row = resourceBody.insertRow();
-    row.insertCell().textContent = gpuPhaseLabel(mode);
-    for (const percent of [load.cpu_percent, load.gpu_percent]) {
-      row.insertCell().textContent = percent == null ? "—" : formatNumber(percent, 3);
-    }
+function renderTransportPerformance(performance, gpu, status) {
+  const benchmark = performance.gpu_transport || {};
+  const backend = benchmark.backend;
+  const reportedMode = performance.transport_mode || (gpu
+    ? (backend === "CUDA_BUFFER" ? "cross_process" : "intra_process")
+    : $("transportMode").value);
+  const mode = TRANSPORT_COMMUNICATION[reportedMode];
+  const reliability = TRANSPORT_RELIABILITY[performance.transport_reliability];
+  const elapsed = gpu ? benchmark.elapsed_seconds || null : performance.transport_sampling_seconds;
+  const duration = gpu ? benchmark.duration_seconds : performance.transport_duration_seconds;
+  const final = gpu ? benchmark.final : performance.transport_final;
+  if (status === "running") {
+    const progress = elapsed == null ? "等待数据与预热" : samplingProgress(elapsed, duration);
+    renderTransportProgress(status, final ? "整理结果" : progress);
+  } else {
+    renderTransportProgress(status, STATUS_LABELS[status]);
   }
 
-  const body = $("gpuStreamTableBody");
+  $("streamMetricsTitle").textContent = "传输延迟";
+  $("transportProgress").textContent = [gpu ? transportBackendLabel(backend) : mode, reliability]
+    .filter(Boolean).join(" · ");
+  $("transportLatencyColumn").title = gpu && !final
+    ? "最近采样窗口内，帧时间戳到订阅回调的平均时延"
+    : "采样开始以来，帧时间戳到订阅回调的平均时延";
+
+  const configured = gpu ? benchmark.configured ?? performance.transport_configured : performance.transport_configured;
+  const basis = benchmark.latency_basis || (backend?.startsWith("NITROS_") ? "frame_to_callback" : "");
+  const samples = gpu ? (benchmark.rows || []).map((sample) => ({
+    ...sample,
+    mode: gpuPhaseLabel(sample.phase) === "CPU (DDS)" ? "DDS" : mode,
+    backend: transportBackendLabel(sample.backend),
+    fps: sample.samples === 0 ? null : sample.avg_fps ?? sample.fps,
+    latency: (sample.latency_basis || basis) === "frame_to_callback" ? sample.latency_ms : null,
+  })) : (elapsed == null ? [] : performance.fps_topics || []).map((topic) => ({
+    ...topic, stream: topic.stream || topic.topic, mode, backend: "CPU",
+    fps: topic.samples === 0 ? null : topic.avg_fps, latency: topic.latency_avg_ms,
+  }));
+  renderTransportTable(samples, configured, status);
+}
+
+function renderTransportTable(samples, configured, status) {
+  $("transportCameraColumn").classList.toggle("is-hidden", !configured);
+  const body = $("transportTableBody");
   body.replaceChildren();
-  if (!gpu.rows?.length) {
+  if (!samples.length) {
     const cell = body.insertRow().insertCell();
-    cell.colSpan = gpu.configured ? 9 : 8;
+    cell.colSpan = configured ? 8 : 7;
     cell.className = "table-message";
-    cell.textContent = TERMINAL_RUN_STATUSES.has(status) ? "未采集到 GPU 测试数据" : "等待 GPU 测试阶段的数据";
+    cell.textContent = TERMINAL_RUN_STATUSES.has(status) ? "未采集到传输数据" : "完成预热后显示采样数据";
     return;
   }
 
   const groups = new Map();
-  for (const sample of gpu.rows) {
+  for (const sample of samples) {
     const key = JSON.stringify([sample.camera_name, sample.stream]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(sample);
   }
-  for (const samples of groups.values()) {
-    const first = samples[0];
-    const sharedResolution = samples.every((sample) => sample.resolution === first.resolution);
-    const sharedFormat = samples.every((sample) => sample.stream_format === first.stream_format);
-    samples.forEach((sample, index) => {
+  for (const group of groups.values()) {
+    const first = group[0];
+    const sharedResolution = group.every((sample) => sample.resolution === first.resolution);
+    const sharedFormat = group.every((sample) => sample.stream_format === first.stream_format);
+    group.forEach((sample, index) => {
       const row = body.insertRow();
-      row.classList.toggle("gpu-stream-start", index === 0);
+      row.classList.toggle("transport-stream-start", index === 0);
       const metadata = [
-        ...(gpu.configured ? [[sample.camera_name, true]] : []),
-        [sample.stream, true], [sample.resolution, sharedResolution], [sample.stream_format, sharedFormat],
+        ...(configured ? [[sample.camera_name, true]] : []),
+        [sample.stream, true, sample.topic], [sample.resolution, sharedResolution], [sample.stream_format, sharedFormat],
       ];
-      for (const [value, shared] of metadata) {
+      for (const [value, shared, tooltip] of metadata) {
         if (shared && index !== 0) continue;
         const cell = row.insertCell();
-        cell.textContent = value ?? "—";
-        cell.title = cell.textContent;
-        if (shared) cell.rowSpan = samples.length;
+        cell.textContent = value || "—";
+        cell.title = tooltip || cell.textContent;
+        if (shared && group.length > 1) cell.rowSpan = group.length;
       }
-      const endToEnd = (sample.latency_basis || basis) === "frame_to_callback";
-      const avg = endToEnd ? sample.latency_ms : null;
-      const p95 = endToEnd ? sample.latency_p95_ms : null;
       const values = [
-        gpuPhaseLabel(sample.phase), sample.backend,
-        sample.fps == null ? null : formatNumber(sample.fps, 3),
-        avg == null ? "n/a" : formatNumber(avg, 3),
-        p95 == null ? (gpu.final ? "n/a" : null) : formatNumber(p95, 3),
+        sample.mode, sample.backend,
+        sample.fps == null ? "—" : formatNumber(sample.fps, 3),
+        sample.latency == null ? "n/a" : formatNumber(sample.latency, 3),
       ];
       values.forEach((value, column) => {
         const cell = row.insertCell();
         cell.textContent = value ?? "—";
-        cell.classList.toggle("gpu-transport-number", column >= 2);
+        cell.classList.toggle("transport-number", column >= 2);
       });
     });
   }
@@ -2101,31 +2123,41 @@ function renderGpuPerformance(gpu, status) {
 function updateMonitorLogs(payload, transport) {
   const logs = $("monitorLogs");
   const run = JSON.stringify([payload.run_id || "", transport]);
-  const failed = payload.status === "failed";
-  if (logs.dataset.run !== run || failed && logs.dataset.status !== "failed") {
-    logs.open = !transport || failed;
+  if (logs.dataset.run !== run || (!transport && payload.status === "failed" && logs.dataset.status !== "failed")) {
+    logs.open = !transport;
     logs.dataset.run = run;
   }
   logs.dataset.status = payload.status || "";
 }
 
 function renderPerformance(performance, transport, status) {
-  const gpu = performance.transport_receiver === "gpu" || (status === "idle" && isGpuSelection());
-  const configured = status === "idle" ? isMultiCameraTransport()
-    : Boolean(performance.transport_configured || performance.gpu_transport?.configured);
-  $("frameworkMonitor").dataset.gpu = String(gpu);
-  $("fpsColumns").classList.toggle("is-hidden", transport || gpu);
-  $("transportColumns").classList.toggle("is-hidden", !transport || gpu);
-  $("fpsTableWrap").classList.toggle("is-hidden", gpu);
-  $("gpuStreamTableWrap").classList.toggle("is-hidden", !gpu);
-  for (const column of document.querySelectorAll(".transport-camera-column")) {
-    column.classList.toggle("is-hidden", !configured);
-  }
-  if (gpu) {
-    renderGpuPerformance({ configured, ...performance.gpu_transport }, status);
-    return;
-  }
-  $("gpuSystemMetrics").classList.add("is-hidden");
+  const gpu = transport && performance.transport_receiver === "gpu";
+  $("fpsTableWrap").classList.toggle("is-hidden", transport);
+  $("transportTableWrap").classList.toggle("is-hidden", !transport);
+  $("transportProgress").classList.toggle("is-hidden", !transport);
+  if (transport) renderTransportPerformance(performance, gpu, status);
+  $("systemMetricsTitle").textContent = transport ? "测试进程资源 · 累计平均" : "系统资源";
+  const gpuCard = $("perfGpuCard");
+  const gpuColumn = $("systemGpuColumn");
+  gpuCard.classList.toggle("is-hidden", !transport);
+  gpuColumn.classList.toggle("is-hidden", !transport);
+  const averages = transport ? performance.system_averages || [] : [];
+  const totalAverage = averages.find(scope => scope.scope === "total" && scope.camera_name === "all")
+    || averages.find(scope => scope.scope === "shared_container" || !scope.scope);
+  const showAverageGpu = transport && TERMINAL_RUN_STATUSES.has(status);
+  const gpuReading = showAverageGpu ? totalAverage : performance;
+  const deviceGpu = gpuReading?.gpu_scope === "device";
+  const gpuLabel = deviceGpu ? "GPU（设备总量）" : "GPU 占用率";
+  $("perfGpuLabel").textContent = showAverageGpu ? `平均 ${gpuLabel}` : gpuLabel;
+  const gpuScopes = new Set(averages.filter(scope => scope.gpu_percent != null).map(scope => scope.gpu_scope));
+  const deviceGpuAverage = gpuScopes.size === 1 && gpuScopes.has("device");
+  gpuColumn.textContent = deviceGpuAverage ? "GPU（设备总量）" : "GPU";
+  const deviceGpuTitle = "这块 GPU 的总体利用率，包含其他程序的负载";
+  const processGpuTitle = "本轮测试进程的 GPU 计算利用率（SM）";
+  gpuColumn.title = deviceGpuAverage ? deviceGpuTitle : processGpuTitle;
+  gpuCard.title = gpuReading?.gpu_percent == null
+    ? (showAverageGpu ? "本轮未采到 GPU 数据" : "本次未采到 GPU 数据")
+    : (deviceGpu ? deviceGpuTitle : processGpuTitle);
   const reportedScopes = performance.system_scopes || [];
   const hasSystemData =
     reportedScopes.length > 0 ||
@@ -2136,6 +2168,9 @@ function renderPerformance(performance, transport, status) {
   $("perfCpu").textContent = hasSystemData
     ? `${formatNumber(performance.cpu_percent, 1)}%`
     : "--";
+  $("perfGpu").textContent = gpuReading?.gpu_percent == null
+    ? "—"
+    : `${formatNumber(gpuReading.gpu_percent, 1)}%`;
   $("perfRam").textContent = hasSystemData
     ? `${formatNumber(performance.memory_rss_mb, 1)} MB`
     : "--";
@@ -2148,33 +2183,27 @@ function renderPerformance(performance, transport, status) {
   const detailScopes = reportedScopes.filter(
     (scope) => !(scope.scope === "total" && scope.camera_name === "all")
   );
-  const scopes = detailScopes.length
-    ? detailScopes
-    : hasSystemData
-      ? [
-          {
-            label: "总计",
-            cpu_percent: performance.cpu_percent,
-            memory_rss_mb: performance.memory_rss_mb,
-            pid_count: performance.pid_count,
-          },
-        ]
-      : [];
+  let scopes = transport ? averages : detailScopes;
+  if (!transport && !scopes.length && hasSystemData) {
+    scopes = [{...performance, label: "总计"}];
+  }
   if (!scopes.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 4;
-    cell.textContent = "等待资源采样。";
+    cell.colSpan = transport ? 5 : 4;
+    cell.textContent = transport && TERMINAL_RUN_STATUSES.has(status) ? "未采集到进程资源。" : "等待资源采样。";
     row.appendChild(cell);
     systemBody.appendChild(row);
   } else {
     for (const scope of scopes) {
       const row = document.createElement("tr");
+      const pidCount = scope.pid_count;
       const values = [
         scope.label || scope.camera_name || scope.scope || "",
-        `${formatNumber(scope.cpu_percent, 2)}%`,
-        `${formatNumber(scope.memory_rss_mb, 1)} MB`,
-        String(scope.pid_count || 0),
+        scope.cpu_percent == null ? "—" : `${formatNumber(scope.cpu_percent, 2)}%`,
+        ...(transport ? [scope.gpu_percent == null ? "—" : `${formatNumber(scope.gpu_percent, 2)}%`] : []),
+        scope.memory_rss_mb == null ? "—" : `${formatNumber(scope.memory_rss_mb, 1)} MB`,
+        pidCount == null ? "—" : formatNumber(pidCount, Number.isInteger(pidCount) ? 0 : 2),
       ];
       for (const value of values) {
         const cell = document.createElement("td");
@@ -2185,36 +2214,17 @@ function renderPerformance(performance, transport, status) {
     }
   }
 
-  $("streamMetricsTitle").textContent = transport ? "传输延迟" : "数据流性能";
-  const progress = $("transportProgress");
-  progress.classList.toggle("is-hidden", !transport);
-  if (transport) {
-    const communication = TRANSPORT_COMMUNICATION[performance.transport_mode || $("transportMode").value];
-    const reliability = TRANSPORT_RELIABILITY[status === "idle"
-      ? $("transportReliability").value : performance.transport_reliability];
-    const sampling = performance.transport_sampling_seconds;
-    const duration = performance.transport_duration_seconds;
-    let phase = STATUS_LABELS[status];
-    if (performance.transport_final) {
-      phase = "整理结果";
-    } else if (status === "running") {
-      phase = sampling == null ? "等待数据与预热" : samplingProgress(sampling, duration);
-    }
-    progress.textContent = [communication, reliability].filter(Boolean).join(" · ");
-    renderTransportProgress(status, phase);
-  }
+  if (transport) return;
+  $("streamMetricsTitle").textContent = "数据流性能";
   const body = $("fpsTableBody");
   body.innerHTML = "";
-  const topics = transport && performance.transport_sampling_seconds == null
-    ? [] : performance.fps_topics || [];
+  const topics = performance.fps_topics || [];
   if (!topics.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = transport && configured ? 9 : 8;
+    cell.colSpan = 8;
     cell.className = "table-message";
-    cell.textContent = transport
-      ? (TERMINAL_RUN_STATUSES.has(status) ? "未采集到传输数据" : "完成预热后按话题显示采样数据")
-      : (performance.available ? "暂无 FPS 采样。" : "等待性能压测数据。");
+    cell.textContent = performance.available ? "暂无 FPS 采样。" : "等待性能压测数据。";
     row.appendChild(cell);
     body.appendChild(row);
     return;
@@ -2223,24 +2233,12 @@ function renderPerformance(performance, transport, status) {
   for (const topic of topics) {
     const row = document.createElement("tr");
     const name = topic.topic || topic.label || "";
-    const currentFps = topic.samples === 0 && transport ? "—" : formatNumber(topic.current_fps, 2);
-    const avgFps = topic.samples === 0 && transport ? "—" : formatNumber(topic.avg_fps, 2);
-    const values = transport ? [
-      ...(configured ? [topic.camera_name || "—"] : []),
-      name,
-      topic.resolution || "—",
-      topic.stream_format || "—",
-      String(topic.samples),
-      currentFps,
-      avgFps,
-      topic.latency_avg_ms == null ? "—" : formatNumber(topic.latency_avg_ms, 3),
-      topic.latency_p95_ms == null ? "—" : formatNumber(topic.latency_p95_ms, 3),
-    ] : [
+    const values = [
       name,
       topic.resolution || "-",
       topic.stream_format || "-",
-      currentFps,
-      avgFps,
+      formatNumber(topic.current_fps, 2),
+      formatNumber(topic.avg_fps, 2),
       formatNumber(topic.ideal_fps, 2),
       String(topic.dropped_frames || 0),
       `${formatNumber((topic.drop_rate || 0) * 100, 3)}%`,
@@ -2291,12 +2289,12 @@ function formatStandaloneCount(progress = {}, key) {
 function renderMonitor(payload = {}) {
   const standalone = payload.runner_type === "standalone";
   const performance = payload.performance || {};
-  const transport = !standalone && (
-    Boolean(performance.transport) || payload.mode === TRANSPORT_MODE ||
-    (payload.status === "idle" && state.workspace === "framework" && $("mode").value === TRANSPORT_MODE)
-  );
+  const transport = !standalone && payload.status !== "idle"
+    && (Boolean(performance.transport) || payload.mode === TRANSPORT_MODE);
   updateMonitorLogs(payload, transport);
-  if (!transport) renderTransportProgress(payload.status);
+  if (payload.status === "idle" || (!transport && ACTIVE_RUN_STATUSES.has(payload.status))) {
+    $("runResultSummary").classList.add("is-hidden");
+  }
   $("frameworkMonitor").dataset.transport = String(transport);
   $("standaloneMonitor").classList.toggle("is-hidden", !standalone);
   $("frameworkMonitor").classList.toggle("is-hidden", standalone);
@@ -2304,7 +2302,7 @@ function renderMonitor(payload = {}) {
   const statusLabel = STATUS_LABELS[payload.status] || payload.status || "";
   const subtitle = $("monitorDescription");
   if (transport) {
-    subtitle.textContent = ACTIVE_RUN_STATUSES.has(payload.status) ? "P95 在采样结束后显示" : "";
+    subtitle.textContent = "";
   } else {
     const description = standalone ? "独立脚本进度与实时日志" : "进程资源、数据流与实时日志";
     subtitle.textContent = [description, statusLabel].filter(Boolean).join(" · ");
@@ -2674,7 +2672,6 @@ async function refreshTransportLaunchArguments({ force = false } = {}) {
   updateSpecialConfigControls();
   updateTransportReceiverNote();
   updateFormReadiness();
-  updateMonitorVisibility();
 }
 
 function isGpuSelection() {
@@ -2940,7 +2937,6 @@ function updateModeControls() {
   $("streamTopicFields").classList.toggle("is-hidden", !needsStreamTopics);
   if (transport && $("rosVersion").value !== "2") $("frameworkEnvironment").open = true;
   updateFormReadiness();
-  updateMonitorVisibility();
 }
 
 function currentModeConfig() {
@@ -3108,19 +3104,21 @@ async function pollStatus() {
     setStatus(payload.status || "idle");
     agentPet.updateRun(payload);
     if (payload.run_id) {
-      $("runMeta").textContent = `${payload.run_id} ${payload.exit_code === null ? "" : `exit=${payload.exit_code}`}`;
+      const meta = $("runMeta");
+      meta.textContent = payload.exit_code == null ? payload.run_id : `${payload.run_id} exit=${payload.exit_code}`;
+      meta.title = meta.textContent;
       $("currentRunId").textContent = payload.run_id;
       $("currentMode").textContent =
         payload.runner_type === "standalone"
           ? state.standaloneTest?.title || "独立脚本"
           : payload.mode === TRANSPORT_MODE ? "传输延迟" : payload.mode || "-";
     } else {
-      $("runMeta").textContent = "";
+      $("runMeta").textContent = $("runMeta").title = "";
       $("currentRunId").textContent = "未运行";
       $("currentMode").textContent = "—";
     }
     if (payload.command_lines) {
-      renderCommands(payload.command_lines);
+      renderCommands(payload.command_lines, payload.run_id);
     }
     renderMonitor(payload);
     appendLogs(payload.logs || []);
@@ -3148,7 +3146,8 @@ async function startRun(event) {
   $("logOutput").textContent = "";
   $("reportView").textContent = "测试运行中...";
   state.logOffset = 0;
-  state.resultSummaryRunId = null;
+  state.resultSummary = null;
+  state.currentSnapshot = null;
   $("runResultSummary").classList.add("is-hidden");
   try {
     const payload = await api("/api/run", {
@@ -3156,7 +3155,7 @@ async function startRun(event) {
       body: JSON.stringify(formPayload()),
     });
     setStatus(payload.status);
-    renderCommands(payload.command_lines || []);
+    renderCommands(payload.command_lines, payload.run_id);
     renderMonitor(payload);
     appendLogs(payload.logs || []);
     state.logOffset = payload.log_offset || 0;
@@ -3170,7 +3169,11 @@ async function startRun(event) {
       );
     } else {
       setStatus("failed");
-      $("monitorLogs").open = true;
+      if ($("mode").value === TRANSPORT_MODE) {
+        renderTransportStatus("failed", "启动失败", error.message);
+      } else {
+        $("monitorLogs").open = true;
+      }
       appendLogs([`[UI] start failed: ${error.message}`]);
     }
   }
@@ -3193,7 +3196,8 @@ async function startStandaloneRun(event) {
   $("logOutput").textContent = "";
   $("reportView").textContent = "独立脚本运行中...";
   state.logOffset = 0;
-  state.resultSummaryRunId = null;
+  state.resultSummary = null;
+  state.currentSnapshot = null;
   $("runResultSummary").classList.add("is-hidden");
   try {
     const payload = await api("/api/standalone/run", {
@@ -3207,7 +3211,7 @@ async function startStandaloneRun(event) {
       }),
     });
     setStatus(payload.status);
-    renderCommands(payload.command_lines || []);
+    renderCommands(payload.command_lines, payload.run_id);
     renderMonitor(payload);
     appendLogs(payload.logs || []);
     state.logOffset = payload.log_offset || 0;
@@ -4491,7 +4495,14 @@ async function init() {
       $("logOutput").scrollTop = $("logOutput").scrollHeight;
     }
   });
-  $("viewCurrentReport").addEventListener("click", async () => {
+  $("viewCurrentReport").addEventListener("click", async (event) => {
+    if (event.currentTarget.dataset.action === "logs") {
+      const logs = $("monitorLogs");
+      logs.open = true;
+      logs.querySelector("summary").focus({ preventScroll: true });
+      logs.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
     const runId = state.currentSnapshot?.run_id;
     if (!runId) return;
     await loadRunDetail(runId);
@@ -4517,12 +4528,10 @@ async function init() {
       updateTransportTiming();
     }
   });
-  $("transportMode").addEventListener("change", updateMonitorVisibility);
   $("transportReceiver").addEventListener("change", () => {
     updateSpecialConfigControls();
     updateModeControls();
   });
-  $("transportReliability").addEventListener("change", updateMonitorVisibility);
   $("launchFile").addEventListener("change", () => updateLaunchConfigOptions());
   $("launchConfig").addEventListener("change", () => {
     updateSpecialConfigControls();

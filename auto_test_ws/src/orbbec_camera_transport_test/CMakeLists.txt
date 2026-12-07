@@ -23,7 +23,6 @@ endif()
 
 add_library(transport_subscriber_component SHARED src/transport_subscriber.cpp)
 target_compile_features(transport_subscriber_component PRIVATE cxx_std_17)
-target_link_libraries(transport_subscriber_component ${CMAKE_DL_LIBS})
 if(NOT TRANSPORT_GPU_BACKEND STREQUAL "NONE")
   find_package(CUDAToolkit REQUIRED)
   foreach(dependency IN LISTS transport_dependencies)

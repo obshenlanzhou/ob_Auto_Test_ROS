@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
 from .gpu_benchmark import FRAME_TO_CALLBACK, gpu_latency_basis
+from .transport_config import STREAM_TOPICS
 
 
 def ensure_dir(path: Path) -> Path:
@@ -400,6 +401,72 @@ def build_functional_summary(result: Dict[str, Any]) -> List[str]:
     return lines
 
 
+def _standard_transport_rows(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    modes = {"cross_process": "Inter-process", "intra_process": "In-process IPC"}
+    mode = result["transport_mode"]
+    rows = []
+    for topic, stats in result.get("transport_summary", {}).items():
+        topic_path = topic.strip("/")
+        stream, camera = next(
+            ((name, topic_path.removesuffix(path).rstrip("/")) for name, path in STREAM_TOPICS.items()
+             if topic_path == path or topic_path.endswith(f"/{path}")),
+            (topic, ""),
+        )
+        rows.append({
+            "stream": stats.get("stream") or stream,
+            "camera_name": stats.get("camera_name") or camera or result.get("camera_name"),
+            "phase": modes.get(mode, mode),
+            "backend": "CPU",
+            "fps": stats.get("avg_fps"),
+            "latency_ms": stats.get("latency_avg_ms"),
+            "latency_p95_ms": stats.get("latency_p95_ms"),
+        })
+    return rows
+
+
+def _transport_latency_table(
+    summary: List[Dict[str, Any]],
+    stream_config: List[Dict[str, Any]],
+    *,
+    configured: bool,
+    latency_basis: str | None = FRAME_TO_CALLBACK,
+) -> List[str]:
+    show_camera = configured or len({row["camera_name"] for row in summary if row.get("camera_name")}) > 1
+    configs = {config.get("stream"): config for config in stream_config}
+    camera_configs = {(config.get("camera") or "", config.get("stream")): config
+                      for config in stream_config}
+    cloud_formats = {"points": "XYZ", "colored_points": "XYZRGB"}
+    phase_names = {"cpu": "CPU (DDS)", "cuda": "CUDA Buffer"}
+    rows = []
+    for row in summary:
+        phase, stream = row["phase"], row["stream"]
+        camera = row.get("camera_name")
+        if camera:
+            config = camera_configs.get((camera, stream), camera_configs.get(("", stream), {}))
+        else:
+            config = configs.get(stream, {})
+        width, height = config.get("width"), config.get("height")
+        end_to_end = (row.get("latency_basis") or latency_basis) == FRAME_TO_CALLBACK
+        metrics = [
+            row.get("fps"),
+            row.get("latency_ms") if end_to_end else None,
+            row.get("latency_p95_ms") if end_to_end else None,
+        ]
+        rows.append([
+            *([camera] if show_camera else []),
+            stream, f"{width} x {height}" if width and height else None,
+            cloud_formats.get(stream) or config.get("format"), phase_names.get(phase, phase),
+            row.get("backend"),
+            *[f"{value:.3f}" if value is not None else "n/a" for value in metrics],
+        ])
+    headers = [
+        *(["Camera"] if show_camera else []),
+        "Stream", "Resolution", "Format", "Mode", "Receiver backend", "FREQ[Hz]",
+        "LATENCY AVG (ms)", "LATENCY P95 (ms)",
+    ]
+    return _markdown_table(headers, rows or [["n/a"] * len(headers)])
+
+
 def build_performance_summary(result: Dict[str, Any]) -> List[str]:
     if "scenarios" in result:
         lines = [f"# Performance Test Summary: {result['profile_name']}", ""]
@@ -620,41 +687,11 @@ def build_performance_summary(result: Dict[str, Any]) -> List[str]:
             lines.append(f"- Test duration: {result['duration_seconds']:g} s")
         lines.extend(["- Latency basis: Frame header timestamp to subscription callback", ""])
         summary = result.get("gpu_transport_summary", [])
-        configured = bool(result.get("transport_camera_config"))
-        basis = gpu_latency_basis(result.get("gpu_backend"), summary)
-        system = result.get("gpu_system_summary", {})
-        configs = {config.get("stream"): config for config in stream_config}
-        camera_configs = {(config.get("camera"), config.get("stream")): config
-                          for config in stream_config}
-        cloud_formats = {"points": "XYZ", "colored_points": "XYZRGB"}
-        phase_names = {"cpu": "CPU (DDS)", "cuda": "CUDA Buffer"}
-        rows = []
-        for row in summary:
-            phase, stream = row["phase"], row["stream"]
-            load = system.get(phase, {})
-            camera = row.get("camera_name")
-            config = camera_configs.get((camera, stream), {}) if camera else configs.get(stream, {})
-            width, height = config.get("width"), config.get("height")
-            end_to_end = (row.get("latency_basis") or basis) == FRAME_TO_CALLBACK
-            metrics = [
-                row.get("fps"),
-                row.get("latency_ms") if end_to_end else None,
-                row.get("latency_p95_ms") if end_to_end else None,
-                load.get("cpu_percent"), load.get("gpu_percent"),
-            ]
-            rows.append([
-                *([camera] if configured else []),
-                stream, f"{width} x {height}" if width and height else None,
-                cloud_formats.get(stream) or config.get("format"), phase_names.get(phase, phase),
-                row.get("backend"),
-                *[f"{value:.3f}" if value is not None else "n/a" for value in metrics],
-            ])
-        headers = [
-            *(["Camera"] if configured else []),
-            "Stream", "Resolution", "Format", "Mode", "Receiver backend", "FREQ[Hz]",
-            "LATENCY AVG (ms)", "LATENCY P95 (ms)", "CPU[%]", "GPU[%]",
-        ]
-        lines.extend(_markdown_table(headers, rows or [["n/a"] * len(headers)]))
+        lines.extend(_transport_latency_table(
+            summary, stream_config,
+            configured=bool(result.get("transport_camera_config")),
+            latency_basis=gpu_latency_basis(result.get("gpu_backend"), summary),
+        ))
         lines.append("")
     elif result.get("transport_mode"):
         lines.extend(["## Transport Latency", ""])
@@ -671,22 +708,9 @@ def build_performance_summary(result: Dict[str, Any]) -> List[str]:
         for library in environment.get("loaded_sdk", []):
             lines.append(f"- Loaded SDK: `{library['path']}`. SHA-256: `{library['sha256'] or 'N/A'}`")
         lines.append("")
-        rows = []
-        configured = bool(result.get("transport_camera_config"))
-        for topic, stats in result.get("transport_summary", {}).items():
-            avg = stats["latency_avg_ms"]
-            p95 = stats["latency_p95_ms"]
-            rows.append([
-                *([stats.get("camera_name")] if configured else []),
-                topic, stats["message_count"], f"{stats['avg_fps']:.3f}",
-                f"{avg:.3f}" if avg is not None else "N/A",
-                f"{p95:.3f}" if p95 is not None else "N/A",
-                stats["invalid_stamps"], stats["delivery_mismatches"],
-            ])
-        lines.extend(_markdown_table(
-            [*(["Camera"] if configured else []), "Topic", "Samples", "FPS", "Mean latency (ms)", "P95 latency (ms)",
-             "Invalid timestamps", "Delivery mismatches"],
-            rows or [["N/A"] * (8 if configured else 7)],
+        lines.extend(_transport_latency_table(
+            _standard_transport_rows(result), stream_config,
+            configured=bool(result.get("transport_camera_config")),
         ))
         lines.append("")
     else:
@@ -721,9 +745,12 @@ def build_performance_summary(result: Dict[str, Any]) -> List[str]:
         lines.append("")
 
     system = result.get("system_summary", {})
-    lines.append("## Camera Process Tree Usage")
+    transport_test = bool(result.get("transport_mode"))
+    lines.append("## Test Process Tree Usage" if transport_test else "## Camera Process Tree Usage")
     lines.append("")
-    if any(isinstance(value, dict) for value in system.values()):
+    if transport_test and not system:
+        lines.append("No process resource samples.")
+    elif any(isinstance(value, dict) for value in system.values()):
         system_rows: List[List[Any]] = []
         for scope_name, payload in system.items():
             system_rows.append(
@@ -748,25 +775,37 @@ def build_performance_summary(result: Dict[str, Any]) -> List[str]:
             )
         )
     else:
-        lines.extend(
-            _markdown_table(
-                ["Metric", "Average", "Minimum", "Maximum"],
-                [
-                    [
-                        "CPU Usage (%)",
-                        f"{system.get('avg_cpu_percent', 0.0):.2f}",
-                        f"{system.get('min_cpu_percent', 0.0):.2f}",
-                        f"{system.get('max_cpu_percent', 0.0):.2f}",
-                    ],
-                    [
-                        "RAM Usage (MB)",
-                        f"{system.get('avg_memory_rss_mb', 0.0):.2f}",
-                        f"{system.get('min_memory_rss_mb', 0.0):.2f}",
-                        f"{system.get('max_memory_rss_mb', 0.0):.2f}",
-                    ],
-                ],
-            )
-        )
+        system_rows = [
+            [
+                "CPU Usage (%)",
+                f"{system.get('avg_cpu_percent', 0.0):.2f}",
+                f"{system.get('min_cpu_percent', 0.0):.2f}",
+                f"{system.get('max_cpu_percent', 0.0):.2f}",
+            ],
+            [
+                "RAM Usage (MB)",
+                f"{system.get('avg_memory_rss_mb', 0.0):.2f}",
+                f"{system.get('min_memory_rss_mb', 0.0):.2f}",
+                f"{system.get('max_memory_rss_mb', 0.0):.2f}",
+            ],
+        ]
+        gpu_coverage = []
+        if transport_test:
+            for scope, label, key in (
+                ("process", "GPU SM Usage, Test Processes (%)", "gpu_percent"),
+                ("device", "GPU Usage, Whole Device (%)", "device_gpu_percent"),
+            ):
+                if f"avg_{key}" in system:
+                    system_rows.append([label, *[f"{system[f'{stat}_{key}']:.2f}" for stat in ("avg", "min", "max")]])
+                    if f"{scope}_gpu_sample_count" in system:
+                        gpu_coverage.append((scope, system[f"{scope}_gpu_sample_count"]))
+            if "avg_gpu_percent" not in system and "avg_device_gpu_percent" not in system:
+                system_rows.append(["GPU Usage (%)", "N/A", "N/A", "N/A"])
+        lines.extend(_markdown_table(["Metric", "Average", "Minimum", "Maximum"], system_rows))
+        if system.get("gpu_poll_count"):
+            total = system["gpu_poll_count"]
+            coverage = ", ".join(f"{scope} {count}/{total}" for scope, count in gpu_coverage) or f"0/{total}"
+            lines.extend(["", f"Valid GPU samples ({coverage})"])
     return lines
 
 

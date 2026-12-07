@@ -86,7 +86,7 @@ def test_gpu_result_lists_same_named_streams_by_camera(tmp_path):
     assert [(row["camera_name"], row["phase"]) for row in result["rows"]] == [
         ("front", "CUDA Buffer"), ("rear", "CUDA Buffer"),
     ]
-    assert result["system"]["CUDA Buffer"] == {"cpu_percent": 45, "gpu_percent": 32}
+    assert "system" not in result
     assert all(row["fps"] == 30 and row["latency_p95_ms"] == 12 for row in result["rows"])
 
 

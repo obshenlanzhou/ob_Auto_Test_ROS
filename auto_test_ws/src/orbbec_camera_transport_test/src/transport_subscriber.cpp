@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -20,7 +19,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "cuda_benchmark_system_load.hpp"
 #include "gpu_transport_receiver.hpp"
 
 namespace orbbec_camera_transport_test {
@@ -76,33 +74,10 @@ struct Stream {
   Measurements stats;
 };
 
-struct LoadAverage {
-  double sum = 0;
-  size_t count = 0;
-
-  void add(std::optional<double> value) {
-    if (value) {
-      sum += *value;
-      ++count;
-    }
-  }
-
-  std::optional<double> value() const {
-    return count ? std::optional<double>{sum / count} : std::nullopt;
-  }
-};
-
 constexpr char csv_header[] =
     "elapsed_seconds,topic,samples,current_fps,avg_fps,latency_avg_ms,latency_p95_ms,"
     "invalid_stamps,delivery_mismatches,transport_reliability,phase,camera_name,stream,backend,"
-    "read_errors,cpu_fallback_frames,longest_gap_sec,system_cpu_pct,system_gpu_pct,complete,"
-    "warmup_received\n";
-
-void write_number(std::ostream& stream, std::optional<double> value) {
-  if (value) {
-    stream << *value;
-  }
-}
+    "read_errors,cpu_fallback_frames,longest_gap_sec,complete,warmup_received\n";
 
 void atomic_write(const std::filesystem::path& path, const std::string& contents) {
   const auto temporary = path.string() + ".tmp";
@@ -160,10 +135,7 @@ class TransportSubscriber : public rclcpp::Node {
     defined(TRANSPORT_NITROS_GXF)
     if (gpu_test()) {
       int device = 0;
-      std::array<char, 32> pci_bus_id{};
       check_cuda(cudaGetDevice(&device), "Get the selected CUDA device");
-      (void)cudaDeviceGetPCIBusId(pci_bus_id.data(), pci_bus_id.size(), device);
-      system_load_.emplace(pci_bus_id.data());
     }
 #endif
 #if defined(TRANSPORT_CUDA_BUFFER)
@@ -361,7 +333,6 @@ class TransportSubscriber : public rclcpp::Node {
       if (elapsed >= duration_.count()) {
         finish_sampling();
       } else if (window >= 1.0) {
-        sample_load();
         write_progress(elapsed, window);
         last_progress_ = now;
       }
@@ -409,23 +380,11 @@ class TransportSubscriber : public rclcpp::Node {
       }
       stream.stats = {};
     }
-    if (system_load_) {
-      system_load_->reset_cpu_baseline();
-    }
     write_progress(0.0, 0.0);
     sampling_start_ = Clock::now();
     last_progress_ = *sampling_start_;
     RCLCPP_INFO(get_logger(), "[%s] All streams ready, sampling for %.3f s", transport_name(),
                 duration_.count());
-  }
-
-  void sample_load() {
-    if (system_load_) {
-      const auto sample = system_load_->sample();
-      last_load_ = sample;
-      cpu_load_.add(sample.cpu_percent);
-      gpu_load_.add(sample.gpu_percent);
-    }
   }
 
   std::string rows(double elapsed, double window, bool final) {
@@ -478,11 +437,7 @@ class TransportSubscriber : public rclcpp::Node {
         file << (gpu_test() ? backend_ : "cpu");
       }
       file << ',' << stats.read_errors << ',' << stats.cpu_fallback << ',';
-      file << gap << ',';
-      write_number(file, final ? cpu_load_.value() : last_load_.cpu_percent);
-      file << ',';
-      write_number(file, final ? gpu_load_.value() : last_load_.gpu_percent);
-      file << ',' << (complete ? "true" : "false") << ',' << stream.warmup << '\n';
+      file << gap << ',' << (complete ? "true" : "false") << ',' << stream.warmup << '\n';
       stats.recent_samples = 0;
       stats.window_latency_count = 0;
       stats.window_latency_sum = 0.0;
@@ -507,7 +462,6 @@ class TransportSubscriber : public rclcpp::Node {
 
   void finish_sampling() {
     const double window = duration_.count() - Seconds(last_progress_ - *sampling_start_).count();
-    sample_load();
     timer_->cancel();
     atomic_write(results_dir_ / "transport_summary.csv",
                  csv_header + rows(duration_.count(), window, true));
@@ -529,10 +483,6 @@ class TransportSubscriber : public rclcpp::Node {
   std::optional<Clock::time_point> sampling_start_;
   std::vector<Stream> streams_;
   rclcpp::TimerBase::SharedPtr timer_;
-  std::optional<CudaBenchmarkSystemLoad> system_load_;
-  CudaBenchmarkSystemLoad::Sample last_load_;
-  LoadAverage cpu_load_;
-  LoadAverage gpu_load_;
 #if defined(TRANSPORT_CUDA_BUFFER)
   std::optional<CudaReceiver> cuda_reader_;
 #endif

@@ -442,7 +442,6 @@ test('GPU detection ignores stale results even when returning to the same driver
     api: async (url, options) => new Promise(resolve => requests.push({resolve, ...options})),
     updateSpecialConfigControls() {},
     updateFormReadiness() {},
-    updateMonitorVisibility() {},
   });
   vm.runInContext(source.slice(
     source.indexOf('function isMultiCameraTransport('),
@@ -476,7 +475,54 @@ test('GPU detection ignores stale results even when returning to the same driver
   assert.match(context.gpuReceiverProblem(), /配置相机后/);
 });
 
-test('GPU transport table keeps stream details and reports only end-to-end latency', () => {
+test('transport monitor shows the waiting page until a test starts', () => {
+  const node = () => {
+    const classes = new Set();
+    return {classes, dataset: {}, setAttribute() {}, replaceChildren() {},
+      classList: {add: name => classes.add(name),
+        toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name)}};
+  };
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  element('monitorEmpty').closest = () => element('monitor');
+  element('mode').value = 'transport_latency';
+  const context = vm.createContext({
+    $: element, document: {createElement: node},
+    state: {workspace: 'framework'},
+    TRANSPORT_MODE: 'transport_latency',
+    ACTIVE_RUN_STATUSES: new Set(['starting']),
+    TERMINAL_RUN_STATUSES: new Set(['passed']),
+    STATUS_LABELS: {idle: '空闲', starting: '启动中', passed: '通过'},
+    updateMonitorLogs() {}, renderPerformance() {}, renderRestart() {},
+  });
+  vm.runInContext(source.slice(source.indexOf('function setStatus('),
+    source.indexOf('function updateMonitorEmptyCopy(')), context);
+  vm.runInContext(source.slice(source.indexOf('function renderMonitor('),
+    source.indexOf('function updateLaunchConfigOptions(')), context);
+
+  for (const receiver of ['standard', 'gpu']) {
+    element('transportGpu').checked = receiver === 'gpu';
+    const snapshot = {mode: 'transport_latency', performance: {transport_receiver: receiver}};
+    context.setStatus('idle');
+    context.renderMonitor({...snapshot, status: 'idle'});
+    assert.equal(element('monitorEmpty').classes.has('is-hidden'), false);
+    assert.equal(element('monitorContent').classes.has('is-hidden'), true);
+    assert.equal(element('monitorDescription').textContent, '进程资源、数据流与实时日志 · 空闲');
+
+    for (const status of ['starting', 'passed']) {
+      context.setStatus(status);
+      context.renderMonitor({...snapshot, status});
+      assert.equal(element('monitorEmpty').classes.has('is-hidden'), true);
+      assert.equal(element('monitorContent').classes.has('is-hidden'), false);
+      assert.equal(element('frameworkMonitor').dataset.transport, 'true');
+    }
+  }
+});
+
+test('standard and GPU transport share columns and align single- and multi-camera rows', () => {
   const elements = new Map();
   const tableBody = () => ({
     rows: [],
@@ -492,33 +538,44 @@ test('GPU transport table keeps stream details and reports only end-to-end laten
     },
   });
   const body = tableBody();
-  const resources = tableBody();
-  elements.set('gpuStreamTableBody', body);
-  elements.set('gpuSystemTableBody', resources);
+  elements.set('transportTableBody', body);
+  const domNode = () => ({
+    dataset: {},
+    classList: {toggle() {}, add() {}, remove() {}},
+    setAttribute() {},
+    children: [],
+    set innerHTML(_) { this.children = []; },
+    appendChild(child) { this.children.push(child); },
+    get firstElementChild() { return this.children[0]; },
+  });
   const element = id => {
-    if (!elements.has(id)) {
-      elements.set(id, {classList: {toggle() {}, remove() {}}});
-    }
+    if (!elements.has(id)) elements.set(id, domNode());
     return elements.get(id);
   };
+  let cameraHeaderHidden;
+  elements.set('transportCameraColumn', {classList: {toggle: (_, hidden) => { cameraHeaderHidden = hidden; }}});
   const context = vm.createContext({
     $: element,
     state: {},
+    document: {createElement: domNode},
     TERMINAL_RUN_STATUSES: new Set(['succeeded']),
     ACTIVE_RUN_STATUSES: new Set(['running']),
-    STATUS_LABELS: {succeeded: '完成'},
+    STATUS_LABELS: {running: '运行中', succeeded: '完成'},
+    TRANSPORT_COMMUNICATION: {cross_process: '跨进程', intra_process: '同进程 IPC'},
+    TRANSPORT_RELIABILITY: {},
+    formatDuration: () => '00:01:00',
     formatNumber: (value, digits) => value.toFixed(digits),
   });
   vm.runInContext(
-    source.slice(source.indexOf('function formatSamplingDuration('), source.indexOf('function renderPerformance(')),
+    source.slice(source.indexOf('function formatSamplingDuration('), source.indexOf('function renderRestart(')),
     context,
   );
-  const header = template.match(/id="gpuStreamTable"[^>]*>\s*<thead>([\s\S]*?)<\/thead>/)[1];
+  const header = template.match(/id="transportTable"[^>]*>\s*<thead>([\s\S]*?)<\/thead>/)[1];
   assert.equal([...header.matchAll(/<tr\b/g)].length, 1);
   assert.deepEqual([...header.matchAll(/<th\b[^>]*>([^<]*)<\/th>/g)].map(match => match[1]),
-    ['相机', '流', '分辨率', '格式', '模式', '接收后端', 'FPS', '平均时延 (ms)', 'P95 时延 (ms)']);
-  context.renderGpuPerformance({}, 'idle');
-  assert.equal(body.rows[0][0].colSpan, 8);
+    ['相机', '流', '分辨率', '格式', '模式', '接收后端', 'FPS', '平均端到端时延 (ms)']);
+  context.renderTransportTable([], false, 'idle');
+  assert.equal(body.rows[0][0].colSpan, 7);
   const result = {
     backend: 'CUDA_BUFFER',
     phase: 'cuda',
@@ -526,38 +583,82 @@ test('GPU transport table keeps stream details and reports only end-to-end laten
     latency_basis: 'frame_to_callback',
     final: true,
     rows: [{stream: 'depth', resolution: '640 x 480', stream_format: 'Y16',
-      phase: 'cuda', backend: 'cuda', samples: 31, fps: 0.517,
+      phase: 'cuda', backend: 'cuda', samples: 31, fps: 30, avg_fps: 0.517,
       latency_ms: 35.499, latency_p95_ms: 40.153, longest_gap_sec: 58.999, cpu_fallback_frames: 0}],
     system: {cuda: {cpu_percent: 52.428, gpu_percent: 40.845}},
   };
-  context.renderGpuPerformance(result, 'succeeded');
-  assert.match(element('streamMetricsTitle').textContent, /帧时间戳到订阅回调/);
+  const performance = {transport_receiver: 'gpu', transport_configured: true,
+    elapsed_seconds: 23, pid_count: 2, cpu_percent: 7.5, memory_rss_mb: 245.1, gpu_percent: 13.75,
+    gpu_scope: 'device', system_averages: [
+      {scope: '', label: '总计', cpu_percent: 6.5, gpu_percent: 12.5, gpu_scope: 'device',
+        memory_rss_mb: 244.0, pid_count: 1.5},
+    ]};
+  context.renderPerformance({...performance, gpu_transport: {...result, configured: false}}, true, 'succeeded');
+  assert.equal(cameraHeaderHidden, true);
+  assert.equal(element('streamMetricsTitle').textContent, '传输延迟');
   assert.deepEqual(body.rows[0].map(cell => cell.textContent),
-    ['depth', '640 x 480', 'Y16', 'CUDA Buffer', 'cuda', '0.517', '35.499', '40.153']);
-  assert.deepEqual(resources.rows[0].map(cell => cell.textContent), ['CUDA Buffer', '52.428', '40.845']);
-  context.renderGpuPerformance({...result, configured: true,
-    rows: [{...result.rows[0], camera_name: 'camera_02'}]}, 'succeeded');
-  assert.equal(body.rows[0].length, 9);
+    ['depth', '640 x 480', 'Y16', '跨进程', 'CUDA Buffer', '0.517', '35.499']);
+  assert.equal(element('systemMetricsTitle').textContent, '测试进程资源 · 累计平均');
+  assert.equal(element('perfGpu').textContent, '12.5%');
+  assert.equal(element('perfGpuLabel').textContent, '平均 GPU（设备总量）');
+  assert.equal(element('systemGpuColumn').textContent, 'GPU（设备总量）');
+  assert.deepEqual(element('systemTableBody').firstElementChild.children.map(cell => cell.textContent),
+    ['总计', '6.50%', '12.50%', '244.0 MB', '1.50']);
+  context.renderPerformance({...performance, gpu_transport: {...result, configured: true,
+    rows: [{...result.rows[0], camera_name: 'camera_02'}]}}, true, 'succeeded');
+  assert.equal(cameraHeaderHidden, false);
+  assert.equal(body.rows[0].length, 8);
   assert.equal(body.rows[0][0].textContent, 'camera_02');
 
-  context.renderGpuPerformance({...result, latency_basis: undefined}, 'succeeded');
-  assert.deepEqual(body.rows[0].slice(6, 8).map(cell => cell.textContent), ['n/a', 'n/a']);
-  context.renderGpuPerformance({...result, final: false, elapsed_seconds: 23,
-    rows: [{...result.rows[0], latency_p95_ms: undefined}]}, 'running');
-  assert.deepEqual(body.rows[0].slice(6, 8).map(cell => cell.textContent), ['35.499', '—']);
-  assert.equal(element('transportRunProgress').textContent, 'CUDA Buffer · 采样 23 秒 / 1 分钟');
+  context.renderPerformance({...performance, gpu_transport: {...result, latency_basis: undefined}}, true, 'succeeded');
+  assert.equal(body.rows[0].at(-1).textContent, 'n/a');
+  context.renderPerformance({...performance, gpu_transport: {...result, final: false,
+    elapsed_seconds: 23, rows: [{...result.rows[0], latency_p95_ms: undefined}]}}, true, 'running');
+  assert.equal(element('perfGpu').textContent, '13.8%');
+  assert.equal(element('perfGpuLabel').textContent, 'GPU（设备总量）');
+  context.renderPerformance({...performance, gpu_percent: null, gpu_scope: null,
+    gpu_transport: {...result, final: false, elapsed_seconds: 23}}, true, 'running');
+  assert.equal(element('perfGpu').textContent, '—');
+  assert.equal(element('perfGpuCard').title, '本次未采到 GPU 数据');
+  assert.equal(element('systemTableBody').firstElementChild.children[2].textContent, '12.50%');
+  context.renderPerformance({...performance, gpu_percent: 0, gpu_scope: 'process',
+    gpu_transport: {...result, final: false, elapsed_seconds: 23}}, true, 'running');
+  assert.equal(element('perfGpu').textContent, '0.0%');
+  assert.equal(body.rows[0].at(-1).textContent, '35.499');
+  assert.equal(element('runResultTitle').textContent, '运行中');
+  assert.equal(element('runResultTiming').textContent, '采样 23 秒 / 1 分钟');
 
   const depth = {...result.rows[0], camera_name: 'camera_01'};
-  context.renderGpuPerformance({...result, configured: true,
+  context.renderPerformance({...performance, gpu_transport: {...result, configured: true,
     rows: [
       {...depth, phase: 'cpu', backend: 'cpu', stream_format: '16UC1'},
       {...depth, camera_name: 'camera_02'},
       depth,
-    ]}, 'succeeded');
+    ]}}, true, 'succeeded');
   assert.deepEqual(body.rows[0].slice(0, 4).map(cell => cell.rowSpan), [2, 2, 2, undefined]);
   assert.equal(body.rows[1][0].textContent, 'Y16');
   assert.equal(body.rows[2][0].textContent, 'camera_02');
-  assert.equal(resources.rows.length, 1);
+
+  const nitros = {...result, backend: 'NITROS_GXF', configured: false,
+    rows: [{...depth, phase: 'NITROS (IPC)', backend: 'NITROS_GXF'}]};
+  context.renderPerformance({...performance, gpu_transport: nitros}, true, 'succeeded');
+  assert.deepEqual(body.rows[0].slice(3, 5).map(cell => cell.textContent), ['同进程 IPC', 'NITROS GXF']);
+
+  const standard = {
+    transport_mode: 'cross_process', transport_sampling_seconds: 60, transport_final: true,
+    fps_topics: [{topic: '/camera/depth/image_raw', stream: 'depth', camera_name: 'camera',
+      resolution: '640 x 480', stream_format: 'Y16', samples: 31, current_fps: 30, avg_fps: 0.517,
+      latency_avg_ms: 35.499, latency_p95_ms: 40.153}],
+  };
+  for (const configured of [false, true]) {
+    context.renderPerformance({...standard, transport_configured: configured}, true, 'succeeded');
+    const row = body.rows[0];
+    assert.equal(cameraHeaderHidden, !configured);
+    assert.equal(row.length, configured ? 8 : 7);
+    assert.equal(row[configured ? 1 : 0].title, '/camera/depth/image_raw');
+    assert.deepEqual(row.slice(configured ? 1 : 0).map(cell => cell.textContent),
+      ['depth', '640 x 480', 'Y16', '跨进程', 'CPU', '0.517', '35.499']);
+  }
 });
 
 test('transport duration restores saved units and submits them as supported duration strings', () => {
@@ -629,7 +730,7 @@ test('transport duration restores saved units and submits them as supported dura
   assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 31 秒');
 });
 
-test('transport logs open once on failure and respect manual toggling between polls', () => {
+test('transport logs preserve the user’s choice through completion and failure', () => {
   const logs = {dataset: {}, open: true};
   const context = vm.createContext({$: () => logs});
   vm.runInContext(source.slice(source.indexOf('function updateMonitorLogs('),
@@ -641,12 +742,73 @@ test('transport logs open once on failure and respect manual toggling between po
   context.updateMonitorLogs(run, true);
   assert.equal(logs.open, true);
   logs.open = false;
+  context.updateMonitorLogs({...run, status: 'passed'}, true);
+  assert.equal(logs.open, false);
   const failed = {...run, status: 'failed'};
   context.updateMonitorLogs(failed, true);
-  assert.equal(logs.open, true);
-  logs.open = false;
-  context.updateMonitorLogs(failed, true);
   assert.equal(logs.open, false);
+  logs.open = true;
+  context.updateMonitorLogs(failed, true);
+  assert.equal(logs.open, true);
+  context.updateMonitorLogs({...run, run_id: 'next'}, true);
+  assert.equal(logs.open, false);
+  context.updateMonitorLogs(run, false);
+  logs.open = false;
+  context.updateMonitorLogs(failed, false);
+  assert.equal(logs.open, true);
+});
+
+test('transport progress becomes the final result without replacing the status bar', async () => {
+  const classes = new Set(['is-hidden']);
+  const panel = {
+    dataset: {}, setAttribute() {},
+    classList: {add: value => classes.add(value), remove: value => classes.delete(value)},
+  };
+  const elements = {runResultSummary: panel, runResultMark: {}, runResultTitle: {},
+    runResultTiming: {}, viewCurrentReport: {dataset: {}}};
+  let reply;
+  let requests = 0;
+  const context = vm.createContext({
+    $: id => elements[id],
+    state: {},
+    STATUS_LABELS: {running: '运行中'},
+    TERMINAL_RUN_STATUSES: new Set(['passed', 'failed']),
+    ACTIVE_RUN_STATUSES: new Set(['running']),
+    TRANSPORT_MODE: 'transport_latency',
+    api: () => { requests += 1; return new Promise(resolve => { reply = resolve; }); },
+  });
+  vm.runInContext(source.slice(source.indexOf('function displayResultValue('),
+    source.indexOf('function gpuPhaseLabel(')), context);
+
+  const running = {run_id: 'run', mode: 'transport_latency', status: 'running',
+    started_at: '2026-12-07T00:00:00Z', performance: {transport: true}};
+  context.renderTransportProgress(running.status, '采样 9 秒 / 1 分钟');
+  await context.updateResultSummary(running);
+  assert.equal(classes.has('is-hidden'), false);
+  assert.equal(elements.viewCurrentReport.disabled, true);
+  assert.equal(elements.runResultTiming.textContent, '采样 9 秒 / 1 分钟');
+
+  const passed = {...running, status: 'passed', ended_at: '2026-12-07T00:01:16Z',
+    performance: {transport: true, transport_final: true, transport_sampling_seconds: 60}};
+  const passUpdate = context.updateResultSummary(passed);
+  assert.equal(classes.has('is-hidden'), false);
+  assert.equal(elements.runResultTitle.textContent, '测试已通过');
+  assert.equal(elements.viewCurrentReport.disabled, false);
+  assert.equal(elements.runResultTiming.textContent, '采样 1 分钟 · 总耗时 1 分钟 16 秒');
+  reply({ui_status: {status: 'passed'}});
+  await passUpdate;
+
+  const failed = {...passed, run_id: 'next', status: 'failed'};
+  const failUpdate = context.updateResultSummary(failed);
+  assert.equal(elements.viewCurrentReport.textContent, '查看日志');
+  assert.equal(elements.viewCurrentReport.dataset.action, 'logs');
+  reply({results: {result: {status: 'failed', error: '未收到深度帧'}}});
+  await failUpdate;
+  await context.updateResultSummary({...failed});
+  assert.equal(classes.has('run-result-compact'), true);
+  assert.equal(classes.has('is-hidden'), false);
+  assert.equal(elements.runResultTiming.textContent, '未收到深度帧');
+  assert.equal(requests, 2);
 });
 
 test('issue stream resumes from the snapshot and ignores duplicate or outdated results', async () => {

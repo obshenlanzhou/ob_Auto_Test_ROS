@@ -14,8 +14,10 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from statistics import fmean
 from typing import Any, Deque, Dict, List, Optional
 
+from orbbec_camera_auto_test.core.gpu_benchmark import number
 from orbbec_camera_auto_test.core.transport_config import read_transport_config
 
 from .file_preview import PREVIEW_BYTES, READ_CHUNK, result_preview_or_default
@@ -301,7 +303,7 @@ def _read_latest_csv_row(path: Path) -> Dict[str, str]:
     return dict(zip(headers, values))
 
 
-def _read_latest_csv_rows(path: Path) -> List[Dict[str, str]]:
+def _read_csv_rows(path: Path, *, tail_bytes: int | None = None) -> List[Dict[str, str]]:
     if not path.is_file():
         return []
     try:
@@ -311,7 +313,7 @@ def _read_latest_csv_rows(path: Path) -> List[Dict[str, str]]:
                 return []
             stream.seek(0, os.SEEK_END)
             end = stream.tell()
-            offset = max(0, end - 32768)
+            offset = max(0, end - tail_bytes) if tail_bytes is not None else 0
             if not offset:
                 stream.seek(0)
             else:
@@ -341,6 +343,10 @@ def _read_latest_csv_rows(path: Path) -> List[Dict[str, str]]:
             continue
         if len(values) == len(headers):
             rows.append(dict(zip(headers, values)))
+    return rows
+
+
+def _latest_csv_sample(rows: List[Dict[str, str]]) -> List[Dict[str, str]]:
     if not rows:
         return []
 
@@ -352,6 +358,42 @@ def _read_latest_csv_rows(path: Path) -> List[Dict[str, str]]:
         for row in rows
         if abs(_float_value(row, "elapsed_seconds", -1.0) - latest_elapsed) < 0.0005
     ]
+
+
+def _read_latest_csv_rows(path: Path) -> List[Dict[str, str]]:
+    return _latest_csv_sample(_read_csv_rows(path, tail_bytes=32768))
+
+
+def _average_system_scopes(rows: List[Dict[str, str]]) -> List[Dict[str, Any]]:
+    groups: dict[tuple[str, str], list[Dict[str, str]]] = {}
+    for row in rows:
+        key = (row.get("scope", ""), row.get("camera_name", ""))
+        groups.setdefault(key, []).append(row)
+
+    averages = []
+    for (scope, camera_name), samples in groups.items():
+        average: Dict[str, Any] = {
+            "scope": scope,
+            "camera_name": camera_name,
+            "label": ":".join(filter(None, (scope, camera_name))) or "总计",
+        }
+        for key in ("cpu_percent", "memory_rss_mb", "pid_count"):
+            values = [value for row in samples if (value := number(row.get(key))) is not None]
+            average[key] = fmean(values) if values else None
+
+        gpu_samples: dict[str, list[float]] = {}
+        for row in samples:
+            value = number(row.get("gpu_percent"))
+            if value is not None:
+                gpu_samples.setdefault(row.get("gpu_scope") or "", []).append(value)
+        gpu_scope = next((key for key in ("process", "device", "") if key in gpu_samples), None)
+        values = gpu_samples.get(gpu_scope or "", [])
+        average.update(
+            gpu_scope=gpu_scope or None,
+            gpu_percent=fmean(values) if values else None,
+        )
+        averages.append(average)
+    return averages
 
 
 def _latest_file(root: Path, name: str) -> Path | None:
@@ -635,6 +677,7 @@ def build_performance_metrics(
     *,
     started_at: str | None = None,
     ended_at: str | None = None,
+    transport_run: bool = False,
 ) -> Dict[str, Any]:
     system_path = _latest_file(run_root, "system_usage.csv")
     fps_path = _latest_file(run_root, "fps.csv")
@@ -652,7 +695,15 @@ def build_performance_metrics(
         partial_path = _latest_file(run_root, "transport_phase_summary.csv")
         if partial_path:
             transport_rows = _read_latest_csv_rows(partial_path)
-    system_rows = _read_latest_csv_rows(system_path) if system_path else []
+    system_averages = []
+    system_rows = []
+    if system_path:
+        if transport_run or progress_path or gpu_transport or transport_rows:
+            system_history = _read_csv_rows(system_path)
+            system_rows = _latest_csv_sample(system_history)
+            system_averages = _average_system_scopes(system_history)
+        else:
+            system_rows = _read_latest_csv_rows(system_path)
     system_row = system_rows[-1] if system_rows else {}
     fps_row = _read_latest_csv_row(fps_path) if fps_path else {}
     preferred_system_row = next(
@@ -755,6 +806,7 @@ def build_performance_metrics(
             width, height = config.get("width"), config.get("height")
             topics.append({
                 "topic": topic,
+                "stream": row.get("stream") or {"XYZ": "points", "XYZRGB": "colored_points"}.get(cloud_format, stream_key),
                 "camera_name": camera,
                 "resolution": f"{width} x {height}" if not cloud_format and width and height else "",
                 "stream_format": cloud_format or config.get("format", ""),
@@ -778,6 +830,7 @@ def build_performance_metrics(
                 "label": f"{scope}:{camera_name}" if scope and camera_name else camera_name or scope,
                 "pid_count": _int_value(row, "pid_count"),
                 "cpu_percent": _float_value(row, "cpu_percent"),
+                "gpu_percent": number(row.get("gpu_percent")),
                 "memory_rss_mb": _float_value(row, "memory_rss_mb"),
             }
         )
@@ -795,8 +848,11 @@ def build_performance_metrics(
         "sampled_elapsed_seconds": sampled_elapsed_seconds,
         "pid_count": _int_value(preferred_system_row, "pid_count"),
         "cpu_percent": _float_value(preferred_system_row, "cpu_percent"),
+        "gpu_percent": number(preferred_system_row.get("gpu_percent")),
+        "gpu_scope": preferred_system_row.get("gpu_scope") or None,
         "memory_rss_mb": _float_value(preferred_system_row, "memory_rss_mb"),
         "system_scopes": system_scopes,
+        "system_averages": system_averages,
         "fps_topics": topics,
         "system_csv": str(system_path) if system_path else "",
         "fps_csv": str(fps_path) if fps_path else "",
@@ -1618,6 +1674,7 @@ class TestJob:
                 self.run_root,
                 started_at=self.started_at,
                 ended_at=self.ended_at,
+                transport_run=bool(self.transport_receiver or self.transport_mode),
             )
         )
         if self.transport_receiver or self.transport_mode:

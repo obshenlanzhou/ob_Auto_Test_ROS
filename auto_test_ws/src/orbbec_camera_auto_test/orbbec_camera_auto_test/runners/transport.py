@@ -113,7 +113,6 @@ def _read_summary(path, reliability):
 
 def _read_configured_gpu_summary(path, backend, duration, *, final, configured=True):
     rows = []
-    system = {}
     phase = ""
     elapsed = 0.0
     if path and path.is_file():
@@ -127,6 +126,7 @@ def _read_configured_gpu_summary(path, backend, duration, *, final, configured=T
                     "topic": values["topic"], "phase": phase, "backend": values["backend"],
                     "samples": int(values["samples"]), "complete": values["complete"] == "true",
                     "fps": number(values["avg_fps"] if done else values["current_fps"]),
+                    "avg_fps": number(values["avg_fps"]),
                     "latency_basis": FRAME_TO_CALLBACK,
                     "latency_ms": number(values["latency_avg_ms"]),
                     "latency_p95_ms": number(values["latency_p95_ms"]),
@@ -139,13 +139,9 @@ def _read_configured_gpu_summary(path, backend, duration, *, final, configured=T
                 if final:
                     row["complete"] = gpu_sampling_complete(row)
                 rows.append(row)
-                system[phase] = {
-                    "cpu_percent": number(values["system_cpu_pct"]),
-                    "gpu_percent": number(values["system_gpu_pct"]),
-                }
     return {
         "backend": backend, "phase": phase, "elapsed_seconds": elapsed, "duration_seconds": duration,
-        "latency_basis": FRAME_TO_CALLBACK, "rows": rows, "system": system,
+        "latency_basis": FRAME_TO_CALLBACK, "rows": rows,
         "final": final, "configured": configured,
     }
 
@@ -342,7 +338,13 @@ def run_transport_test(
                 next_sample = now + 1.0
                 if not sdk_paths:
                     sdk_paths = _loaded_sdk_paths(session.root_pid)
-                # The subscriber writes its summary before ROS launch tears down the camera.
+                # Progress starts after warmup. Stop sampling before ROS launch tears down the camera.
+                if progress_path.is_file() and not summary_path.is_file():
+                    if sampler is None:
+                        sampling_start = now
+                        sampler = ProcessTreeSampler(session, results_dir / "system_usage.csv", measure_gpu=True)
+                        emit_status(f"Collecting {mode} transport samples")
+                    sampler.sample(now - sampling_start)
                 if gpu:
                     candidates = [path for path in (progress_path, phase_path) if path.is_file()]
                     if candidates:
@@ -350,12 +352,6 @@ def run_transport_test(
                         _write_gpu_progress(results_dir, _read_configured_gpu_summary(
                             latest, backend, duration, final=False, configured=bool(camera_plan),
                         ))
-                elif progress_path.is_file() and not summary_path.is_file():
-                    if sampler is None:
-                        sampling_start = now
-                        sampler = ProcessTreeSampler(session, results_dir / "system_usage.csv")
-                        emit_status(f"Collecting {mode} transport samples")
-                    sampler.sample(now - sampling_start)
             time.sleep(0.1)
 
         if gpu:
@@ -365,7 +361,6 @@ def run_transport_test(
             )
             _write_gpu_progress(results_dir, gpu_result)
             result["gpu_transport_summary"] = gpu_result["rows"]
-            result["gpu_system_summary"] = gpu_result["system"]
         elif camera_plan and phase_path.is_file() and not summary_path.is_file():
             result["transport_summary"] = _read_summary(phase_path, reliability)
         if not summary_path.is_file():
@@ -404,7 +399,8 @@ def run_transport_test(
         emit_status(f"Transport test failed: {exc}")
     finally:
         if sampler is not None:
-            result["system_summary"] = sampler.build_summary()
+            if sampler.sample_count:
+                result["system_summary"] = sampler.build_summary()
             sampler.close()
         if session is not None:
             session.stop()
