@@ -10,7 +10,7 @@
 - [GitHub 源仓库](https://github.com/obshenlanzhou/ob_Auto_Test_ROS)
 - [Gitee 镜像](https://gitee.com/kong-yue1/ob_Auto_Test_ROS)
 
-通过 HTTPS 克隆 Gitee 镜像。
+开发时可通过 HTTPS 克隆 Gitee 镜像。部署或内测请按[发布标签安装](#从发布标签安装)。
 
 ```bash
 git clone https://gitee.com/kong-yue1/ob_Auto_Test_ROS.git
@@ -114,13 +114,62 @@ WALL-E 直接使用 nanobot 的原生 Agent Loop 来调用模型和工具。项�
 
 ## Web UI 在线更新
 
-在本机 Web UI 顶部打开「在线更新」，点击「检查更新」查看当前提交和远端最新提交。
-点击「更新并重启」后，工具会快进更新，重启 Web UI 并自动刷新页面。
+在本机 Web UI 顶部打开「在线更新」，点击「检查更新」查看当前渠道、更新来源、已安装版本和最新发布版本。确认目标后点击「更新并重启」，工具会快进到对应发布提交，重启 Web UI 并刷新页面。
 
-- **Git 克隆版**跟踪当前分支的上游。直接从 GitHub 克隆时默认检查 GitHub，从 Gitee 镜像克隆时默认检查 Gitee。
-- **ZIP 解压版**在首次启动时从 Gitee 识别 `main` 上对应的提交。匹配后只补齐 `.git`，保留解压目录、测试配置和结果。初始化失败时，可在弹窗点击「检查更新」重试。
+| 渠道 | Git 上游分支 | 发布标签 |
+| --- | --- | --- |
+| 稳定版 | `main` | `vX.Y.Z`，例如 `v2.4.0` |
+| 预览版 | `develop` | `vX.Y.Z-beta.N`，例如 `v2.4.0-beta.1` |
 
-通过启动脚本在 Ubuntu 等提供 `apt-get` 的系统上运行时，如果缺少 Git，终端会先询问是否安装。更新需要工作区干净、分支可快进，以及当前测试和结果打包已结束。
+Git 安装按当前分支配置的远端检查。跟踪 GitHub 的安装查看 GitHub 的发布标签，跟踪 Gitee 的安装查看 Gitee 已同步的发布标签。跟踪其他上游分支的安装继续按提交更新。
+
+首次迁移时，已有安装可通过原来的「更新并重启」取得新版更新器。当前提交没有对应标签时，弹窗显示「未标记版本」和短提交号，能够快进到发布提交时即可安装。领先于发布提交或与它分叉的安装会保留当前代码和数据。
+
+应用更新前，工作区需干净，Git 操作、测试和结果打包需结束。通过启动脚本在提供 `apt-get` 的系统上运行时，如果缺少 Git，终端会先询问是否安装。
+
+### 从发布标签安装
+
+**Git 安装**在新目录克隆仓库，再从已发布标签创建本地分支并设置上游。以下以 Gitee 稳定版 `v2.4.0` 为例，请使用已发布的标签。
+
+```bash
+git clone --branch main https://gitee.com/kong-yue1/ob_Auto_Test_ROS.git ob_Auto_Test_ROS
+cd ob_Auto_Test_ROS
+git switch --create installed-main refs/tags/v2.4.0
+git branch --set-upstream-to=origin/main
+```
+
+安装预览版时，克隆并跟踪 `develop`，从已发布的预览标签创建本地分支。使用 GitHub 时，将克隆地址改为 GitHub 源仓库。当前分支必须跟踪相应的上游才能在线更新。
+
+**ZIP 安装**在 Gitee 镜像选择已发布的稳定版标签，下载对应的源代码 ZIP 并解压。首次启动时工具会从 Gitee `main` 的第一父提交历史匹配文件，成功后补齐 `.git` 并接入稳定版更新。已有 Gitee `main` ZIP 可通过相同方式迁移，解压目录、测试配置和结果会保留。初始化失败时可在弹窗点击「检查更新」重试。
+
+### 手动发布版本
+
+首次切换时，先将新版更新器纳入 `main` 和 `develop`，让旧版客户端能按原上游升级。首批标签打在包含新版更新器且可从既有交付提交快进的验收提交上。稳定版标签应位于 `main` 的第一父提交历史，以便 Gitee ZIP 初始化识别。
+
+每次发版时选择对应分支上已验收的提交。版本号的每段使用无前导零的整数，预览序号从 `1` 递增。若已有上一个同渠道版本，应确认它的发布提交是本次提交的祖先。已发布的标签保持原指向，修复请发布更高版本。
+
+以下以从已验收的本地 `main` 分支头发布 `v2.4.0` 为例。预览版将 `release_branch` 和 `release_tag` 分别换成 `develop` 和预览标签。示例的 `origin` 指向 GitHub 源仓库，`gitee` 指向 Gitee 镜像。两个远端分别先同步分支，再同步标签。
+
+```bash
+(
+  set -e
+  release_branch=main
+  release_tag=v2.4.0
+  release_commit=$(git rev-parse --verify "refs/heads/${release_branch}^{commit}")
+  git tag --annotate "$release_tag" "$release_commit" --message "$release_tag"
+  git push origin "refs/heads/$release_branch"
+  git push origin "refs/tags/$release_tag"
+  git push gitee "refs/heads/$release_branch"
+  git push gitee "refs/tags/$release_tag"
+
+  source_commit=$(git ls-remote origin "refs/tags/${release_tag}^{}" | cut -f1)
+  mirror_commit=$(git ls-remote gitee "refs/tags/${release_tag}^{}" | cut -f1)
+  test "$source_commit" = "$release_commit"
+  test "$mirror_commit" = "$release_commit"
+)
+```
+
+两边的标签都指向同一发布提交后，再对外提供标签和稳定版 ZIP 下载方式。
 
 ## Web UI 问题反馈
 

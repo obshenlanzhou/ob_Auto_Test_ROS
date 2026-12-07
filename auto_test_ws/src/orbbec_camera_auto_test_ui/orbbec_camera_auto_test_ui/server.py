@@ -459,7 +459,7 @@ def apply_repository_update(payload: Dict[str, Any]) -> str:
             if any(item.get("status") in {"preparing", "running", "finalizing"}
                    for item in PACKAGE_PROGRESS.values()):
                 raise UpdateError("请等待测试结果打包完成后再更新。")
-        revision = REPOSITORY_UPDATE.apply(payload.get("current"), payload.get("latest"))
+        revision = REPOSITORY_UPDATE.apply(payload)
         RESTART_REQUESTED.set()
         return revision
 

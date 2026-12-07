@@ -46,23 +46,108 @@ def checkout(tmp_path):
     git(tmp_path, "clone", "--origin", "gitee", str(mirror), str(local))
     git(source, "remote", "add", "mirror", str(mirror))
     latest = commit(source, "version.txt", "latest")
-    git(source, "push", "mirror", "main")
+    git(source, "tag", "-a", "v2.4.0", "-m", "Stable release")
+    git(source, "push", "mirror", "main", "refs/tags/v2.4.0")
     return source, local, current, latest
 
 
 def test_fast_forward_uses_the_configured_upstream(checkout):
     _, local, current, latest = checkout
     updater = RepositoryUpdate(local)
+    assert updater.local()["current_version"] is None
 
     info = updater.check()
     assert (info["state"], info["remote"], info["current"], info["latest"]) == (
         "available", "gitee", current, latest,
     )
+    assert (info["channel"], info["latest_version"], info["latest_tag"]) == ("stable", "2.4.0", "v2.4.0")
     assert (local / "version.txt").read_text() == "original"
-    assert updater.apply(current, latest) == latest
+    assert updater.apply(info) == latest
+    assert RepositoryUpdate(local).local()["current_version"] == "2.4.0"
     assert updater.check()["state"] == "current"
     assert (local / "version.txt").read_text() == "latest"
     assert git(local, "status", "--porcelain", "--branch") == "## main...gitee/main"
+
+
+def test_stable_selects_highest_reachable_tag_not_the_branch_tip(checkout):
+    source, local, current, latest = checkout
+    git(source, "tag", "v2.9.0", current)
+    git(source, "tag", "v2.10.0", latest)
+    git(source, "tag", "v2.11.0-beta.1", latest)
+    git(source, "tag", "v02.99.0", latest)
+    git(source, "tag", "v20.0.0", git(source, "rev-parse", "HEAD^{tree}"))
+    git(source, "switch", "-c", "develop", current)
+    preview = commit(source, "version.txt", "preview")
+    git(source, "tag", "v3.0.0", preview)
+    git(source, "switch", "main")
+    commit(source, "version.txt", "unreleased")
+    git(source, "push", "--tags", "mirror", "main", "develop")
+    git(local, "tag", "v2.10.0", current)
+
+    updater = RepositoryUpdate(local)
+    info = updater.check()
+    assert info["latest"] == latest
+    assert info["latest_version"] == "2.10.0"
+    assert info["current_version"] == "2.9.0"
+    assert updater.apply(info) == latest
+    assert git(local, "rev-parse", "refs/tags/v2.10.0") == current
+    assert not git(local, "tag", "--list", "v3.0.0")
+    assert updater.check()["state"] == "current"
+
+
+def test_preview_uses_its_source_and_compares_beta_numbers(checkout, tmp_path):
+    source, local, current, latest = checkout
+    git(source, "switch", "-c", "develop")
+    git(source, "tag", "v2.5.0-beta.2", current)
+    git(source, "tag", "-a", "v2.5.0-beta.10", latest, "-m", "Preview release")
+    commit(source, "version.txt", "unreleased preview")
+    github = tmp_path / "github"
+    git(tmp_path, "clone", "--bare", str(source), str(github))
+    git(local, "remote", "add", "github", str(github))
+    git(local, "fetch", "--no-tags", "github")
+    git(local, "switch", "-c", "installed-preview", current)
+    git(local, "branch", "--set-upstream-to=github/develop")
+
+    updater = RepositoryUpdate(local)
+    info = updater.check()
+    assert (info["channel"], info["remote"], info["latest"], info["latest_version"]) == (
+        "preview", "github", latest, "2.5.0-beta.10",
+    )
+    assert updater.apply(info) == latest
+    assert RepositoryUpdate(local).local()["current_version"] == "2.5.0-beta.10"
+    git(local, "switch", "main")
+    stable = updater.check()
+    assert (stable["channel"], stable["latest"], stable["latest_version"]) == ("stable", latest, "2.4.0")
+    updater.apply(stable)
+    assert RepositoryUpdate(local).local()["current_version"] == "2.4.0"
+
+
+def test_custom_upstream_still_tracks_commits(checkout):
+    source, local, current, latest = checkout
+    git(source, "push", "mirror", "main:refs/heads/test-branch")
+    git(local, "fetch", "gitee")
+    git(local, "switch", "-c", "local-test", current)
+    git(local, "branch", "--set-upstream-to=gitee/test-branch")
+    updater = RepositoryUpdate(local)
+
+    info = updater.check()
+    assert (info["channel"], info["state"], info["latest"], info["latest_tag"]) == (
+        "custom", "available", latest, None,
+    )
+    assert updater.apply(info) == latest
+
+
+def test_no_release_differs_from_remote_failure(checkout, tmp_path):
+    _, local, _, _ = checkout
+    git(tmp_path / "mirror", "tag", "-d", "v2.4.0")
+    updater = RepositoryUpdate(local)
+    info = updater.check()
+    assert info["state"] == "no_release"
+    assert "latest" not in info
+
+    git(local, "remote", "set-url", "gitee", str(tmp_path / "unavailable"))
+    with pytest.raises(UpdateError, match="无法读取远程仓库"):
+        updater.check()
 
 
 @pytest.mark.parametrize(("host", "expected"), [
@@ -80,37 +165,108 @@ def test_https_fallback_resolves_ssh_alias_without_connecting(monkeypatch, host,
 
 
 def test_update_refuses_to_overwrite_working_tree(checkout):
-    _, local, current, latest = checkout
+    _, local, current, _ = checkout
     updater = RepositoryUpdate(local)
+    info = updater.check()
     (local / "version.txt").write_text("local draft")
     assert updater.check()["state"] == "blocked"
     with pytest.raises(UpdateError, match="本地改动"):
-        updater.apply(current, latest)
+        updater.apply(info)
     assert (local / "version.txt").read_text() == "local draft"
     assert git(local, "rev-parse", "HEAD") == current
 
 
 def test_update_refuses_a_diverged_branch(checkout):
-    _, local, _, latest = checkout
+    _, local, _, _ = checkout
     current = commit(local, "version.txt", "local commit")
     updater = RepositoryUpdate(local)
-    assert updater.check()["state"] == "blocked"
+    info = updater.check()
+    assert info["state"] == "blocked"
     with pytest.raises(UpdateError, match="无法快进"):
-        updater.apply(current, latest)
+        updater.apply(info)
     assert git(local, "rev-parse", "HEAD") == current
 
 
-def test_update_requires_a_fresh_check_if_upstream_moves(checkout):
+def test_update_requires_a_fresh_check_if_new_version_is_published(checkout):
     source, local, current, latest = checkout
     updater = RepositoryUpdate(local)
-    assert updater.check()["latest"] == latest
+    info = updater.check()
+    assert info["latest"] == latest
     newer = commit(source, "version.txt", "newer")
-    git(source, "push", "mirror", "main")
+    git(source, "tag", "v2.4.1")
+    git(source, "push", "mirror", "main", "refs/tags/v2.4.1")
 
     with pytest.raises(UpdateError, match="远端版本已变化"):
-        updater.apply(current, latest)
+        updater.apply(info)
     assert git(local, "rev-parse", "HEAD") == current
     assert updater.check()["latest"] == newer
+
+
+def test_update_refuses_when_the_same_tag_is_moved(checkout):
+    source, local, current, _ = checkout
+    updater = RepositoryUpdate(local)
+    info = updater.check()
+    commit(source, "version.txt", "different release contents")
+    git(source, "tag", "--force", "v2.4.0")
+    git(source, "push", "mirror", "main", "+refs/tags/v2.4.0")
+
+    with pytest.raises(UpdateError, match="请重新检查更新"):
+        updater.apply(info)
+    assert git(local, "rev-parse", "HEAD") == current
+
+
+def test_update_refuses_when_remote_url_changes(checkout, tmp_path):
+    _, local, current, _ = checkout
+    updater = RepositoryUpdate(local)
+    info = updater.check()
+    alternate = tmp_path / "alternate"
+    git(tmp_path, "clone", "--bare", str(tmp_path / "mirror"), str(alternate))
+    git(local, "remote", "set-url", "gitee", str(alternate))
+
+    with pytest.raises(UpdateError, match="远端版本已变化"):
+        updater.apply(info)
+    assert git(local, "rev-parse", "HEAD") == current
+
+
+def test_update_refuses_when_current_commit_changes(checkout):
+    _, local, _, _ = checkout
+    updater = RepositoryUpdate(local)
+    info = updater.check()
+    current = commit(local, "version.txt", "local commit")
+
+    with pytest.raises(UpdateError, match="本地或远端版本已变化"):
+        updater.apply(info)
+    assert git(local, "rev-parse", "HEAD") == current
+
+
+def test_unmarked_install_ahead_of_release_does_not_downgrade(checkout):
+    source, local, _, latest = checkout
+    ahead = commit(source, "version.txt", "already deployed without a tag")
+    git(source, "push", "mirror", "main")
+    git(local, "pull", "--ff-only")
+    updater = RepositoryUpdate(local)
+
+    info = updater.check()
+    assert (info["state"], info["current"], info["latest"]) == ("blocked", ahead, latest)
+    with pytest.raises(UpdateError, match="已领先"):
+        updater.apply(info)
+    assert git(local, "rev-parse", "HEAD") == ahead
+
+
+def test_known_version_does_not_downgrade_when_remote_tags_change(checkout, tmp_path):
+    source, local, _, latest = checkout
+    updater = RepositoryUpdate(local)
+    assert updater.apply(updater.check()) == latest
+    commit(source, "version.txt", "new commit with an older tag")
+    git(source, "tag", "v2.3.9")
+    git(source, "push", "mirror", "main", "refs/tags/v2.3.9")
+    git(tmp_path / "mirror", "tag", "-d", "v2.4.0")
+
+    info = updater.check()
+    assert (info["state"], info["current_version"], info["latest_version"]) == ("blocked", "2.4.0", "2.3.9")
+    with pytest.raises(UpdateError, match="版本号已领先"):
+        updater.apply(info)
+    assert git(local, "rev-parse", "HEAD") == latest
 
 
 def test_checkout_must_be_the_tool_repository_root(checkout):
@@ -123,6 +279,13 @@ def test_checkout_must_be_the_tool_repository_root(checkout):
 def test_running_tests_block_updates(monkeypatch):
     monkeypatch.setattr(server.MANAGER, "has_active_job", lambda: True)
     with pytest.raises(UpdateError, match="当前测试结束"):
+        server.apply_repository_update({})
+
+
+def test_packaging_results_blocks_updates(monkeypatch):
+    monkeypatch.setattr(server.MANAGER, "has_active_job", lambda: False)
+    monkeypatch.setattr(server, "PACKAGE_PROGRESS", {"run": {"status": "finalizing"}})
+    with pytest.raises(UpdateError, match="打包完成"):
         server.apply_repository_update({})
 
 
@@ -149,11 +312,12 @@ def test_older_zip_initializes_in_place_and_can_update(archive):
     updater.initialize_archive()
 
     assert updater.local()["current"] == current
-    assert updater.check()["latest"] == latest
+    info = updater.check()
+    assert (info["channel"], info["latest"], info["latest_version"]) == ("stable", latest, "2.4.0")
     assert (directory / "version.txt").read_text() == "original"
     assert launcher.stat().st_mode == launcher_mode
     assert git(directory, "status", "--porcelain") == ""
-    assert updater.apply(current, latest) == latest
+    assert updater.apply(info) == latest
     assert (directory / "auto_test_ws/results/ui_config.json").read_text() == '{"retained": true}'
 
 

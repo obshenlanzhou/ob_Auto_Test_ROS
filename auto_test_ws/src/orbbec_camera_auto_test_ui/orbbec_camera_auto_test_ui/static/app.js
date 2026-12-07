@@ -244,17 +244,24 @@ async function api(path, options = {}) {
 
 let toolUpdateInfo = {};
 let toolUpdateBusy = false;
+const TOOL_UPDATE_CHANNEL_LABELS = { stable: "稳定版", preview: "预览版", custom: "自定义分支" };
 
 function renderToolUpdate(message = toolUpdateInfo.message || "") {
-  const { remote, ref, current, latest, enabled, state: updateState } = toolUpdateInfo;
+  const { channel, remote, ref, current, latest, current_version, latest_version, enabled,
+    state: updateState } = toolUpdateInfo;
+  $("toolUpdateChannel").textContent = TOOL_UPDATE_CHANNEL_LABELS[channel] || "—";
   $("toolUpdateUpstream").textContent = remote && ref ? `${remote}/${ref.replace(/^refs\/heads\//, "")}` : "—";
+  $("toolUpdateVersionFields").hidden = channel !== "stable" && channel !== "preview";
+  $("toolUpdateCurrentVersion").textContent = current_version || (current ? "未标记版本" : "—");
+  $("toolUpdateLatestVersion").textContent = latest_version || "—";
+  $("toolUpdateCommitDetails").hidden = !(current || latest);
   for (const [id, revision] of [["toolUpdateCurrent", current], ["toolUpdateLatest", latest]]) {
     $(id).textContent = revision?.slice(0, 12) || "—";
     $(id).title = revision || "";
   }
   $("toolUpdateStatus").textContent = message;
   $("checkToolUpdate").disabled = toolUpdateBusy || !(enabled || toolUpdateInfo.retry_initialization);
-  $("applyToolUpdate").disabled = toolUpdateBusy || updateState !== "available";
+  $("applyToolUpdate").disabled = toolUpdateBusy || !enabled || updateState !== "available";
   $("closeToolUpdate").disabled = toolUpdateBusy && updateState !== "initializing";
 }
 
@@ -263,7 +270,7 @@ async function waitForUpdatedUI(previousInstance, latest) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     try {
       const info = await api("/api/update");
-      if (info.instance !== previousInstance && info.current === latest) {
+      if (info.instance && info.instance !== previousInstance && info.current === latest) {
         window.location.reload();
         return;
       }
@@ -275,21 +282,22 @@ async function waitForUpdatedUI(previousInstance, latest) {
 }
 
 async function toolUpdate(action) {
-  if (toolUpdateBusy) return;
+  if (toolUpdateBusy || (action === "apply" && toolUpdateInfo.state !== "available")) return;
   toolUpdateBusy = true;
   let message = "";
   try {
     if (action === "apply") {
       renderToolUpdate("正在更新代码…");
-      const { current, latest } = toolUpdateInfo;
+      const { branch, remote, ref, source, channel, current, latest, latest_tag = null } = toolUpdateInfo;
       const result = await api("/api/update/apply", {
-        method: "POST", body: JSON.stringify({ current, latest }),
+        method: "POST", body: JSON.stringify({ branch, remote, ref, source, channel, current, latest, latest_tag }),
       });
-      toolUpdateInfo = { ...toolUpdateInfo, state: "restarting", current: result.latest };
+      toolUpdateInfo = { ...toolUpdateInfo, state: "restarting", current: result.latest,
+        current_version: toolUpdateInfo.latest_version };
       renderToolUpdate("代码已更新，正在重启 Web UI…");
-      await waitForUpdatedUI(result.instance, result.latest);
+      await waitForUpdatedUI(result.instance, latest);
     } else if (action === "check") {
-      renderToolUpdate("正在检查远端提交…");
+      renderToolUpdate(toolUpdateInfo.channel === "custom" ? "正在检查远端提交…" : "正在检查发布版本…");
       toolUpdateInfo = await api("/api/update/check", { method: "POST", body: "{}" });
     } else {
       toolUpdateInfo = {};
@@ -300,9 +308,10 @@ async function toolUpdate(action) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         toolUpdateInfo = await api("/api/update");
       }
+      $("toolUpdateCommitDetails").open = toolUpdateInfo.channel === "custom";
     }
   } catch (error) {
-    toolUpdateInfo = { ...toolUpdateInfo, state: "unchecked" };
+    toolUpdateInfo = { ...toolUpdateInfo, state: "unchecked", latest: null, latest_tag: null, latest_version: null };
     message = error.message;
   } finally {
     toolUpdateBusy = false;

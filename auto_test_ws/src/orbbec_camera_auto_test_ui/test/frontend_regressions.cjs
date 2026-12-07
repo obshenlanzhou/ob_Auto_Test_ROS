@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../orbbec_camera_auto_test_ui/static/app.js'), 'utf8');
+const template = fs.readFileSync(path.join(__dirname, '../orbbec_camera_auto_test_ui/templates/index.html'), 'utf8');
 function harness() {
   const timers = new Map();
   const logs = [];
@@ -128,6 +129,172 @@ test('a replaced package task and temporary network failure do not strand pollin
   assert.equal(h.timers.size, 0);
 });
 
+function updateHarness(api) {
+  const dialog = template.match(/<dialog\b[^>]* id="toolUpdateDialog"[\s\S]*?<\/dialog>/)[0];
+  const elements = Object.fromEntries([...dialog.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, {}]));
+  elements.toolUpdateDialog.open = true;
+  let reloads = 0;
+  const context = vm.createContext({
+    $: id => elements[id],
+    api,
+    setTimeout: callback => callback(),
+    window: {location: {reload: () => { reloads++; }}},
+  });
+  vm.runInContext(source.slice(source.indexOf('let toolUpdateInfo ='),
+    source.indexOf('function deviceQueryPayload(')), context);
+  return {elements, update: context.toolUpdate, reloads: () => reloads};
+}
+
+const installedUpdate = {
+  channel: 'stable', branch: 'main', remote: 'origin', ref: 'refs/heads/main', source: 'opaque-source-identity',
+  current: 'a'.repeat(40), current_version: null, enabled: true, state: 'unchecked', instance: 'old',
+};
+const availableUpdate = {
+  ...installedUpdate, latest: 'b'.repeat(40), latest_tag: 'v2.4.0', latest_version: '2.4.0', state: 'available',
+};
+
+test('versioned updates show the channel, source, installed version, target and short commits', async () => {
+  let installed = installedUpdate;
+  let checked = availableUpdate;
+  const h = updateHarness(async url => url === '/api/update' ? installed : checked);
+  const {elements} = h;
+  await h.update('open');
+  assert.equal(elements.toolUpdateChannel.textContent, '稳定版');
+  assert.equal(elements.toolUpdateUpstream.textContent, 'origin/main');
+  assert.equal(elements.toolUpdateCurrentVersion.textContent, '未标记版本');
+  assert.equal(elements.toolUpdateVersionFields.hidden, false);
+  assert.equal(elements.toolUpdateCommitDetails.hidden, false);
+  assert.equal(elements.toolUpdateCommitDetails.open, false);
+  assert.equal(elements.toolUpdateCurrent.textContent, installed.current.slice(0, 12));
+  assert.equal(elements.toolUpdateCurrent.title, installed.current);
+  assert.equal(elements.applyToolUpdate.disabled, true);
+
+  await h.update('check');
+  assert.equal(elements.toolUpdateLatestVersion.textContent, '2.4.0');
+  assert.equal(elements.toolUpdateLatest.textContent, checked.latest.slice(0, 12));
+  assert.equal(elements.applyToolUpdate.disabled, false);
+
+  installed = {...installedUpdate, channel: 'preview', branch: 'develop', ref: 'refs/heads/develop',
+    current_version: '2.5.0-beta.2'};
+  checked = {...availableUpdate, ...installed, latest_tag: 'v2.5.0-beta.10', latest_version: '2.5.0-beta.10',
+    state: 'available'};
+  await h.update('open');
+  await h.update('check');
+  assert.equal(elements.toolUpdateChannel.textContent, '预览版');
+  assert.equal(elements.toolUpdateUpstream.textContent, 'origin/develop');
+  assert.equal(elements.toolUpdateCurrentVersion.textContent, '2.5.0-beta.2');
+  assert.equal(elements.toolUpdateLatestVersion.textContent, '2.5.0-beta.10');
+});
+
+test('unavailable releases and failed checks keep retry enabled and clear stale install targets', async () => {
+  let checked;
+  const h = updateHarness(async url => {
+    if (url === '/api/update') return installedUpdate;
+    assert.equal(url, '/api/update/check');
+    if (checked instanceof Error) throw checked;
+    return checked;
+  });
+  const {elements} = h;
+  await h.update('open');
+  for (const [state, message] of [
+    ['current', '当前已是最新发布版本。'],
+    ['no_release', '当前更新源暂无此渠道发布版本'],
+    ['blocked', '工作区有本地改动，请处理后再更新。'],
+  ]) {
+    checked = {...installedUpdate, state, message};
+    await h.update('check');
+    assert.equal(elements.toolUpdateStatus.textContent, message);
+    assert.equal(elements.checkToolUpdate.disabled, false);
+    assert.equal(elements.applyToolUpdate.disabled, true);
+  }
+
+  checked = availableUpdate;
+  await h.update('check');
+  assert.equal(elements.applyToolUpdate.disabled, false);
+  checked = new Error('无法获取远程发布版本。');
+  await h.update('check');
+  assert.equal(elements.toolUpdateStatus.textContent, checked.message);
+  assert.equal(elements.toolUpdateLatestVersion.textContent, '—');
+  assert.equal(elements.toolUpdateLatest.textContent, '—');
+  assert.equal(elements.checkToolUpdate.disabled, false);
+  assert.equal(elements.applyToolUpdate.disabled, true);
+});
+
+test('custom branches keep commit details visible and submit no release tag', async () => {
+  const open = {...installedUpdate, channel: 'custom', branch: 'test', ref: 'refs/heads/test'};
+  const checked = {...open, latest: availableUpdate.latest, state: 'available'};
+  let applied;
+  const h = updateHarness(async (url, options) => {
+    if (url === '/api/update') return open;
+    if (url === '/api/update/check') return checked;
+    assert.equal(url, '/api/update/apply');
+    applied = JSON.parse(options.body);
+    throw new Error('请等待当前测试结束后再更新。');
+  });
+  const {elements} = h;
+  await h.update('open');
+  await h.update('check');
+  assert.equal(elements.toolUpdateChannel.textContent, '自定义分支');
+  assert.equal(elements.toolUpdateUpstream.textContent, 'origin/test');
+  assert.equal(elements.toolUpdateVersionFields.hidden, true);
+  assert.equal(elements.toolUpdateCommitDetails.hidden, false);
+  assert.equal(elements.toolUpdateCommitDetails.open, true);
+  assert.equal(elements.toolUpdateLatest.textContent, checked.latest.slice(0, 12));
+  await h.update('apply');
+  assert.equal(applied.latest_tag, null);
+  assert.equal(elements.toolUpdateStatus.textContent, '请等待当前测试结束后再更新。');
+  assert.equal(elements.checkToolUpdate.disabled, false);
+  assert.equal(elements.applyToolUpdate.disabled, true);
+});
+
+test('ZIP initialization polls while open and allows retry after an initialization failure', async () => {
+  const states = [
+    {enabled: false, state: 'initializing', message: '正在初始化 ZIP 工作区。'},
+    {enabled: false, state: 'unavailable', retry_initialization: true, message: '请检查网络后重试。'},
+  ];
+  const h = updateHarness(async url => url === '/api/update' ? states.shift() : availableUpdate);
+  await h.update('open');
+  assert.equal(states.length, 0);
+  assert.equal(h.elements.toolUpdateStatus.textContent, '请检查网络后重试。');
+  assert.equal(h.elements.checkToolUpdate.disabled, false);
+  assert.equal(h.elements.applyToolUpdate.disabled, true);
+  await h.update('check');
+  assert.equal(h.elements.toolUpdateChannel.textContent, '稳定版');
+  assert.equal(h.elements.applyToolUpdate.disabled, false);
+});
+
+test('apply confirms the checked release and reloads only after a new instance reports that commit', async () => {
+  const {branch, remote, ref, source, channel, current, latest, latest_tag} = availableUpdate;
+  const statuses = [
+    installedUpdate,
+    {...installedUpdate, current: latest},
+    {...installedUpdate, instance: 'new'},
+    {...installedUpdate, instance: null, current: latest},
+    new Error('connection closed'),
+    {...installedUpdate, instance: 'new', current: latest},
+  ];
+  let confirmed;
+  const h = updateHarness(async (url, options) => {
+    if (url === '/api/update/check') return availableUpdate;
+    if (url === '/api/update/apply') {
+      assert.equal(options.method, 'POST');
+      confirmed = JSON.parse(options.body);
+      return {instance: installedUpdate.instance, latest};
+    }
+    assert.equal(url, '/api/update');
+    const status = statuses.shift();
+    if (status instanceof Error) throw status;
+    return status;
+  });
+  await h.update('open');
+  await h.update('check');
+  await h.update('apply');
+
+  assert.deepEqual(confirmed, {branch, remote, ref, source, channel, current, latest, latest_tag});
+  assert.equal(statuses.length, 0);
+  assert.equal(h.reloads(), 1);
+});
+
 test('GPU detection ignores stale results even when returning to the same driver', async () => {
   const elements = {
     mode: {value: 'transport_latency'},
@@ -218,7 +385,6 @@ test('GPU transport table keeps stream details and reports only end-to-end laten
     source.slice(source.indexOf('function formatSamplingDuration('), source.indexOf('function renderPerformance(')),
     context,
   );
-  const template = fs.readFileSync(path.join(__dirname, '../orbbec_camera_auto_test_ui/templates/index.html'), 'utf8');
   const header = template.match(/id="gpuStreamTable"[^>]*>\s*<thead>([\s\S]*?)<\/thead>/)[1];
   assert.equal([...header.matchAll(/<tr\b/g)].length, 1);
   assert.deepEqual([...header.matchAll(/<th\b[^>]*>([^<]*)<\/th>/g)].map(match => match[1]),

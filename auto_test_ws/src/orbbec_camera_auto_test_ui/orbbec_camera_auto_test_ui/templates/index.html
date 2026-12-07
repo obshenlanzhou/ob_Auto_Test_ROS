@@ -860,10 +860,20 @@
           <button type="submit" class="exit-code-dialog-close" id="closeToolUpdate" aria-label="关闭在线更新">×</button>
         </div>
         <dl class="tool-update-versions">
-          <dt>远端分支</dt><dd><code id="toolUpdateUpstream">—</code></dd>
-          <dt>当前提交</dt><dd><code id="toolUpdateCurrent">—</code></dd>
-          <dt>最新提交</dt><dd><code id="toolUpdateLatest">—</code></dd>
+          <dt>更新渠道</dt><dd id="toolUpdateChannel">—</dd>
+          <dt>更新来源</dt><dd><code id="toolUpdateUpstream">—</code></dd>
         </dl>
+        <dl class="tool-update-versions" id="toolUpdateVersionFields" hidden>
+          <dt>当前版本</dt><dd><code id="toolUpdateCurrentVersion">—</code></dd>
+          <dt>目标版本</dt><dd><code id="toolUpdateLatestVersion">—</code></dd>
+        </dl>
+        <details class="tool-update-commit-details" id="toolUpdateCommitDetails" hidden>
+          <summary>提交详情</summary>
+          <dl class="tool-update-versions">
+            <dt>当前提交</dt><dd><code id="toolUpdateCurrent">—</code></dd>
+            <dt>目标提交</dt><dd><code id="toolUpdateLatest">—</code></dd>
+          </dl>
+        </details>
         <p class="field-note" id="toolUpdateStatus" role="status"></p>
         <div class="exit-code-dialog-footer tool-update-actions">
           <button type="button" class="ghost" id="checkToolUpdate" disabled>检查更新</button>
