@@ -3748,7 +3748,7 @@ async function openTransportComparison(runId, report = "", baseline = "") {
     baselineSelect.disabled = !data.candidates.length;
     if (data.comparison) {
       $("comparisonStatus").textContent = data.comparison.differences.length
-        ? "两轮配置存在差异，以下并排展示各自的结果。"
+        ? "变化值按 GPU 减去标准 ROS 计算，配置差异也可能影响结果。"
         : "配置匹配。变化值按 GPU 减去标准 ROS 计算。";
     } else {
       $("comparisonStatus").textContent = data.candidates.length

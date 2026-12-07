@@ -185,7 +185,7 @@ def _configuration_differences(standard: TransportResult, gpu: TransportResult) 
     return differences
 
 
-def _resource_rows(standard: TransportResult, gpu: TransportResult, comparable: bool) -> list[dict[str, Any]]:
+def _resource_rows(standard: TransportResult, gpu: TransportResult) -> list[dict[str, Any]]:
     first, second = (run.result.get("system_summary", {}) for run in (standard, gpu))
     rows = []
     for metric, key, scope in (
@@ -204,7 +204,7 @@ def _resource_rows(standard: TransportResult, gpu: TransportResult, comparable: 
         a, b = values
         rows.append({
             "metric": metric, "scope": scope, "standard": a, "gpu": b,
-            "difference": b - a if comparable and a is not None and b is not None else None,
+            "difference": b - a if a is not None and b is not None else None,
             "samples": samples,
         })
     if not any(row["metric"] == "gpu" for row in rows):
@@ -221,7 +221,7 @@ def _pair(standard: TransportResult, gpu: TransportResult, differences: list[str
         first = standard.streams.get((camera, stream))
         second = gpu.streams.get((camera, stream))
         a, b = (entry.get("latency_ms") if entry else None for entry in (first, second))
-        change = b - a if not differences and a is not None and b is not None else None
+        change = b - a if a is not None and b is not None else None
         rows.append({
             "camera": camera, "stream": stream, "standard": first, "gpu": second,
             "latency_change_ms": change,
@@ -230,7 +230,7 @@ def _pair(standard: TransportResult, gpu: TransportResult, differences: list[str
     return {
         "standard": standard.reference(), "gpu": gpu.reference(),
         "differences": differences, "rows": rows,
-        "resources": _resource_rows(standard, gpu, not differences),
+        "resources": _resource_rows(standard, gpu),
     }
 
 

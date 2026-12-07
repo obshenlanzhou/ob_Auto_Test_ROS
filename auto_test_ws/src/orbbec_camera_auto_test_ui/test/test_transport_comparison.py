@@ -87,7 +87,7 @@ def test_comparison_recommends_latest_compatible_completed_opposite_backend(tmp_
     assert ram["difference"] == 50
 
 
-def test_comparison_shows_manually_selected_qos_mismatch_without_differences(tmp_path):
+def test_comparison_reports_numeric_changes_for_a_manual_qos_mismatch(tmp_path):
     write_transport(tmp_path, "01", qos="reliable")
     write_transport(tmp_path, "02", gpu=True)
     assert compare_transport_runs(tmp_path, "02")["comparison"] is None
@@ -98,8 +98,9 @@ def test_comparison_shows_manually_selected_qos_mismatch_without_differences(tmp
     row, = manual["rows"]
     assert row["standard"]["latency_ms"] == 40
     assert row["gpu"]["latency_ms"] == 37
-    assert row["latency_change_ms"] is None
-    assert all(row["difference"] is None for row in manual["resources"])
+    assert row["latency_change_ms"] == -3
+    assert row["latency_change_percent"] == -7.5
+    assert [row["difference"] for row in manual["resources"]] == [-3, 7, 50]
 
 
 def test_comparison_keeps_process_and_device_gpu_usage_separate(tmp_path):
@@ -121,6 +122,7 @@ def test_comparison_selects_iterations_and_guards_old_latency_basis(tmp_path):
     assert data["selected"]["report"] == "iteration_01"
     assert data["comparison"]["differences"] == ["GPU 缺少统一口径的端到端时延"]
     assert data["comparison"]["rows"][0]["gpu"]["latency_ms"] is None
+    assert data["comparison"]["rows"][0]["latency_change_ms"] is None
     with pytest.raises(ValueError, match="基线已不可用"):
         compare_transport_runs(tmp_path, "02", baseline_run_id="01", baseline_report="missing")
     with pytest.raises(FileNotFoundError):
