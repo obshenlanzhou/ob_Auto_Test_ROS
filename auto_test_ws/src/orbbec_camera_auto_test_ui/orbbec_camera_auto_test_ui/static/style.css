@@ -2758,6 +2758,9 @@ button.danger {
 
 .tool-update-versions dt { color: var(--muted); }
 .tool-update-versions dd { margin: 0; overflow-wrap: anywhere; }
+.tool-update-switch { align-items: center; }
+.tool-update-switch label { color: inherit; font: inherit; }
+.tool-update-switch select { max-width: 11rem; }
 .tool-update-commit-details summary { cursor: pointer; }
 .tool-update-commit-details .tool-update-versions { margin: 8px 0 0; }
 .tool-update-actions { gap: 8px; flex-wrap: wrap; }

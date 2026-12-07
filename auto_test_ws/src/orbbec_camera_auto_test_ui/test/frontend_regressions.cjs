@@ -142,7 +142,13 @@ function updateHarness(api) {
   });
   vm.runInContext(source.slice(source.indexOf('let toolUpdateInfo ='),
     source.indexOf('function deviceQueryPayload(')), context);
-  return {elements, update: context.toolUpdate, reloads: () => reloads};
+  return {
+    elements, update: context.toolUpdate, reloads: () => reloads,
+    select(channel) {
+      elements.toolUpdateTargetChannel.value = channel;
+      context.selectToolUpdateChannel();
+    },
+  };
 }
 
 const installedUpdate = {
@@ -150,7 +156,8 @@ const installedUpdate = {
   current: 'a'.repeat(40), current_version: null, enabled: true, state: 'unchecked', instance: 'old',
 };
 const availableUpdate = {
-  ...installedUpdate, latest: 'b'.repeat(40), latest_tag: 'v2.4.0', latest_version: '2.4.0', state: 'available',
+  ...installedUpdate, target_channel: 'stable', target_ref: 'refs/heads/main', latest: 'b'.repeat(40),
+  latest_tag: 'v2.4.0', latest_version: '2.4.0', state: 'available',
 };
 
 test('versioned updates show the channel, source, installed version, target and short commits', async () => {
@@ -176,8 +183,8 @@ test('versioned updates show the channel, source, installed version, target and 
 
   installed = {...installedUpdate, channel: 'preview', branch: 'develop', ref: 'refs/heads/develop',
     current_version: '2.5.0-beta.2'};
-  checked = {...availableUpdate, ...installed, latest_tag: 'v2.5.0-beta.10', latest_version: '2.5.0-beta.10',
-    state: 'available'};
+  checked = {...availableUpdate, ...installed, target_channel: 'preview', target_ref: 'refs/heads/develop',
+    latest_tag: 'v2.5.0-beta.10', latest_version: '2.5.0-beta.10', state: 'available'};
   await h.update('open');
   await h.update('check');
   assert.equal(elements.toolUpdateChannel.textContent, '预览版');
@@ -222,7 +229,8 @@ test('unavailable releases and failed checks keep retry enabled and clear stale 
 
 test('custom branches keep commit details visible and submit no release tag', async () => {
   const open = {...installedUpdate, channel: 'custom', branch: 'test', ref: 'refs/heads/test'};
-  const checked = {...open, latest: availableUpdate.latest, state: 'available'};
+  const checked = {...open, target_channel: 'custom', target_ref: open.ref,
+    latest: availableUpdate.latest, state: 'available'};
   let applied;
   const h = updateHarness(async (url, options) => {
     if (url === '/api/update') return open;
@@ -236,12 +244,14 @@ test('custom branches keep commit details visible and submit no release tag', as
   await h.update('check');
   assert.equal(elements.toolUpdateChannel.textContent, '自定义分支');
   assert.equal(elements.toolUpdateUpstream.textContent, 'origin/test');
+  assert.equal(elements.toolUpdateSwitchFields.hidden, true);
   assert.equal(elements.toolUpdateVersionFields.hidden, true);
   assert.equal(elements.toolUpdateCommitDetails.hidden, false);
   assert.equal(elements.toolUpdateCommitDetails.open, true);
   assert.equal(elements.toolUpdateLatest.textContent, checked.latest.slice(0, 12));
   await h.update('apply');
   assert.equal(applied.latest_tag, null);
+  assert.equal(Object.hasOwn(applied, 'target_channel'), false);
   assert.equal(elements.toolUpdateStatus.textContent, '请等待当前测试结束后再更新。');
   assert.equal(elements.checkToolUpdate.disabled, false);
   assert.equal(elements.applyToolUpdate.disabled, true);
@@ -293,6 +303,124 @@ test('apply confirms the checked release and reloads only after a new instance r
   assert.deepEqual(confirmed, {branch, remote, ref, source, channel, current, latest, latest_tag});
   assert.equal(statuses.length, 0);
   assert.equal(h.reloads(), 1);
+});
+
+const switchableUpdate = {...installedUpdate, switchable: true, current_version: '2.4.0'};
+const previewSwitch = {
+  ...availableUpdate, ...switchableUpdate, target_channel: 'preview', target_ref: 'refs/heads/develop',
+  latest_tag: 'v2.5.0-beta.1', latest_version: '2.5.0-beta.1', state: 'available',
+};
+
+test('choosing a target channel invalidates the previous check and keeps current and target distinct', async () => {
+  const checks = [];
+  let applyRequests = 0;
+  const h = updateHarness(async (url, options) => {
+    if (url === '/api/update') return switchableUpdate;
+    if (url === '/api/update/apply') {
+      applyRequests++;
+      throw new Error('unexpected apply request');
+    }
+    assert.equal(url, '/api/update/check');
+    const request = JSON.parse(options.body);
+    checks.push(request);
+    return request.target_channel ? previewSwitch : {...availableUpdate, switchable: true};
+  });
+  const {elements} = h;
+  await h.update('open');
+  assert.equal(elements.toolUpdateSwitchFields.hidden, false);
+  assert.equal(elements.toolUpdateTargetChannel.value, 'stable');
+  assert.equal(elements.toolUpdateTargetUpstreamValue.hidden, true);
+  await h.update('check');
+  assert.equal(elements.applyToolUpdate.disabled, false);
+
+  h.select('preview');
+  assert.equal(elements.toolUpdateChannel.textContent, '稳定版');
+  assert.equal(elements.toolUpdateUpstream.textContent, 'origin/main');
+  assert.equal(elements.toolUpdateTargetUpstreamValue.hidden, false);
+  assert.equal(elements.toolUpdateTargetUpstream.textContent, 'origin/develop');
+  assert.equal(elements.toolUpdateLatestVersion.textContent, '—');
+  assert.equal(elements.applyToolUpdate.textContent, '切换并重启');
+  assert.equal(elements.applyToolUpdate.disabled, true);
+  await h.update('apply');
+  await h.update('check');
+  assert.equal(elements.toolUpdateCurrentVersion.textContent, '2.4.0');
+  assert.equal(elements.toolUpdateLatestVersion.textContent, '2.5.0-beta.1');
+  assert.equal(elements.applyToolUpdate.disabled, false);
+
+  h.select('stable');
+  assert.equal(elements.toolUpdateTargetUpstreamValue.hidden, true);
+  assert.equal(elements.toolUpdateLatestVersion.textContent, '—');
+  assert.equal(elements.applyToolUpdate.textContent, '更新并重启');
+  assert.equal(elements.applyToolUpdate.disabled, true);
+  await h.update('apply');
+  await h.update('check');
+  assert.equal(applyRequests, 0);
+  assert.deepEqual(checks, [{}, {target_channel: 'preview'}, {}]);
+});
+
+test('a target with no release or a switch blocker can still be checked again', async () => {
+  const messages = [
+    ['no_release', '当前更新源暂无此渠道发布版本'],
+    ['blocked', '目标本地分支有未发布的提交。'],
+  ];
+  const h = updateHarness(async url => {
+    if (url === '/api/update') return switchableUpdate;
+    assert.equal(url, '/api/update/check');
+    const [state, message] = messages.shift();
+    return {...previewSwitch, state, message};
+  });
+  await h.update('open');
+  h.select('preview');
+  while (messages.length) {
+    const [, message] = messages[0];
+    await h.update('check');
+    assert.equal(h.elements.toolUpdateTargetChannel.value, 'preview');
+    assert.equal(h.elements.toolUpdateStatus.textContent, message);
+    assert.equal(h.elements.checkToolUpdate.disabled, false);
+    assert.equal(h.elements.applyToolUpdate.disabled, true);
+  }
+});
+
+test('switching a release on the same commit waits for both the new instance and the target channel', async () => {
+  const selected = {...previewSwitch, latest: switchableUpdate.current};
+  const {branch, remote, ref, source, channel, current, latest, latest_tag, target_channel, target_ref} = selected;
+  const afterSwitch = {...switchableUpdate, channel: 'preview', ref: target_ref, branch: 'develop'};
+  const statuses = [
+    switchableUpdate,
+    afterSwitch,
+    {...switchableUpdate, instance: 'new'},
+    {...afterSwitch, instance: 'new', current: availableUpdate.latest},
+    {...afterSwitch, instance: 'new'},
+  ];
+  let confirmed;
+  const h = updateHarness(async (url, options) => {
+    if (url === '/api/update/check') {
+      assert.deepEqual(JSON.parse(options.body), {target_channel: 'preview'});
+      return selected;
+    }
+    if (url === '/api/update/apply') {
+      confirmed = JSON.parse(options.body);
+      return {instance: switchableUpdate.instance, latest};
+    }
+    assert.equal(url, '/api/update');
+    return statuses.shift();
+  });
+  await h.update('open');
+  h.select('preview');
+  await h.update('check');
+  assert.equal(h.elements.applyToolUpdate.disabled, false);
+  await h.update('apply');
+  assert.deepEqual(confirmed, {branch, remote, ref, source, channel, current, latest, latest_tag,
+    target_channel, target_ref});
+  assert.equal(statuses.length, 0);
+  assert.equal(h.reloads(), 1);
+
+  statuses.push({...afterSwitch, instance: 'new'});
+  await h.update('open');
+  assert.equal(h.elements.toolUpdateTargetChannel.value, 'preview');
+  h.select('stable');
+  assert.equal(h.elements.toolUpdateChannel.textContent, '预览版');
+  assert.equal(h.elements.toolUpdateTargetUpstream.textContent, 'origin/main');
 });
 
 test('GPU detection ignores stale results even when returning to the same driver', async () => {

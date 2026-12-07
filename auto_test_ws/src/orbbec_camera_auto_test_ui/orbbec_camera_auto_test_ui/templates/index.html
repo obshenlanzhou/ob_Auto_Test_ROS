@@ -860,8 +860,19 @@
           <button type="submit" class="exit-code-dialog-close" id="closeToolUpdate" aria-label="关闭在线更新">×</button>
         </div>
         <dl class="tool-update-versions">
-          <dt>更新渠道</dt><dd id="toolUpdateChannel">—</dd>
-          <dt>更新来源</dt><dd><code id="toolUpdateUpstream">—</code></dd>
+          <dt>当前渠道</dt><dd id="toolUpdateChannel">—</dd>
+          <dt>当前来源</dt><dd><code id="toolUpdateUpstream">—</code></dd>
+        </dl>
+        <dl class="tool-update-versions tool-update-switch" id="toolUpdateSwitchFields" hidden>
+          <dt><label for="toolUpdateTargetChannel">目标渠道</label></dt>
+          <dd>
+            <select id="toolUpdateTargetChannel" disabled>
+              <option value="stable">稳定版</option>
+              <option value="preview">预览版</option>
+            </select>
+          </dd>
+          <dt id="toolUpdateTargetUpstreamLabel" hidden>目标来源</dt>
+          <dd id="toolUpdateTargetUpstreamValue" hidden><code id="toolUpdateTargetUpstream">—</code></dd>
         </dl>
         <dl class="tool-update-versions" id="toolUpdateVersionFields" hidden>
           <dt>当前版本</dt><dd><code id="toolUpdateCurrentVersion">—</code></dd>

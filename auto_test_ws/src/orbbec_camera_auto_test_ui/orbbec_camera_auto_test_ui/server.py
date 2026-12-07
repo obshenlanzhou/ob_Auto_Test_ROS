@@ -1018,7 +1018,9 @@ class UiHandler(BaseHTTPRequestHandler):
                 status, response = start_run(payload, standalone=True)
                 self._send_json(response, status=status)
             elif parsed.path == "/api/update/check":
-                self._send_json({**REPOSITORY_UPDATE.check(), "instance": UI_INSTANCE})
+                if not isinstance(payload, dict):
+                    raise ValueError("无效的更新请求。")
+                self._send_json({**REPOSITORY_UPDATE.check(payload.get("target_channel")), "instance": UI_INSTANCE})
             elif parsed.path == "/api/update/apply":
                 if not isinstance(payload, dict):
                     raise ValueError("无效的更新请求。")

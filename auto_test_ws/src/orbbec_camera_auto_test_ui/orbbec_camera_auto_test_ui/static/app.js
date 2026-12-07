@@ -245,12 +245,47 @@ async function api(path, options = {}) {
 let toolUpdateInfo = {};
 let toolUpdateBusy = false;
 const TOOL_UPDATE_CHANNEL_LABELS = { stable: "稳定版", preview: "预览版", custom: "自定义分支" };
+const TOOL_UPDATE_CHANNEL_REFS = { stable: "refs/heads/main", preview: "refs/heads/develop" };
+
+function toolUpdateSwitchTarget() {
+  const selected = $("toolUpdateTargetChannel").value;
+  return toolUpdateInfo.switchable && selected !== toolUpdateInfo.channel && TOOL_UPDATE_CHANNEL_REFS[selected]
+    ? selected : null;
+}
+
+function canApplyToolUpdate() {
+  const { enabled, state: updateState, channel, ref, target_channel, target_ref } = toolUpdateInfo;
+  const selected = toolUpdateSwitchTarget();
+  return enabled && updateState === "available" && (selected
+    ? target_channel === selected && target_ref === TOOL_UPDATE_CHANNEL_REFS[selected]
+    : !target_channel || (target_channel === channel && target_ref === ref));
+}
+
+function clearToolUpdateCandidate(message) {
+  toolUpdateInfo = { ...toolUpdateInfo, state: "unchecked", message, latest: null,
+    latest_version: null, latest_tag: null, target_channel: null, target_ref: null };
+}
+
+function selectToolUpdateChannel() {
+  clearToolUpdateCandidate("请检查所选渠道的发布版本。");
+  renderToolUpdate();
+}
+
+function toolUpdateSource(remote, ref) {
+  return remote && ref ? `${remote}/${ref.replace(/^refs\/heads\//, "")}` : "—";
+}
 
 function renderToolUpdate(message = toolUpdateInfo.message || "") {
   const { channel, remote, ref, current, latest, current_version, latest_version, enabled,
-    state: updateState } = toolUpdateInfo;
+    switchable, state: updateState } = toolUpdateInfo;
+  const selected = toolUpdateSwitchTarget();
   $("toolUpdateChannel").textContent = TOOL_UPDATE_CHANNEL_LABELS[channel] || "—";
-  $("toolUpdateUpstream").textContent = remote && ref ? `${remote}/${ref.replace(/^refs\/heads\//, "")}` : "—";
+  $("toolUpdateUpstream").textContent = toolUpdateSource(remote, ref);
+  $("toolUpdateSwitchFields").hidden = !switchable;
+  $("toolUpdateTargetChannel").disabled = toolUpdateBusy || !switchable;
+  $("toolUpdateTargetUpstreamLabel").hidden = !selected;
+  $("toolUpdateTargetUpstreamValue").hidden = !selected;
+  $("toolUpdateTargetUpstream").textContent = toolUpdateSource(remote, TOOL_UPDATE_CHANNEL_REFS[selected]);
   $("toolUpdateVersionFields").hidden = channel !== "stable" && channel !== "preview";
   $("toolUpdateCurrentVersion").textContent = current_version || (current ? "未标记版本" : "—");
   $("toolUpdateLatestVersion").textContent = latest_version || "—";
@@ -261,16 +296,18 @@ function renderToolUpdate(message = toolUpdateInfo.message || "") {
   }
   $("toolUpdateStatus").textContent = message;
   $("checkToolUpdate").disabled = toolUpdateBusy || !(enabled || toolUpdateInfo.retry_initialization);
-  $("applyToolUpdate").disabled = toolUpdateBusy || !enabled || updateState !== "available";
+  $("applyToolUpdate").textContent = selected ? "切换并重启" : "更新并重启";
+  $("applyToolUpdate").disabled = toolUpdateBusy || !canApplyToolUpdate();
   $("closeToolUpdate").disabled = toolUpdateBusy && updateState !== "initializing";
 }
 
-async function waitForUpdatedUI(previousInstance, latest) {
+async function waitForUpdatedUI(previousInstance, latest, targetChannel) {
   for (let attempt = 0; attempt < 120; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     try {
       const info = await api("/api/update");
-      if (info.instance && info.instance !== previousInstance && info.current === latest) {
+      if (info.instance && info.instance !== previousInstance && info.current === latest
+          && (!targetChannel || info.channel === targetChannel)) {
         window.location.reload();
         return;
       }
@@ -278,27 +315,39 @@ async function waitForUpdatedUI(previousInstance, latest) {
       // The listening socket is temporarily closed during restart.
     }
   }
-  throw new Error("代码已更新，等待 Web UI 重启超时。请重新打开测试工具页面。");
+  throw new Error(targetChannel ? "等待切换后的 Web UI 重启超时。请重新打开测试工具页面。"
+    : "代码已更新，等待 Web UI 重启超时。请重新打开测试工具页面。");
 }
 
 async function toolUpdate(action) {
-  if (toolUpdateBusy || (action === "apply" && toolUpdateInfo.state !== "available")) return;
+  if (toolUpdateBusy || (action === "apply" && !canApplyToolUpdate())) return;
   toolUpdateBusy = true;
-  let message = "";
   try {
     if (action === "apply") {
-      renderToolUpdate("正在更新代码…");
-      const { branch, remote, ref, source, channel, current, latest, latest_tag = null } = toolUpdateInfo;
+      const { branch, remote, ref, source, channel, current, latest, latest_tag = null,
+        target_channel, target_ref } = toolUpdateInfo;
+      const switchTarget = toolUpdateSwitchTarget();
+      const confirmation = { branch, remote, ref, source, channel, current, latest, latest_tag };
+      if (switchTarget) Object.assign(confirmation, { target_channel, target_ref });
+      renderToolUpdate(switchTarget ? "正在切换渠道…" : "正在更新代码…");
       const result = await api("/api/update/apply", {
-        method: "POST", body: JSON.stringify({ branch, remote, ref, source, channel, current, latest, latest_tag }),
+        method: "POST", body: JSON.stringify(confirmation),
       });
-      toolUpdateInfo = { ...toolUpdateInfo, state: "restarting", current: result.latest,
-        current_version: toolUpdateInfo.latest_version };
-      renderToolUpdate("代码已更新，正在重启 Web UI…");
-      await waitForUpdatedUI(result.instance, latest);
+      toolUpdateInfo = { ...toolUpdateInfo, state: "restarting",
+        message: switchTarget ? "渠道已切换，正在重启 Web UI…" : "代码已更新，正在重启 Web UI…" };
+      if (!switchTarget) {
+        toolUpdateInfo.current = result.latest;
+        toolUpdateInfo.current_version = toolUpdateInfo.latest_version;
+      }
+      renderToolUpdate();
+      await waitForUpdatedUI(result.instance, latest, switchTarget);
     } else if (action === "check") {
+      const target_channel = toolUpdateSwitchTarget();
       renderToolUpdate(toolUpdateInfo.channel === "custom" ? "正在检查远端提交…" : "正在检查发布版本…");
-      toolUpdateInfo = await api("/api/update/check", { method: "POST", body: "{}" });
+      toolUpdateInfo = await api("/api/update/check", {
+        method: "POST", body: JSON.stringify(target_channel ? { target_channel } : {}),
+      });
+      if (!target_channel) $("toolUpdateTargetChannel").value = toolUpdateInfo.channel || "";
     } else {
       toolUpdateInfo = {};
       renderToolUpdate("正在读取当前版本…");
@@ -309,13 +358,13 @@ async function toolUpdate(action) {
         toolUpdateInfo = await api("/api/update");
       }
       $("toolUpdateCommitDetails").open = toolUpdateInfo.channel === "custom";
+      $("toolUpdateTargetChannel").value = toolUpdateInfo.channel || "";
     }
   } catch (error) {
-    toolUpdateInfo = { ...toolUpdateInfo, state: "unchecked", latest: null, latest_tag: null, latest_version: null };
-    message = error.message;
+    clearToolUpdateCandidate(error.message);
   } finally {
     toolUpdateBusy = false;
-    renderToolUpdate(message || toolUpdateInfo.message);
+    renderToolUpdate();
   }
 }
 
@@ -4418,6 +4467,7 @@ async function init() {
   });
   $("checkToolUpdate").addEventListener("click", () => toolUpdate("check"));
   $("applyToolUpdate").addEventListener("click", () => toolUpdate("apply"));
+  $("toolUpdateTargetChannel").addEventListener("change", selectToolUpdateChannel);
   $("toolUpdateDialog").addEventListener("cancel", (event) => {
     if (toolUpdateBusy && toolUpdateInfo.state !== "initializing") event.preventDefault();
   });

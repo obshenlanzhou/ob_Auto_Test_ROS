@@ -134,7 +134,180 @@ def test_custom_upstream_still_tracks_commits(checkout):
     assert (info["channel"], info["state"], info["latest"], info["latest_tag"]) == (
         "custom", "available", latest, None,
     )
+    assert not info["switchable"]
+    with pytest.raises(UpdateError, match="无法切换"):
+        updater.check("preview")
     assert updater.apply(info) == latest
+
+
+@pytest.fixture
+def switching_checkout(checkout):
+    source, local, original, _ = checkout
+    marker = Path("auto_test_ws/src/orbbec_camera_auto_test_ui/orbbec_camera_auto_test_ui/repository_update.py")
+    (source / marker).parent.mkdir(parents=True)
+    stable = commit(source, marker, "CHANNEL_SWITCH_PROTOCOL = 1\n")
+    git(source, "tag", "v2.4.1", stable)
+    git(source, "push", "mirror", "main", "refs/tags/v2.4.1")
+    git(source, "switch", "-c", "develop")
+    preview = commit(source, "version.txt", "preview release")
+    git(source, "tag", "v2.5.0-beta.1", preview)
+    commit(source, "version.txt", "unreleased preview")
+    git(source, "push", "mirror", "develop", "refs/tags/v2.5.0-beta.1")
+    git(local, "pull", "--ff-only")
+    git(local, "branch", "develop", original)
+    return source, local, stable, preview
+
+
+def test_switch_channels_uses_verified_versions_and_preserves_original_branches(switching_checkout):
+    _, local, stable, preview = switching_checkout
+    original_develop = git(local, "rev-parse", "refs/heads/develop")
+    results = local / "auto_test_ws/results"
+    results.mkdir()
+    config = results / "ui_config.json"
+    config.write_text('{"kept": true}')
+    updater = RepositoryUpdate(local)
+    assert updater.local()["switchable"]
+    assert updater.check()["state"] == "current"
+
+    target = updater.check("preview")
+    assert (target["state"], target["channel"], target["target_channel"], target["target_ref"]) == (
+        "available", "stable", "preview", "refs/heads/develop",
+    )
+    assert (target["latest"], target["latest_version"]) == (preview, "2.5.0-beta.1")
+    assert target["current_version"] == "2.4.1"
+    assert git(local, "rev-parse", "HEAD") == stable
+    assert updater.apply(target) == preview
+    preview_info = RepositoryUpdate(local).local()
+    assert (preview_info["channel"], preview_info["current_version"]) == ("preview", "2.5.0-beta.1")
+    assert git(local, "rev-parse", "--abbrev-ref", "@{upstream}") == "gitee/develop"
+
+    target = updater.check("stable")
+    assert (target["state"], target["latest"], target["latest_version"]) == ("available", stable, "2.4.1")
+    assert updater.apply(target) == stable
+    assert updater.local()["channel"] == "stable"
+    assert git(local, "rev-parse", "refs/heads/main") == stable
+    assert git(local, "rev-parse", "refs/heads/develop") == original_develop
+    assert config.read_text() == '{"kept": true}'
+
+
+def test_switch_channels_when_both_tags_point_to_the_same_commit(switching_checkout):
+    source, local, stable, _ = switching_checkout
+    git(source, "tag", "v2.5.0-beta.2", stable)
+    git(source, "push", "mirror", "refs/tags/v2.5.0-beta.2")
+    updater = RepositoryUpdate(local)
+
+    target = updater.check("preview")
+    assert (target["state"], target["current"], target["latest"]) == ("available", stable, stable)
+    updater.apply(target)
+    assert (updater.local()["channel"], updater.local()["current_version"]) == ("preview", "2.5.0-beta.2")
+
+
+def test_switch_can_advance_the_inactive_target_branch(switching_checkout):
+    source, local, _, preview = switching_checkout
+    updater = RepositoryUpdate(local)
+    assert updater.apply(updater.check("preview")) == preview
+    updater.apply(updater.check("stable"))
+    newer = commit(source, "version.txt", "second preview release")
+    git(source, "tag", "v2.5.0-beta.2", newer)
+    git(source, "push", "mirror", "develop", "refs/tags/v2.5.0-beta.2")
+
+    assert updater.apply(updater.check("preview")) == newer
+    assert updater.local()["current_version"] == "2.5.0-beta.2"
+
+
+def test_switch_rejects_a_changed_check_and_a_dirty_worktree(switching_checkout):
+    _, local, stable, _ = switching_checkout
+    updater = RepositoryUpdate(local)
+    with pytest.raises(UpdateError, match="无法切换"):
+        updater.check(["preview"])
+    checked = updater.check("preview")
+    with pytest.raises(UpdateError, match="重新检查"):
+        updater.apply({**checked, "target_ref": "refs/heads/main"})
+
+    (local / "version.txt").write_text("local draft")
+    with pytest.raises(UpdateError, match="本地改动"):
+        updater.apply(checked)
+    assert git(local, "rev-parse", "HEAD") == stable
+    assert updater.local()["channel"] == "stable"
+    assert (local / "version.txt").read_text() == "local draft"
+
+
+def test_switch_preserves_local_commits_on_the_target_branch(switching_checkout):
+    _, local, stable, _ = switching_checkout
+    updater = RepositoryUpdate(local)
+    updater.apply(updater.check("preview"))
+    target_branch = git(local, "symbolic-ref", "HEAD")
+    user_commit = commit(local, "version.txt", "local preview commit")
+    updater.apply(updater.check("stable"))
+
+    target = updater.check("preview")
+    with pytest.raises(UpdateError):
+        updater.apply(target)
+    assert git(local, "rev-parse", target_branch) == user_commit
+    assert git(local, "rev-parse", "HEAD") == stable
+
+
+def test_switch_does_not_replace_a_user_owned_branch_with_the_reserved_name(switching_checkout):
+    _, local, stable, _ = switching_checkout
+    updater = RepositoryUpdate(local)
+    target = updater.check("preview")
+    git(local, "branch", "orbbec-update/develop", stable)
+
+    with pytest.raises(UpdateError):
+        updater.apply(target)
+    assert git(local, "rev-parse", "refs/heads/orbbec-update/develop") == stable
+    assert git(local, "symbolic-ref", "--short", "HEAD") == "main"
+
+
+def test_switch_rejects_missing_and_incompatible_target_releases(checkout):
+    source, local, original, unsupported = checkout
+    git(source, "push", "mirror", "main:refs/heads/develop")
+    updater = RepositoryUpdate(local)
+    assert updater.check("preview")["state"] == "no_release"
+
+    git(source, "tag", "v2.5.0-beta.1", unsupported)
+    git(source, "push", "mirror", "refs/tags/v2.5.0-beta.1")
+    target = updater.check("preview")
+    assert target["state"] == "blocked"
+    assert "渠道切换" in target["message"]
+    with pytest.raises(UpdateError):
+        updater.apply(target)
+    assert git(local, "rev-parse", "HEAD") == original
+
+
+def test_switch_refuses_to_overwrite_ignored_results(switching_checkout):
+    source, local, stable, _ = switching_checkout
+    relative = Path("auto_test_ws/results/ui_config.json")
+    (source / relative).parent.mkdir()
+    (source / relative).write_text("preview version file")
+    git(source, "add", "--force", "--", str(relative))
+    git(source, "commit", "-m", "conflicting preview file")
+    git(source, "tag", "v2.5.0-beta.2")
+    git(source, "push", "mirror", "develop", "refs/tags/v2.5.0-beta.2")
+    (local / relative).parent.mkdir()
+    (local / relative).write_text("local test settings")
+
+    updater = RepositoryUpdate(local)
+    with pytest.raises(UpdateError):
+        updater.apply(updater.check("preview"))
+    assert git(local, "rev-parse", "HEAD") == stable
+    assert (local / relative).read_text() == "local test settings"
+
+
+def test_switch_after_zip_initialization(switching_checkout, tmp_path, monkeypatch):
+    source, _, stable, preview = switching_checkout
+    monkeypatch.setattr(repository_update, "ZIP_REMOTE", str(tmp_path / "mirror"))
+    data = subprocess.check_output(["git", "-C", str(source), "archive", "--format=zip", stable])
+    directory = tmp_path / "switchable-zip"
+    with ZipFile(BytesIO(data)) as zipped:
+        zipped.extractall(directory)
+    updater = RepositoryUpdate(directory)
+    updater.initialize_archive()
+    assert updater.local()["current"] == stable
+
+    assert updater.apply(updater.check("preview")) == preview
+    assert git(directory, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/develop"
+    assert updater.apply(updater.check("stable")) == stable
 
 
 def test_no_release_differs_from_remote_failure(checkout, tmp_path):

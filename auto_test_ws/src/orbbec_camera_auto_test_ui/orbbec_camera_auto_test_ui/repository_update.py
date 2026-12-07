@@ -14,6 +14,9 @@ from pathlib import Path
 ZIP_REMOTE = "https://gitee.com/kong-yue1/ob_Auto_Test_ROS.git"
 HTTPS_FALLBACK_HOSTS = {"github.com", "gitee.com"}
 UPDATE_CHANNELS = {"refs/heads/main": "stable", "refs/heads/develop": "preview"}
+CHANNEL_SWITCH_PROTOCOL = 1
+_CHANNEL_REFS = {channel: ref for ref, channel in UPDATE_CHANNELS.items()}
+_SWITCH_PROTOCOL_PATH = "auto_test_ws/src/orbbec_camera_auto_test_ui/orbbec_camera_auto_test_ui/repository_update.py"
 _NUMBER = r"(0|[1-9][0-9]*)"
 _CORE_VERSION = rf"v{_NUMBER}\.{_NUMBER}\.{_NUMBER}"
 _RELEASE_TAGS = {
@@ -69,11 +72,12 @@ class RepositoryUpdate:
         self._archive_lock = threading.Lock()
         self._archive_status = {"state": "unavailable", "message": "等待初始化 ZIP 工作区。"}
 
-    def _git(self, *args: str, timeout: int = 5) -> subprocess.CompletedProcess[str]:
+    def _git(self, *args: str, timeout: int = 5, input_text: str | None = None) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ, GIT_TERMINAL_PROMPT="0", SSH_ASKPASS_REQUIRE="never")
         return subprocess.run(
             ["git", "-C", str(self.root), "-c", "credential.interactive=never", *args],
-            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
+            env=env, stdin=subprocess.DEVNULL if input_text is None else None, input=input_text,
+            capture_output=True, text=True, timeout=timeout,
         )
 
     def _is_archive(self) -> bool:
@@ -176,7 +180,7 @@ class RepositoryUpdate:
         if not source:
             return {**info, **unavailable, "message": "无法读取远程仓库地址。"}
         channel = UPDATE_CHANNELS.get(ref, "custom")
-        info.update(source=source, channel=channel, current_version=None)
+        info.update(source=source, channel=channel, current_version=None, switchable=ref in UPDATE_CHANNELS)
         if channel != "custom":
             info["current_version"] = self._installed_version(info)
         return {**info, "enabled": True, "state": "unchecked"}
@@ -307,24 +311,43 @@ class RepositoryUpdate:
             raise UpdateError("无法读取工作区状态。")
         return "工作区有本地改动，请处理后再更新。" if status.stdout else ""
 
-    def check(self) -> dict:
+    def check(self, target_channel: str | None = None) -> dict:
         info = self.local()
         if info.get("retry_initialization"):
             self.initialize_archive()
             info = self.local()
         if not info["enabled"]:
             return info
+        channel = info["channel"]
+        if target_channel is None:
+            target_channel = channel
+        if not isinstance(target_channel, str) or (
+            target_channel != channel and (not info["switchable"] or target_channel not in _CHANNEL_REFS)
+        ):
+            raise UpdateError("此安装无法切换到所选更新渠道。")
+        switching = target_channel != channel
+        target_ref = _CHANNEL_REFS.get(target_channel, info["ref"])
+        info.update(target_channel=target_channel, target_ref=target_ref, latest_tag=None, latest_version=None)
         current = info["current"]
-        latest = self._fetch(info["remote"], info["ref"])
-        official = info["channel"] != "custom"
-        info.update(latest_tag=None, latest_version=None)
+        latest = self._fetch(info["remote"], target_ref)
+        official = target_channel != "custom"
         if official:
-            target = self._release_target(info, latest)
+            release_info = {**info, "channel": target_channel} if switching else info
+            target = self._release_target(release_info, latest)
             if target is None:
                 return {**info, "state": "no_release", "message": "当前更新源暂无此渠道发布版本。"}
             tag, latest = target
             info.update(latest_tag=tag, latest_version=tag[1:])
         info["latest"] = latest
+        if switching:
+            blocker = self._working_tree_blocker()
+            if blocker:
+                return {**info, "state": "blocked", "message": blocker}
+            module = self._git("cat-file", "blob", f"{latest}:{_SWITCH_PROTOCOL_PATH}")
+            marker = f"CHANNEL_SWITCH_PROTOCOL = {CHANNEL_SWITCH_PROTOCOL}"
+            if module.returncode or marker not in module.stdout.splitlines():
+                return {**info, "state": "blocked", "message": "目标发布版本尚未支持渠道切换，请等待新版本发布。"}
+            return {**info, "state": "available", "message": "已找到可切换的发布版本，切换后会重启 Web UI。"}
         if current == latest:
             message = "当前已是最新发布版本。" if official else "当前已是远端最新版本。"
             return {**info, "state": "current", "message": message}
@@ -346,13 +369,97 @@ class RepositoryUpdate:
             return {**info, "state": "blocked", "message": message}
         return {**info, "state": "available", "message": "发现新版本，更新后会重启 Web UI。"}
 
+    def _ensure_tracking_ref(self, info: dict, branch_name: str) -> None:
+        remote, target_ref = info["remote"], info["target_ref"]
+        tracking_ref = f"refs/remotes/{remote}/{branch_name}"
+        # ZIP and single-branch clones initially fetch only their original channel.
+        config_key = f"remote.{remote}.fetch"
+        refspec = f"{target_ref}:{tracking_ref}"
+        wildcard = f"refs/heads/*:refs/remotes/{remote}/*"
+        fetch_specs = self._git("config", "--get-all", config_key).stdout.splitlines()
+        configured = {line.removeprefix("+") for line in fetch_specs}
+        if configured.isdisjoint((refspec, wildcard)):
+            if self._git("config", "--add", config_key, f"+{refspec}").returncode:
+                raise UpdateError("无法配置目标分支的远程跟踪关系。")
+        if self._git("show-ref", "--verify", "--quiet", tracking_ref).returncode == 0:
+            return
+        upstream = self._fetch(remote, target_ref)
+        if self._remote_source(remote) != info["source"] or not self._is_ancestor(info["latest"], upstream):
+            raise UpdateError(_STALE_UPDATE)
+        if self._git("show-ref", "--verify", "--quiet", tracking_ref).returncode:
+            raise UpdateError("无法配置目标分支的远程跟踪关系。")
+
+    def _switch_channel(self, info: dict) -> None:
+        remote, target_ref, latest = info["remote"], info["target_ref"], info["latest"]
+        branch_name = target_ref.removeprefix("refs/heads/")
+        managed = f"orbbec-update/{branch_name}"
+        managed_ref = f"refs/heads/{managed}"
+        owner_ref = f"refs/orbbec-ui-update/managed/{branch_name}"
+        revision = self._git("rev-parse", "--verify", "--quiet", managed_ref).stdout.strip()
+        owner = self._git("rev-parse", "--verify", "--quiet", owner_ref).stdout.strip()
+        settings = {f"branch.{managed}.remote": remote, f"branch.{managed}.merge": target_ref}
+        missing = {}
+        for key, value in settings.items():
+            saved = self._git("config", "--get-all", key).stdout.splitlines()
+            if saved and (not owner or saved != [value]):
+                raise UpdateError("渠道专用分支的远程跟踪配置已变化，无法安全切换。")
+            if not saved:
+                missing[key] = value
+
+        if revision:
+            tracked = {**info, "channel": info["target_channel"], "current": revision}
+            if not owner or not self._installed_version(tracked) or not self._is_ancestor(revision, latest):
+                raise UpdateError("渠道专用分支有未预期的提交，无法安全切换。")
+        elif owner:
+            raise UpdateError("渠道专用分支已被删除，无法安全切换。")
+
+        self._ensure_tracking_ref(info, branch_name)
+        local = self.local()
+        if any(local.get(key) != info[key] for key in _LOCAL_UPDATE_FIELDS):
+            raise UpdateError(_STALE_UPDATE)
+        blocker = self._working_tree_blocker()
+        if blocker:
+            raise UpdateError(blocker)
+        worktrees = self._git("worktree", "list", "--porcelain")
+        if worktrees.returncode or f"branch {managed_ref}" in worktrees.stdout.splitlines():
+            raise UpdateError("无法切换到正在其他工作区使用的渠道专用分支。")
+
+        if not revision:
+            # Claim the branch atomically and permit resuming interrupted setup.
+            refs = f"create {managed_ref} {latest}\ncreate {owner_ref} {latest}\n"
+            if self._git("update-ref", "--stdin", input_text=refs).returncode:
+                raise UpdateError(_STALE_UPDATE)
+        elif revision != latest and self._git("update-ref", managed_ref, latest, revision).returncode:
+            raise UpdateError(_STALE_UPDATE)
+        for key, value in missing.items():
+            if self._git("config", key, value).returncode:
+                raise UpdateError("无法配置渠道专用分支的远程跟踪关系，请重试。")
+
+        if self._git("rev-parse", "--verify", "--quiet", managed_ref).stdout.strip() != latest:
+            raise UpdateError(_STALE_UPDATE)
+
+        switched = self._git("-c", "core.hooksPath=/dev/null", "switch", "--no-overwrite-ignore",
+                             "--no-guess", "--", managed, timeout=30)
+        if switched.returncode:
+            raise UpdateError("无法切换渠道，请检查 Git 工作区及可能被覆盖的本地文件。")
+        local = self.local()
+        if any(local.get(key) != value for key, value in {
+            "branch": managed, "current": latest, "source": info["source"],
+            "ref": target_ref, "remote": remote,
+        }.items()):
+            raise UpdateError(_STALE_UPDATE)
+
     def apply(self, expected: dict) -> str:
         if not expected.get("current") or not expected.get("latest"):
             raise UpdateError("请先检查更新。")
         local = self.local()
         if any(local.get(key) != expected.get(key) for key in _LOCAL_UPDATE_FIELDS):
             raise UpdateError(_STALE_UPDATE)
-        info = self.check()
+        target_channel = expected.get("target_channel", local.get("channel"))
+        info = self.check(target_channel)
+        if (target_channel != info.get("target_channel")
+                or expected.get("target_ref", local.get("ref")) != info.get("target_ref")):
+            raise UpdateError(_STALE_UPDATE)
         if any(expected.get(key) != info.get(key) for key in (*_LOCAL_UPDATE_FIELDS, "latest", "latest_tag")):
             raise UpdateError(_STALE_UPDATE)
         if info["state"] != "available":
@@ -364,6 +471,9 @@ class RepositoryUpdate:
         if blocker:
             raise UpdateError(blocker)
         latest = info["latest"]
+        if info["target_channel"] != info["channel"]:
+            self._switch_channel(info)
+            return latest
         merged = self._git("-c", "merge.autostash=false", "-c", "core.hooksPath=/dev/null", "merge",
                            "--ff-only", "--no-edit", "--no-overwrite-ignore", latest, timeout=30)
         if merged.returncode:

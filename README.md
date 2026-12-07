@@ -123,6 +123,8 @@ WALL-E 直接使用 nanobot 的原生 Agent Loop 来调用模型和工具。项�
 
 Git 安装按当前分支配置的远端检查。跟踪 GitHub 的安装查看 GitHub 的发布标签，跟踪 Gitee 的安装查看 Gitee 已同步的发布标签。跟踪其他上游分支的安装继续按提交更新。
 
+稳定版和预览版可在「在线更新」的「目标渠道」中切换。选好渠道后点击「检查更新」，确认目标版本，再点击「切换并重启」。切换使用当前远端中已发布且支持渠道切换的版本，在同一安装目录保留原有分支、测试配置和结果。首次使用时，两个渠道都需要发出包含切换功能的版本，才能来回切换。
+
 首次迁移时，已有安装可通过原来的「更新并重启」取得新版更新器。当前提交没有对应标签时，弹窗显示「未标记版本」和短提交号，能够快进到发布提交时即可安装。领先于发布提交或与它分叉的安装会保留当前代码和数据。
 
 应用更新前，工作区需干净，Git 操作、测试和结果打包需结束。通过启动脚本在提供 `apt-get` 的系统上运行时，如果缺少 Git，终端会先询问是否安装。
@@ -148,7 +150,7 @@ git branch --set-upstream-to=origin/main
 
 每次发版时选择对应分支上已验收的提交。版本号的每段使用无前导零的整数，预览序号从 `1` 递增。若已有上一个同渠道版本，应确认它的发布提交是本次提交的祖先。已发布的标签保持原指向，修复请发布更高版本。
 
-以下以从已验收的本地 `main` 分支头发布 `v2.4.0` 为例。预览版将 `release_branch` 和 `release_tag` 分别换成 `develop` 和预览标签。示例的 `origin` 指向 GitHub 源仓库，`gitee` 指向 Gitee 镜像。两个远端分别先同步分支，再同步标签。
+以下以从已验收的本地 `main` 分支头发布 `v2.4.0` 为例。预览版将 `release_branch` 和 `release_tag` 分别换成 `develop` 和预览标签。将分支和标签一起推到 GitHub 源仓库 `origin`，再核对 Gitee 自动镜像同步的结果。
 
 ```bash
 (
@@ -157,19 +159,16 @@ git branch --set-upstream-to=origin/main
   release_tag=v2.4.0
   release_commit=$(git rev-parse --verify "refs/heads/${release_branch}^{commit}")
   git tag --annotate "$release_tag" "$release_commit" --message "$release_tag"
-  git push origin "refs/heads/$release_branch"
-  git push origin "refs/tags/$release_tag"
-  git push gitee "refs/heads/$release_branch"
-  git push gitee "refs/tags/$release_tag"
+  git push --atomic origin "refs/heads/$release_branch" "refs/tags/$release_tag"
 
   source_commit=$(git ls-remote origin "refs/tags/${release_tag}^{}" | cut -f1)
-  mirror_commit=$(git ls-remote gitee "refs/tags/${release_tag}^{}" | cut -f1)
+  mirror_commit=$(git ls-remote https://gitee.com/kong-yue1/ob_Auto_Test_ROS.git "refs/tags/${release_tag}^{}" | cut -f1)
   test "$source_commit" = "$release_commit"
   test "$mirror_commit" = "$release_commit"
 )
 ```
 
-两边的标签都指向同一发布提交后，再对外提供标签和稳定版 ZIP 下载方式。
+如果镜像还在同步，稍后重新核对标签。两边的标签都指向同一发布提交后，再对外提供标签和稳定版 ZIP 下载方式。
 
 ## Web UI 问题反馈
 
