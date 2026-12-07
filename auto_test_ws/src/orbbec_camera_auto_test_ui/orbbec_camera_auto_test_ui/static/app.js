@@ -2992,7 +2992,15 @@ async function loadConfig() {
   updateAgentControls(config);
   $("agentDeviceControl").hidden = !config.agent_device_control_available;
   agentPet.positionOverlays();
-  if (config.agent_device_control_available) syncAgentDeviceControl();
+  if (config.agent_device_control_available) {
+    const openAuthorization = agentDeviceControlRequested;
+    agentDeviceControlRequested = false;
+    syncAgentDeviceControl().then(() => {
+      if (!openAuthorization) return;
+      if (agentDeviceControlEnabled === false) showAgentDeviceControlDialog();
+      else $("toggleAgentDeviceControl").focus({ preventScroll: true });
+    });
+  }
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
   $("rosVersion").value = config.ros_version || "2";
@@ -3590,6 +3598,14 @@ function showFeedbackView(showInbox) {
 }
 
 const AGENT_DEVICE_CONTROL_PATH = "/api/agent/device-control";
+const agentDeviceControlFromChat = (() => {
+  const url = new URL(location.href);
+  if (url.searchParams.get("wall-e-control") !== "1") return false;
+  url.searchParams.delete("wall-e-control");
+  history.replaceState(history.state, "", url);
+  return true;
+})();
+let agentDeviceControlRequested = agentDeviceControlFromChat;
 let agentDeviceControlEnabled = null;
 let agentDeviceControlBusy = false;
 let agentDeviceControlDefaultAddress = "";
@@ -3679,11 +3695,14 @@ function showAgentDeviceControlLink(value) {
   } catch (_) {
     return false;
   }
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/wall-e" || url.search
-      || !/^#wall-e-control=[A-Za-z0-9_-]{43}$/.test(url.hash)) return false;
+  const code = /^#wall-e-control=([A-Za-z0-9_-]{43})$/.exec(url.hash)?.[1];
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/wall-e" || url.search || !code) return false;
   const link = $("openAgentDeviceControlChat");
   link.href = url.href;
   link.hidden = false;
+  if (agentDeviceControlFromChat && window.opener) {
+    window.opener.postMessage({ type: "orbbec-wall-e-control-authorized", code }, url.origin);
+  }
   return true;
 }
 

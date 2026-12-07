@@ -61,7 +61,10 @@
           <div id="control-action" hidden></div>
         </div>
         <form id="composer" class="composer">
-          <label for="question">给 WALL-E 发消息</label>
+          <div class="composer-tools">
+            <label for="question">给 WALL-E 发消息</label>
+            <a id="open-local-control" href="http://127.0.0.1:8000/?wall-e-control=1" target="_blank" rel="noopener noreferrer">允许 WALL-E 控制本机</a>
+          </div>
           <textarea id="question" rows="2" maxlength="4000" placeholder="输入问题…" required></textarea>
           <button class="primary" id="send" type="submit" disabled>发送</button>
         </form>

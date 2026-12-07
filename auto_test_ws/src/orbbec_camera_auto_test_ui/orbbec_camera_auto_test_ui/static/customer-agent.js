@@ -1,10 +1,15 @@
 "use strict";
 
+const controlCodePattern = /^[A-Za-z0-9_-]{43}$/;
+const localControlOrigin = "http://127.0.0.1:8000";
+
 function readControlFragment() {
   const fragment = location.hash;
   if (fragment) history.replaceState(null, "", location.pathname + location.search);
-  const code = /^#wall-e-control=([A-Za-z0-9_-]{43})$/.exec(fragment)?.[1];
-  return { code, invalid: !code && fragment.startsWith("#wall-e-control=") };
+  const prefix = "#wall-e-control=";
+  if (!fragment.startsWith(prefix)) return {};
+  const code = fragment.slice(prefix.length);
+  return controlCodePattern.test(code) ? { code } : { invalid: true };
 }
 
 let { code: pendingControlCode, invalid: invalidControlFragment } = readControlFragment();
@@ -25,6 +30,9 @@ let showingCache = false;
 let controlDevice = "";
 let controlRevision = 0;
 let controlAction = null;
+let controlBinding = false;
+let controlAuthorizationPopup = null;
+const controlAuthorizationWindowName = `orbbec-wall-e-control-${Math.random().toString(36).slice(2)}`;
 
 function notice(message = "", error = false) {
   byId("notice").textContent = message;
@@ -77,11 +85,14 @@ function setControlDevice(device) {
   const status = byId("control-device");
   status.textContent = label ? `已关联测试电脑 ${label}。每项操作需要单独确认。` : "";
   status.hidden = !label;
+  byId("open-local-control").textContent = label ? "管理本机授权" : "允许 WALL-E 控制本机";
   updateControlBanner();
   updateControlButtons();
 }
 
 async function bindControlDevice(code, revision) {
+  if (controlBinding) return false;
+  controlBinding = true;
   setControlNotice("正在关联测试电脑…");
   try {
     const { device } = await request(`${controlPath}/bind`, "POST", { code });
@@ -89,13 +100,52 @@ async function bindControlDevice(code, revision) {
     if (revision === controlRevision) {
       setControlDevice(device);
       setControlNotice();
+      return true;
     }
   } catch (error) {
     if (revision === controlRevision) {
       setControlNotice(error.message || "关联测试电脑失败。请从测试客户端重新发起授权。", true);
     }
+  } finally {
+    controlBinding = false;
   }
+  return false;
 }
+
+byId("open-local-control").addEventListener("click", event => {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+      || location.protocol !== "https:" || !ready) return;
+  if (controlAuthorizationPopup && !controlAuthorizationPopup.closed) {
+    event.preventDefault();
+    controlAuthorizationPopup.focus();
+    return;
+  }
+  if (controlBinding) return;
+  let popup;
+  try {
+    popup = window.open(event.currentTarget.href, controlAuthorizationWindowName, "popup,width=520,height=640");
+  } catch (_) {
+    return;
+  }
+  if (popup) {
+    controlAuthorizationPopup = popup;
+    event.preventDefault();
+  }
+});
+
+window.addEventListener("message", async event => {
+  const popup = controlAuthorizationPopup;
+  const code = event.data?.code;
+  if (!ready || controlBinding || !popup || event.source !== popup || event.origin !== localControlOrigin
+      || event.data?.type !== "orbbec-wall-e-control-authorized" || typeof code !== "string" || !controlCodePattern.test(code)) return;
+  controlRevision += 1;
+  clearControlAction();
+  setControlDevice(null);
+  if (await bindControlDevice(code, controlRevision) && controlAuthorizationPopup === popup) {
+    controlAuthorizationPopup = null;
+    popup.close();
+  }
+});
 
 async function refreshControlDevice() {
   if (!ready || !controlDevice) return;
@@ -432,6 +482,9 @@ async function connectSession() {
 byId("retry").addEventListener("click", connectSession);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshControlDevice();
+});
+window.addEventListener("focus", () => {
+  if (controlAuthorizationPopup) refreshControlDevice();
 });
 
 byId("openAgent").addEventListener("click", event => {
