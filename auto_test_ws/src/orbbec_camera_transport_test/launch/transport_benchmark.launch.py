@@ -43,7 +43,7 @@ def launch_value(value):
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
-def include_ipc_camera(path, arguments, declared, *, allow_legacy):
+def include_ipc_camera(path, arguments, declared):
     shared = {'component_container_name', 'use_intra_process_comms'} <= declared
     if shared:
         arguments = {**arguments, 'component_container_name': CONTAINER}
@@ -53,19 +53,16 @@ def include_ipc_camera(path, arguments, declared, *, allow_legacy):
     )
     if shared:
         return camera
-    if not allow_legacy:
-        raise RuntimeError(f'{path} must forward the shared container and IPC settings to its cameras')
-    legacy = load_python_launch_file_as_module(Path(__file__).with_name('legacy_camera_ipc.py'))
+    legacy = load_python_launch_file_as_module(str(Path(__file__).with_name('legacy_camera_ipc.py')))
     return legacy.load_in_test_container(camera, CONTAINER)
 
 
 def setup_configured_benchmark(config, path, context):
     streams = config["streams"]
     backend = config["gpu_backend"]
-    composed = backend.startswith("NITROS") or (
-        backend == "NONE" and config["transport_mode"] == "intra_process")
+    composed = config["transport_mode"] == "intra_process"
     topics = [stream["topic"] for stream in streams]
-    parameters = [{
+    parameters = {
         "topics": topics,
         "required_topics": topics,
         **{key: [stream[field] for stream in streams] for key, field in (
@@ -75,24 +72,25 @@ def setup_configured_benchmark(config, path, context):
         **{key: config[key] for key in ("transport_mode", "transport_reliability", "duration_seconds",
                                         "warmup_frames", "warmup_timeout_sec", "gpu_backend")},
         "results_dir": str(path.parent),
-    }]
+    }
     shutdown = [EmitEvent(event=Shutdown(reason="Transport benchmark exited"))]
-    process_env = {}
     if backend != "NONE":
+        process_env = {}
         camera_share = Path(get_package_share_directory("orbbec_camera"))
         policies = {launch["arguments"].get("dds_transport_policy", "auto")
                     for launch in config["launches"]}
         if len(policies) != 1:
-            raise ValueError("Use one DDS transport policy for the GPU comparison")
+            raise ValueError("Use one DDS transport policy for the GPU test")
         dds_launch = camera_share / "launch/dds_transport.py"
         if dds_launch.is_file():
-            dds = load_python_launch_file_as_module(dds_launch)
+            dds = load_python_launch_file_as_module(str(dds_launch))
             process_env = dds.camera_process_env(context, camera_share, policy=policies.pop())
-    if backend == "CUDA_BUFFER":
-        phases = load_python_launch_file_as_module(Path(__file__).with_name("cuda_benchmark_phases.py"))
-        probe = Node(package=PACKAGE, executable="transport_subscriber", parameters=parameters,
-                     additional_env=process_env, output="screen", on_exit=shutdown)
-        return phases.cuda_camera_phases(context, probe, config["launches"], camera_share, process_env)
+        gpu = load_python_launch_file_as_module(
+            str(Path(__file__).with_name("gpu_camera_benchmark.py")),
+        )
+        return gpu.setup_gpu_benchmark(
+            config["launches"], camera_share, process_env, parameters, shutdown,
+        )
 
     drivers = []
     for launch in config["launches"]:
@@ -100,8 +98,7 @@ def setup_configured_benchmark(config, path, context):
         if composed:
             module = load_python_launch_file_as_module(launch["path"])
             declared = {arg.name for arg in module.generate_launch_description().get_launch_arguments()}
-            camera = include_ipc_camera(launch["path"], arguments, declared,
-                                        allow_legacy=backend == "NONE")
+            camera = include_ipc_camera(launch["path"], arguments, declared)
         else:
             camera = IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(launch["path"]), launch_arguments=arguments.items(),
@@ -113,15 +110,14 @@ def setup_configured_benchmark(config, path, context):
             executable="component_container_mt",
             name=CONTAINER.lstrip("/"),
             namespace="",
-            additional_env=process_env,
             output="screen",
             on_exit=shutdown,
             composable_node_descriptions=[ComposableNode(
-                package=PACKAGE, plugin=PLUGIN, parameters=parameters,
+                package=PACKAGE, plugin=PLUGIN, parameters=[parameters],
             )],
         )
     else:
-        probe = Node(package=PACKAGE, executable="transport_subscriber", parameters=parameters,
+        probe = Node(package=PACKAGE, executable="transport_subscriber", parameters=[parameters],
                      output="screen", on_exit=shutdown)
     # Start the test receiver before loading the cameras so it can see each stream's warmup.
     return [probe, *drivers]
@@ -214,7 +210,7 @@ def setup_benchmark(context):
             extra_arguments=[{'use_intra_process_comms': True}],
         )],
     )
-    return [container, include_ipc_camera(camera_path, arguments, declared, allow_legacy=True)]
+    return [container, include_ipc_camera(camera_path, arguments, declared)]
 
 
 def generate_launch_description():

@@ -301,13 +301,14 @@ test('transport duration restores saved units and submits them as supported dura
   assert.equal(context.frameworkDurationValue('transport_latency'), '15m');
   assert.equal(context.frameworkDurationValue('performance'), '15');
   context.updateTransportTiming();
-  assert.match(elements.transportDurationNote.textContent, /30 分钟/);
+  assert.equal(elements.transportDurationNote.textContent, '');
+  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 15 分钟 16 秒');
   context.setFrameworkDuration('1H', 'transport_latency');
   assert.equal(elements.duration.value, '1');
   assert.equal(elements.durationUnit.value, 'h');
   assert.equal(context.transportDurationSeconds(), 3600);
   context.updateTransportTiming();
-  assert.match(elements.transportDurationNote.textContent, /2 小时/);
+  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 1 小时 16 秒');
   elements.duration.value = '2';
   assert.equal(context.validGpuDuration(context.transportDurationSeconds()), false);
   context.updateTransportTiming();
@@ -318,17 +319,17 @@ test('transport duration restores saved units and submits them as supported dura
 
   context.setFrameworkDuration('10', 'transport_latency');
   context.updateTransportTiming();
-  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 37 秒');
+  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 26 秒');
   elements.transportWarmupFrames.value = '0';
   context.updateTransportTiming();
-  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 35 秒');
+  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 25 秒');
   elements.transportWarmupFrames.value = '30';
   profileRate.value = '10';
   context.updateTransportTiming();
-  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 41 秒');
+  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 28 秒');
   multiCamera = true;
   context.updateTransportTiming();
-  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 47 秒');
+  assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 31 秒');
   gpu = false;
   context.updateTransportTiming();
   assert.equal(elements.transportDurationEstimate.textContent, '预计耗时约 31 秒');

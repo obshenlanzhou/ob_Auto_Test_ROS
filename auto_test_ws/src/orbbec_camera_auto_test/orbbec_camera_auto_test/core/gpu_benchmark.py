@@ -84,10 +84,3 @@ def gpu_latency_basis(backend, rows):
     if backend in ("NITROS_GXF", "NITROS_BUFFER"):
         return FRAME_TO_CALLBACK
     return PUBLISH_TO_GPU if rows and backend == "CUDA_BUFFER" else None
-
-
-def group_gpu_rows(rows):
-    streams = {}
-    for row in rows:
-        streams.setdefault((row.get("camera_name"), row["stream"]), []).append(row)
-    return [row for stream_rows in streams.values() for row in stream_rows]

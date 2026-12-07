@@ -56,7 +56,6 @@ def test_individual_launches_set_devices_and_use_standard_topics(tmp_path, monke
     assert calls == [launch]
     assert launches[0]["arguments"] == {
         "camera_name": "front", "usb_port": "2-1", "device_num": "2",
-        "enable_gpu_transport": "true", "use_intra_process_comms": "false",
         "time_domain": "global",
     }
     assert launches[1]["arguments"]["serial_number"] == "002"
@@ -69,7 +68,7 @@ def test_individual_launches_set_devices_and_use_standard_topics(tmp_path, monke
     ]
 
 
-def test_gpu_result_pairs_each_camera_without_mixing_same_named_streams(tmp_path):
+def test_gpu_result_lists_same_named_streams_by_camera(tmp_path):
     summary = tmp_path / "summary.csv"
     columns = (
         "phase", "elapsed_seconds", "camera_name", "stream", "topic", "backend",
@@ -80,14 +79,12 @@ def test_gpu_result_pairs_each_camera_without_mixing_same_named_streams(tmp_path
     with summary.open("w", newline="") as file:
         rows = csv.writer(file)
         rows.writerow(columns)
-        for phase, backend in (("CPU (DDS)", "cpu"), ("CUDA Buffer", "CUDA_BUFFER")):
-            for camera in ("front", "rear"):
-                rows.writerow((phase, 2.0, camera, "color", f"/{camera}/color/image_raw", backend,
-                               60, "true", 30, 25, 10, 12, 0.02, 0, 0, 0, 0, 45, 32))
+        for camera in ("front", "rear"):
+            rows.writerow(("CUDA Buffer", 2.0, camera, "color", f"/{camera}/color/image_raw",
+                           "CUDA_BUFFER", 60, "true", 30, 25, 10, 12, 0.02, 0, 0, 0, 0, 45, 32))
     result = _read_configured_gpu_summary(summary, "CUDA_BUFFER", 2, final=True)
     assert [(row["camera_name"], row["phase"]) for row in result["rows"]] == [
-        ("front", "CPU (DDS)"), ("front", "CUDA Buffer"),
-        ("rear", "CPU (DDS)"), ("rear", "CUDA Buffer"),
+        ("front", "CUDA Buffer"), ("rear", "CUDA Buffer"),
     ]
     assert result["system"]["CUDA Buffer"] == {"cpu_percent": 45, "gpu_percent": 32}
     assert all(row["fps"] == 30 and row["latency_p95_ms"] == 12 for row in result["rows"])

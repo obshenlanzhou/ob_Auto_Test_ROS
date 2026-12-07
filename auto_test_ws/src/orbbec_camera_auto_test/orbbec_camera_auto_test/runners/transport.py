@@ -16,7 +16,7 @@ import yaml
 from ..core.environment_info import camera_environment_from_launch_log
 from ..core.gpu_benchmark import (
     FRAME_TO_CALLBACK, GPU_BACKENDS, GPU_PROGRESS_FILE, driver_gpu_backend, gpu_sampling_complete,
-    group_gpu_rows, number,
+    number,
 )
 from ..core.reporter import build_performance_summary, write_json, write_markdown
 from ..core.session import TestSession, capture_runtime_env, default_ros_setup
@@ -145,7 +145,7 @@ def _read_configured_gpu_summary(path, backend, duration, *, final, configured=T
                 }
     return {
         "backend": backend, "phase": phase, "elapsed_seconds": elapsed, "duration_seconds": duration,
-        "latency_basis": FRAME_TO_CALLBACK, "rows": group_gpu_rows(rows), "system": system,
+        "latency_basis": FRAME_TO_CALLBACK, "rows": rows, "system": system,
         "final": final, "configured": configured,
     }
 
@@ -271,8 +271,8 @@ def run_transport_test(
             if not built_backend.is_file() or built_backend.read_text(encoding="utf-8").strip() != backend:
                 raise RuntimeError(f"The transport test component must be built for {backend}; "
                                    "select a matching test setup or clear the setup override")
-            if not (test_share / "launch/cuda_benchmark_phases.py").is_file():
-                raise RuntimeError("Rebuild the transport test component for the current GPU benchmark")
+            if not (test_share / "launch/gpu_camera_benchmark.py").is_file():
+                raise RuntimeError("Rebuild the transport test component for GPU-only sampling")
         result["environment"]["probe_share"] = str(test_share)
         result["environment"]["rmw_implementation"] = env.get("RMW_IMPLEMENTATION", "")
 
@@ -328,13 +328,10 @@ def run_transport_test(
             {"benchmark_config": config_file}, results_dir, launch_log, runtime_env=env,
             status_callback=emit_status,
         )
-        if gpu:
-            emit_status(f"Starting {backend} transport comparison with {camera_share} for {duration:g} s per phase")
-        else:
-            emit_status(f"Starting {mode} transport test with {camera_share} for {duration:g} s")
+        emit_status(f"Starting {backend if gpu else mode} transport test with {camera_share} for {duration:g} s")
         session.start()
         # Allow additional time for ROS launch startup and shutdown.
-        deadline = time.monotonic() + (2 if gpu else 1) * (warmup_timeout + duration) + 15.0
+        deadline = time.monotonic() + warmup_timeout + duration + 15.0
         sampling_start = None
         next_sample = 0.0
         while session.process.poll() is None:
@@ -382,10 +379,9 @@ def run_transport_test(
         if session.process.returncode:
             raise RuntimeError(f"Transport launch exited with code {session.process.returncode}")
         if gpu:
-            phases = ("CPU (DDS)", "CUDA Buffer" if backend == "CUDA_BUFFER" else "NITROS (IPC)")
-            complete = {(row["phase"], row["topic"]) for row in gpu_result["rows"] if row["complete"]}
-            missing = [f"{phase} {stream['topic']}" for phase in phases for stream in streams
-                       if (phase, stream["topic"]) not in complete]
+            complete = {row["topic"] for row in gpu_result["rows"]
+                        if row["complete"] and row["backend"] == backend}
+            missing = [stream["topic"] for stream in streams if stream["topic"] not in complete]
             if missing:
                 raise RuntimeError("GPU sampling quality check failed for " + ", ".join(missing))
         else:

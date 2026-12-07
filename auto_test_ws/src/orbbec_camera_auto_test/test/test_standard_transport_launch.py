@@ -50,8 +50,8 @@ def generate_launch_description():
 
 @pytest.fixture
 def legacy_ipc(monkeypatch):
-    benchmark = load_python_launch_file_as_module(LAUNCH_DIR / "transport_benchmark.launch.py")
-    adapter = load_python_launch_file_as_module(LAUNCH_DIR / "legacy_camera_ipc.py")
+    benchmark = load_python_launch_file_as_module(str(LAUNCH_DIR / "transport_benchmark.launch.py"))
+    adapter = load_python_launch_file_as_module(str(LAUNCH_DIR / "legacy_camera_ipc.py"))
     monkeypatch.setattr(benchmark, "load_python_launch_file_as_module", lambda path:
                         adapter if Path(path).name == "legacy_camera_ipc.py"
                         else load_python_launch_file_as_module(path))

@@ -1364,7 +1364,7 @@ def validate_run_payload(payload: Dict[str, Any]) -> List[str]:
         if receiver not in {"standard", "gpu"}:
             errors.append("transport_receiver must be standard or gpu")
         if receiver == "gpu" and not camera_plan and launch_config == "dual_color":
-            errors.append("当前单机 GPU 对比不支持双彩色预设")
+            errors.append("当前单机 GPU 测试不支持双彩色预设")
         transport_mode = _safe_text(payload.get("transport_mode")) or "cross_process"
         if receiver == "standard" and transport_mode not in {"cross_process", "intra_process"}:
             errors.append(f"unsupported transport mode: {transport_mode}")
@@ -1436,7 +1436,7 @@ def validate_run_payload(payload: Dict[str, Any]) -> List[str]:
             elif key == "duration" and runs_transport and receiver == "gpu" and (
                 not seconds.is_integer() or not 1 <= seconds <= 3600
             ):
-                errors.append("GPU sampling duration must be an integer from 1 to 3600 seconds per phase")
+                errors.append("GPU sampling duration must be an integer from 1 to 3600 seconds")
             elif seconds < 0.0:
                 errors.append(f"{key} must be >= 0")
         except ValueError:

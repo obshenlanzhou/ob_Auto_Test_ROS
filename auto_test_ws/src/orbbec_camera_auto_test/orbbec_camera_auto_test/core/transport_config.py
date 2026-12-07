@@ -111,10 +111,10 @@ def prepare_single_gpu_config(launch, arguments, share, env, backend, results_di
                 raise ValueError(f"Camera config overrides the requested {key}")
     effective = {**defaults, **arguments, **overrides}
     if effective.get("device_preset") == "Dual Color Streams":
-        raise ValueError("The single-camera GPU comparison does not support the dual-color preset")
+        raise ValueError("The single-camera GPU test does not support the dual-color preset")
     for flag in ("enable_ir", "enable_left_color", "enable_right_color"):
         if str(overrides.get(flag, arguments.get(flag))).lower() == "true":
-            raise ValueError(f"The single-camera GPU comparison does not support {flag.removeprefix('enable_')}")
+            raise ValueError(f"The single-camera GPU test does not support {flag.removeprefix('enable_')}")
     flags = {flag: str(effective.get(flag)).strip().lower() == "true" for flag in GPU_STREAMS.values()}
     if flags["enable_point_cloud"] and not flags["enable_depth"]:
         raise ValueError("Enable depth to measure the depth point cloud")
@@ -126,7 +126,7 @@ def prepare_single_gpu_config(launch, arguments, share, env, backend, results_di
 
     name = str(effective.get("camera_name") or "camera").strip("/")
     time_domain = str(effective.get("time_domain") or "global").strip().lower()
-    required = {**flags, "enable_gpu_transport": True, "use_intra_process_comms": False}
+    required = dict(flags)
     for flag in ("enable_ir", "enable_left_color", "enable_right_color"):
         if flag in defaults:
             required[flag] = False
@@ -159,10 +159,10 @@ def prepare_transport_config(path, share, env, backend, intra_process):
             if "camera_name" not in defaults:
                 raise ValueError(f"{launch.name} does not expose camera_name")
             arguments["camera_name"] = name
-        if "use_intra_process_comms" in defaults:
+        if not gpu and "use_intra_process_comms" in defaults:
             arguments["use_intra_process_comms"] = str(intra_process).lower()
-        if "enable_gpu_transport" in defaults:
-            arguments["enable_gpu_transport"] = str(gpu).lower()
+        if not gpu and "enable_gpu_transport" in defaults:
+            arguments["enable_gpu_transport"] = "false"
         unknown = arguments.keys() - defaults.keys()
         if unknown:
             raise ValueError(f"{launch.name} does not declare: {', '.join(sorted(unknown))}")
@@ -214,10 +214,10 @@ def prepare_transport_config(path, share, env, backend, intra_process):
                     raise ValueError(f"Expected a camera parameter mapping in {camera_config}")
                 for key in ("camera_name", "serial_number", "usb_port",
                             "enable_gpu_transport", "use_intra_process_comms"):
-                    if backend == "CUDA_BUFFER" and key in (
+                    if gpu and key in (
                         "enable_gpu_transport", "use_intra_process_comms",
                     ):
-                        continue  # The phase launcher supplies both settings in its YAML copy.
+                        continue  # The GPU test launcher supplies both settings in its YAML copy.
                     if key not in overrides or key not in arguments:
                         continue
                     value = overrides[key]

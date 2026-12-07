@@ -1141,7 +1141,7 @@ function validateFrameworkForm() {
     } else if (mode === TRANSPORT_MODE) {
       const seconds = transportDurationSeconds();
       if (gpu && !validGpuDuration(seconds)) {
-        errors.push(validationIssue($("duration"), "每阶段须为 1 秒至 1 小时，精确到整秒"));
+        errors.push(validationIssue($("duration"), "采样时长须为 1 秒至 1 小时，精确到整秒"));
       } else if (!Number.isFinite(seconds) || seconds <= 0) {
         errors.push(validationIssue($("duration"), "采样时长须大于 0"));
       }
@@ -1741,7 +1741,7 @@ function renderResultSummary(snapshot, detail = {}) {
   if (compact) {
     const gpu = performance.gpu_transport || {};
     const sampling = gpu.final && gpu.duration_seconds > 0
-      ? `每阶段采样 ${formatSamplingDuration(gpu.duration_seconds)}`
+      ? `采样 ${formatSamplingDuration(gpu.duration_seconds)}`
       : performance.transport_final && performance.transport_sampling_seconds > 0
         ? `采样 ${formatSamplingDuration(performance.transport_sampling_seconds)}` : "";
     const wallElapsed = (Date.parse(snapshot.ended_at) - Date.parse(snapshot.started_at)) / 1000;
@@ -2532,7 +2532,7 @@ function isGpuSelection() {
 }
 
 function gpuReceiverProblem() {
-  if ($("rosVersion").value !== "2") return "GPU 对比需要 ROS 2";
+  if ($("rosVersion").value !== "2") return "GPU 测试需要 ROS 2";
   if (isMultiCameraTransport() && !transportCameraConfig()) return "配置相机后检测 GPU 后端";
   const key = transportLaunchKey();
   if (!key) return "选择相机配置并设置 ROS Setup 后检测 GPU 后端";
@@ -2545,9 +2545,9 @@ function gpuReceiverProblem() {
   if (problem.includes("enable_gpu_transport")) return "当前 Launch 未提供 GPU 传输开关";
   if (problem.includes("component_container_name")) {
     return isMultiCameraTransport() ? "请逐台配置支持共享容器参数的 Launch"
-      : "当前 Launch 未提供 GPU 对比所需的组件容器参数";
+      : "当前 Launch 未提供 GPU 测试所需的组件容器参数";
   }
-  return "当前驱动或 Launch 不支持 GPU 对比";
+  return "当前驱动或 Launch 不支持 GPU 测试";
 }
 
 function updateTransportReceiverNote() {
@@ -2555,9 +2555,9 @@ function updateTransportReceiverNote() {
   const transport = $("mode").value === TRANSPORT_MODE;
   const problem = transport ? gpuReceiverProblem() : "";
   const paths = {
-    NITROS_GXF: "NITROS GXF · CPU DDS ↔ NITROS IPC（同进程）",
-    NITROS_BUFFER: "NITROS Buffer · CPU DDS ↔ NITROS IPC（同进程）",
-    CUDA_BUFFER: "CUDA Buffer · 标准 ROS ↔ 共享 CUDA 缓冲（跨进程）",
+    NITROS_GXF: "NITROS GXF · 同进程 IPC",
+    NITROS_BUFFER: "NITROS Buffer · 同进程 IPC",
+    CUDA_BUFFER: "CUDA Buffer · 共享 CUDA 缓冲（跨进程）",
   };
   const capability = state.transportGpuCapability;
   $("transportGpu").disabled = !transport || Boolean(problem);
@@ -2689,16 +2689,10 @@ function updateTransportTiming() {
 
   const seconds = transport ? transportDurationSeconds() : NaN;
   const validDuration = gpu ? validGpuDuration(seconds) : Number.isFinite(seconds) && seconds > 0;
-  const phases = gpu ? 2 : 1;
   const durationNote = $("transportDurationNote");
-  let note = "";
-  if (gpu) {
-    note = validDuration
-      ? `两阶段共采样 ${formatSamplingDuration(seconds * phases)}`
-      : "每阶段须为 1 秒至 1 小时，精确到整秒";
-  }
+  let note = gpu && !validDuration ? "采样时长须为 1 秒至 1 小时，精确到整秒" : "";
   if (transport && unit.value === "h" && !duration.value.trim()) {
-    note = [`留空默认${gpu ? "每阶段" : "采样"} 1 分钟`, note].filter(Boolean).join(" · ");
+    note = ["留空默认采样 1 分钟", note].filter(Boolean).join(" · ");
   }
   durationNote.textContent = note;
   durationNote.classList.toggle("is-hidden", !note);
@@ -2711,7 +2705,7 @@ function updateTransportTiming() {
   if (showEstimate) {
     const fps = estimateTransportWarmupFps();
     const startupShutdownAllowance = 15;
-    const total = Math.ceil(phases * (seconds + frames / fps) + startupShutdownAllowance);
+    const total = Math.ceil(seconds + frames / fps + startupShutdownAllowance);
     estimate.textContent = `预计耗时约 ${formatSamplingDuration(total)}`;
     estimate.title = `含采样、按 ${fps} FPS 估算的预热，以及 ${startupShutdownAllowance} 秒启停预留`;
   } else {
@@ -2786,7 +2780,7 @@ function updateModeControls() {
   $("runCount").closest("label").classList.toggle("is-hidden", transport);
   $("runCount").disabled = transport;
   $("continueOnError").closest("label").classList.toggle("is-hidden", transport);
-  $("durationLabel").textContent = gpu ? "每阶段采样时长" : transport ? "采样时长" : "运行时长";
+  $("durationLabel").textContent = transport ? "采样时长" : "运行时长";
   $("durationUnit").classList.toggle("is-hidden", !transport);
   $("frameworkDurationField").classList.toggle("is-hidden", mode === "functional");
   $("duration").inputMode = transport ? "decimal" : "text";

@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
-#include <iostream>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
@@ -167,23 +166,23 @@ class TransportSubscriber : public rclcpp::Node {
       system_load_.emplace(pci_bus_id.data());
     }
 #endif
+#if defined(TRANSPORT_CUDA_BUFFER)
+    if (gpu_test()) {
+      cuda_reader_.emplace();
+    }
+#endif
     first_stamp_ns_ = wall_ns();
-    start_phase();
+    start_warmup();
     timer_ = create_wall_timer(std::chrono::milliseconds(100), [this]() { tick(); });
   }
 
  private:
   bool gpu_test() const { return backend_ != "NONE"; }
-  bool gpu_phase() const { return phase_ == 1; }
-  bool ipc_phase() const {
-    return gpu_test() ? gpu_phase() && backend_ != "CUDA_BUFFER" : intra_process_;
-  }
+  bool uses_ipc() const { return gpu_test() ? backend_ != "CUDA_BUFFER" : intra_process_; }
 
-  const char* phase_name() const {
+  const char* transport_name() const {
     if (gpu_test()) {
-      return !gpu_phase()                ? "CPU (DDS)"
-             : backend_ == "CUDA_BUFFER" ? "CUDA Buffer"
-                                         : "NITROS (IPC)";
+      return uses_ipc() ? "NITROS (IPC)" : "CUDA Buffer";
     }
     return intra_process_ ? "IPC" : "DDS";
   }
@@ -231,24 +230,20 @@ class TransportSubscriber : public rclcpp::Node {
     }
   }
 
-  void start_phase() {
-    sampling_start_.reset();
+  void start_warmup() {
     warmup_start_ = Clock::now();
     for (auto& stream : streams_) {
-      stream.warmup = 0;
-      stream.verified = false;
-      stream.stats = {};
       subscribe(stream);
-      RCLCPP_INFO(get_logger(), "[%s] Subscribing to %s", phase_name(),
+      RCLCPP_INFO(get_logger(), "[%s] Subscribing to %s", transport_name(),
                   stream.subscription->get_topic_name());
     }
-    RCLCPP_INFO(get_logger(), "Starting %s phase, %s QoS, warmup=%zu frames for %.3f s of sampling",
-                phase_name(), reliability_.c_str(), warmup_frames_, duration_.count());
+    RCLCPP_INFO(get_logger(), "Starting %s test, %s QoS, warmup=%zu frames for %.3f s of sampling",
+                transport_name(), reliability_.c_str(), warmup_frames_, duration_.count());
   }
 
   void subscribe(Stream& stream) {
 #if defined(TRANSPORT_NITROS_BUFFER) || defined(TRANSPORT_NITROS_GXF)
-    if (gpu_phase()) {
+    if (gpu_test()) {
       if (stream.points) {
         subscribe<nitros::NitrosPointCloud, true>(stream);
       } else {
@@ -268,23 +263,22 @@ class TransportSubscriber : public rclcpp::Node {
   void subscribe(Stream& stream) {
     rclcpp::SubscriptionOptions options;
     options.use_intra_process_comm =
-        ipc_phase() ? rclcpp::IntraProcessSetting::Enable : rclcpp::IntraProcessSetting::Disable;
+        uses_ipc() ? rclcpp::IntraProcessSetting::Enable : rclcpp::IntraProcessSetting::Disable;
 #if defined(TRANSPORT_CUDA_BUFFER)
     if (backend_ == "CUDA_BUFFER") {
-      options.acceptable_buffer_backends = gpu_phase() ? "cuda" : "cpu";
+      options.acceptable_buffer_backends = "cuda";
     }
 #endif
     stream.subscription = create_subscription<Message>(
         stream.topic, qos_,
-        [this, &stream, phase = phase_](typename Message::ConstSharedPtr message,
-                                        const rclcpp::MessageInfo& info) {
+        [this, &stream](typename Message::ConstSharedPtr message, const rclcpp::MessageInfo& info) {
           const auto received = Clock::now();
           const auto host_ns = wall_ns();
-          if (phase != phase_ || !stream.subscription ||
+          if (!stream.subscription ||
               (sampling_start_ && Seconds(received - *sampling_start_) >= duration_)) {
             return;
           }
-          if (info.get_rmw_message_info().from_intra_process != ipc_phase()) {
+          if (info.get_rmw_message_info().from_intra_process != uses_ipc()) {
             ++stream.stats.wrong_delivery;
             return;
           }
@@ -295,7 +289,7 @@ class TransportSubscriber : public rclcpp::Node {
             }
           } catch (const std::exception& error) {
             ++stream.stats.read_errors;
-            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "[%s] %s: %s", phase_name(),
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "[%s] %s: %s", transport_name(),
                                  stream.topic.c_str(), error.what());
           }
         },
@@ -317,16 +311,14 @@ class TransportSubscriber : public rclcpp::Node {
 #if defined(TRANSPORT_CUDA_BUFFER)
       if (backend_ == "CUDA_BUFFER") {
         const auto actual = message.data.get_backend_type();
-        if (actual != (gpu_phase() ? "cuda" : "cpu")) {
-          if (gpu_phase() && actual == "cpu") {
-            ++stream.stats.cpu_fallback;
-            return std::nullopt;
-          }
+        if (actual == "cpu") {
+          ++stream.stats.cpu_fallback;
+          return std::nullopt;
+        }
+        if (actual != "cuda") {
           throw std::runtime_error("Unexpected buffer backend: " + actual);
         }
-        if (gpu_phase()) {
-          cuda_reader_->read(message.data);
-        }
+        cuda_reader_->read(message.data);
       }
 #endif
       const auto& stamp = message.header.stamp;
@@ -367,7 +359,7 @@ class TransportSubscriber : public rclcpp::Node {
       const double elapsed = Seconds(now - *sampling_start_).count();
       const double window = Seconds(now - last_progress_).count();
       if (elapsed >= duration_.count()) {
-        finish_phase();
+        finish_sampling();
       } else if (window >= 1.0) {
         sample_load();
         write_progress(elapsed, window);
@@ -387,14 +379,14 @@ class TransportSubscriber : public rclcpp::Node {
           RCLCPP_ERROR(get_logger(),
                        "[%s] %s warmup=%zu/%zu, delivery mismatches=%zu, "
                        "CPU fallback=%zu, read errors=%zu",
-                       phase_name(), stream.subscription->get_topic_name(), stream.warmup,
+                       transport_name(), stream.subscription->get_topic_name(), stream.warmup,
                        warmup_frames_, stream.stats.wrong_delivery, stream.stats.cpu_fallback,
                        stream.stats.read_errors);
         }
       }
       RCLCPP_ERROR(get_logger(), "Timed out waiting for all selected streams");
       atomic_write(results_dir_ / "transport_phase_summary.csv",
-                   completed_rows_ + rows(0.0, 0.0, false));
+                   csv_header + rows(0.0, 0.0, false));
       get_node_base_interface()->get_context()->shutdown("transport warmup timed out");
       return;
     }
@@ -423,7 +415,7 @@ class TransportSubscriber : public rclcpp::Node {
     write_progress(0.0, 0.0);
     sampling_start_ = Clock::now();
     last_progress_ = *sampling_start_;
-    RCLCPP_INFO(get_logger(), "[%s] All streams ready, sampling for %.3f s", phase_name(),
+    RCLCPP_INFO(get_logger(), "[%s] All streams ready, sampling for %.3f s", transport_name(),
                 duration_.count());
   }
 
@@ -461,7 +453,7 @@ class TransportSubscriber : public rclcpp::Node {
                      "[%s/%s] Sampling quality check failed: latency samples %zu/%zu, "
                      "FPS %.3f, longest gap %.3f s, delivery mismatches %zu, "
                      "read errors %zu, CPU fallback %zu",
-                     phase_name(), stream.topic.c_str(), stats.latencies.size(), stats.samples,
+                     transport_name(), stream.topic.c_str(), stats.latencies.size(), stats.samples,
                      fps, gap, stats.wrong_delivery, stats.read_errors, stats.cpu_fallback);
       }
       file << elapsed << ',' << stream.topic << ',' << stats.samples << ',' << recent_fps << ','
@@ -481,9 +473,9 @@ class TransportSubscriber : public rclcpp::Node {
         file << stats.latencies[index];
       }
       file << ',' << stats.invalid_stamps << ',' << stats.wrong_delivery << ',' << reliability_
-           << ',' << phase_name() << ',' << stream.camera << ',' << stream.name << ',';
+           << ',' << transport_name() << ',' << stream.camera << ',' << stream.name << ',';
       if (stats.samples) {
-        file << (gpu_phase() ? backend_ : "cpu");
+        file << (gpu_test() ? backend_ : "cpu");
       }
       file << ',' << stats.read_errors << ',' << stats.cpu_fallback << ',';
       file << gap << ',';
@@ -501,7 +493,7 @@ class TransportSubscriber : public rclcpp::Node {
   void write_progress(double elapsed, double window) {
     const auto path = results_dir_ / "transport_progress.csv";
     if (gpu_test()) {
-      atomic_write(path, completed_rows_ + rows(elapsed, window, false));
+      atomic_write(path, csv_header + rows(elapsed, window, false));
       return;
     }
     const bool header = !std::filesystem::exists(path);
@@ -513,36 +505,17 @@ class TransportSubscriber : public rclcpp::Node {
     file << rows(elapsed, window, false);
   }
 
-  void finish_phase() {
+  void finish_sampling() {
     const double window = duration_.count() - Seconds(last_progress_ - *sampling_start_).count();
     sample_load();
-    completed_rows_ += rows(duration_.count(), window, true);
-    atomic_write(results_dir_ / "transport_phase_summary.csv", completed_rows_);
-    if (gpu_test() && !gpu_phase()) {
-      for (auto& stream : streams_) {
-        stream.subscription.reset();
-      }
-      ++phase_;
-      cpu_load_ = {};
-      gpu_load_ = {};
-      last_load_ = {};
-#if defined(TRANSPORT_CUDA_BUFFER)
-      if (backend_ == "CUDA_BUFFER") {
-        cuda_reader_.emplace();
-        std::cout << "ORBBEC_BENCHMARK_START_CUDA" << std::endl;
-      }
-#endif
-      start_phase();
-      return;
-    }
     timer_->cancel();
-    atomic_write(results_dir_ / "transport_summary.csv", completed_rows_);
+    atomic_write(results_dir_ / "transport_summary.csv",
+                 csv_header + rows(duration_.count(), window, true));
     RCLCPP_INFO(get_logger(), "Transport sampling completed");
     get_node_base_interface()->get_context()->shutdown("transport sampling finished");
   }
 
   bool intra_process_ = false;
-  size_t phase_ = 0;
   std::string backend_;
   std::string reliability_;
   rclcpp::SensorDataQoS qos_;
@@ -550,7 +523,6 @@ class TransportSubscriber : public rclcpp::Node {
   size_t warmup_frames_ = 0;
   Seconds warmup_timeout_{};
   std::filesystem::path results_dir_;
-  std::string completed_rows_ = csv_header;
   int64_t first_stamp_ns_ = 0;
   Clock::time_point warmup_start_;
   Clock::time_point last_progress_;
