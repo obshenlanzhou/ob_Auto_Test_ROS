@@ -1,0 +1,13 @@
+[Unit]
+Description=WALL-E nanobot Gateway (%f)
+
+[Service]
+Type=simple
+UMask=0077
+ExecStart=/usr/bin/python3 -I %f/launch.py %f
+Restart=always
+RestartSec=3s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=default.target

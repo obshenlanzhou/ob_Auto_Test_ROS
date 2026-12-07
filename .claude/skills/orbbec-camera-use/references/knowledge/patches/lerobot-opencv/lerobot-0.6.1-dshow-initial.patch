@@ -1,0 +1,114 @@
+--- a/src/lerobot/cameras/opencv/camera_opencv.py
++++ b/src/lerobot/cameras/opencv/camera_opencv.py
+@@ -143,6 +143,28 @@
+ 
+     @check_if_already_connected
+     def connect(self, warmup: bool = True) -> None:
++        """Connect, retrying one Windows DSHOW warmup timeout after full cleanup."""
++        for attempt in range(2):
++            # Observed defaults from a prior connection are not new requests.
++            self._reset_connection_settings()
++            self._connect_attempts = attempt + 1
++            try:
++                self._connect_once(warmup=warmup)
++                return
++            except TimeoutError:
++                failed_thread = getattr(self, "_failed_connect_thread", None)
++                if (
++                    attempt != 0
++                    or platform.system() != "Windows"
++                    or getattr(self, "_failed_connect_backend", None) != "DSHOW"
++                    or self.is_connected
++                    or (failed_thread is not None and failed_thread.is_alive())
++                ):
++                    raise
++                logger.warning("DSHOW warmup timed out; retrying once after cleanup and 500 ms.")
++                time.sleep(0.5)
++
++    def _connect_once(self, warmup: bool = True) -> None:
+         """
+         Connects to the OpenCV camera specified in the configuration.
+ 
+@@ -163,7 +185,7 @@
+         # blocking in multi-threaded applications, especially during data collection.
+         cv2.setNumThreads(1)
+ 
+-        self.videocapture = cv2.VideoCapture(self.index_or_path, self.backend)
++        self.videocapture = self._open_video_capture()
+ 
+         if not self.videocapture.isOpened():
+             self.videocapture.release()
+@@ -185,6 +207,13 @@
+                     if self.latest_frame is None:
+                         raise ConnectionError(f"{self} failed to capture frames during warmup.")
+         except BaseException:
++            self._failed_connect_thread = self.thread
++            self._failed_connect_backend = None
++            try:
++                if self.videocapture is not None and self.videocapture.isOpened():
++                    self._failed_connect_backend = self.videocapture.getBackendName()
++            except Exception:
++                pass
+             try:
+                 self._cleanup_resources()
+             except Exception:
+@@ -244,6 +273,22 @@
+             # Set FOURCC last to make sure the requested pixel format is actually enforced.
+             self._validate_fourcc()
+ 
++    def _open_video_capture(self):
++        """Apply requested dimensions at the first DSHOW graph construction."""
++        self._dshow_open_size = (
++            platform.system() == "Windows"
++            and self.backend == cv2.CAP_DSHOW
++            and self.capture_width is not None
++            and self.capture_height is not None
++        )
++        if self._dshow_open_size:
++            parameters = [cv2.CAP_PROP_FRAME_WIDTH, int(self.capture_width),
++                          cv2.CAP_PROP_FRAME_HEIGHT, int(self.capture_height)]
++            if self.config.fps is not None:
++                parameters += [cv2.CAP_PROP_FPS, int(round(self.config.fps))]
++            return cv2.VideoCapture(self.index_or_path, self.backend, parameters)
++        return cv2.VideoCapture(self.index_or_path, self.backend)
++
+     def _validate_fps(self) -> None:
+         """Validates and sets the camera's frames per second (FPS)."""
+ 
+@@ -288,6 +333,21 @@
+ 
+         if self.capture_width is None or self.capture_height is None:
+             raise ValueError(f"{self} capture_width or capture_height is not set")
++
++        if getattr(self, "_dshow_open_size", False):
++            actual_width = int(round(self.videocapture.get(cv2.CAP_PROP_FRAME_WIDTH)))
++            actual_height = int(round(self.videocapture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
++            current_fourcc = self.videocapture.get(cv2.CAP_PROP_FOURCC)
++            if (
++                actual_width == self.capture_width
++                and actual_height == self.capture_height
++                and current_fourcc > 0
++                and self.videocapture.set(cv2.CAP_PROP_FOURCC, current_fourcc)
++            ):
++                # OpenCV DSHOW records m_widthSet/m_heightSet here without
++                # rebuilding when dimensions and FOURCC already match. The
++                # later FPS change will therefore preserve these dimensions.
++                return
+ 
+         width_success = self.videocapture.set(cv2.CAP_PROP_FRAME_WIDTH, float(self.capture_width))
+         height_success = self.videocapture.set(cv2.CAP_PROP_FRAME_HEIGHT, float(self.capture_height))
+@@ -366,7 +426,13 @@
+         if self.videocapture is None:
+             raise DeviceNotConnectedError(f"{self} videocapture is not initialized")
+ 
+-        ret, frame = self.videocapture.read()
++        # Check retrieve status: DSHOW can allocate an image before failing.
++        if platform.system() == "Windows" and self.videocapture.getBackendName() == "DSHOW":
++            if not self.videocapture.grab():
++                raise RuntimeError(f"{self} grab failed.")
++            ret, frame = self.videocapture.retrieve()
++        else:
++            ret, frame = self.videocapture.read()
+ 
+         if not ret:
+             raise RuntimeError(f"{self} read failed (status={ret}).")

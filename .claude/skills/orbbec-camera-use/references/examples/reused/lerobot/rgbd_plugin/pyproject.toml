@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=71"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lerobot_camera_orbbec_rgbd"
+version = "0.1.0"
+description = "Example Orbbec RGB-D Camera adapter supplied with the camera skills repository"
+requires-python = ">=3.12"
+dependencies = ["lerobot>=0.6.1,<0.6.3", "pyorbbecsdk2==2.1.2", "numpy>=2.0,<2.3"]
+
+[tool.setuptools.packages.find]
+include = ["lerobot_camera_orbbec_rgbd*"]

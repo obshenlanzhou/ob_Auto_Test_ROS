@@ -9,3 +9,6 @@ AGENTS.md
 /auto_test_ws/build/
 /auto_test_ws/install/
 /auto_test_ws/log/
+/feedback.sqlite3
+/feedback.sqlite3-*
+/.wall-e/

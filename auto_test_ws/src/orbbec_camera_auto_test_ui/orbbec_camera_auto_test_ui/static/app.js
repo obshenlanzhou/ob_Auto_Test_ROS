@@ -148,6 +148,11 @@ const SINGLE_CAMERA_LAUNCH_FILES = {
     "gemini_330_series_sdk_json.launch",
   ],
 };
+const MULTI_CAMERA_LAUNCH_FILES = {
+  "2": ["multi_camera.launch.py", "multi_camera_synced.launch.py"],
+  "1": ["multi_camera.launch", "multi_camera_nodelet.launch", "multi_camera_synced.launch"],
+};
+const CUSTOM_STANDALONE_LAUNCH = ":custom";
 const SPECIAL_LAUNCH_CONFIGS = {
   "gemini_301_series.launch.py": [{ value: "dual_color", label: "Dual Color · 双彩色" }],
   "gemini_301_series.launch": [{ value: "dual_color", label: "Dual Color · 双彩色" }],
@@ -641,7 +646,85 @@ function addCameraRow(container, kind, camera = {}, field = {}, onRemove = () =>
   container.appendChild(row);
 }
 
-function createStandaloneField(field, value) {
+function standaloneValueControl(control) {
+  if (control?.dataset.standaloneInput === "launch_file" && control.value === CUSTOM_STANDALONE_LAUNCH) {
+    return control.closest(".standalone-field").querySelector("[data-standalone-launch-path]") || control;
+  }
+  return control;
+}
+
+function updateStandaloneLaunchPath(select) {
+  const path = select.closest(".standalone-field").querySelector("[data-standalone-launch-path]");
+  const custom = select.value === CUSTOM_STANDALONE_LAUNCH;
+  path.disabled = !custom;
+  path.required = custom && select.required;
+  path.closest("label").classList.toggle("is-hidden", !custom);
+}
+
+function renderStandaloneLaunchOptions(select, rosVersion, preferred) {
+  const path = select.closest(".standalone-field").querySelector("[data-standalone-launch-path]");
+  const value = launchFileForRosVersion(preferred, rosVersion);
+  const keepCustom = select.value === CUSTOM_STANDALONE_LAUNCH;
+  const files = [...(SINGLE_CAMERA_LAUNCH_FILES[rosVersion] || []), ...(MULTI_CAMERA_LAUNCH_FILES[rosVersion] || [])];
+  const requiredText = select.dataset.launchFilenameContains;
+  if (requiredText) {
+    const matches = file => file.split("/").pop().toLowerCase().includes(requiredText);
+    const fallback = launchFileForRosVersion(select.dataset.launchDefault, rosVersion);
+    const allowed = [...new Set([...files, fallback, value].filter(matches))];
+    select.replaceChildren(...allowed.map(file => new Option(file, file)));
+    select.value = matches(value) ? value : fallback;
+    updateStandaloneLaunchPath(select);
+    return;
+  }
+  const placeholder = select.required ? "请选择 Launch 文件" : "使用脚本默认 Launch";
+  select.replaceChildren(new Option(placeholder, ""), ...files.map(file => new Option(file, file)),
+    new Option("自定义 Launch 文件…", CUSTOM_STANDALONE_LAUNCH));
+  if ((value && !files.includes(value)) || (keepCustom && !value)) {
+    select.value = CUSTOM_STANDALONE_LAUNCH;
+    path.value = value;
+  } else {
+    select.value = value;
+    path.value = launchFileForRosVersion(path.value, rosVersion);
+  }
+  path.placeholder = launchFileForRosVersion(path.dataset.placeholder, rosVersion);
+  path.title = path.value;
+  updateStandaloneLaunchPath(select);
+}
+
+function createStandaloneLaunchField(wrapper, field, value, rosVersion) {
+  const label = document.createElement("label");
+  const select = document.createElement("select");
+  select.dataset.standaloneInput = field.name;
+  select.dataset.standaloneLaunchPicker = "";
+  if (field.launch_filename_contains) {
+    select.dataset.launchFilenameContains = field.launch_filename_contains.toLowerCase();
+    select.dataset.launchDefault = field.default;
+  }
+  select.required = Boolean(field.required);
+  select.className = "path-input";
+  label.append(createFieldLabel(field.label, field.label_en, field.required), select);
+
+  const customLabel = document.createElement("label");
+  customLabel.className = "standalone-launch-path";
+  const path = document.createElement("input");
+  path.type = "text";
+  path.className = "path-input";
+  path.dataset.standaloneLaunchPath = "";
+  path.dataset.placeholder = field.placeholder || "/path/to/camera.launch.py";
+  customLabel.append(createFieldLabel("自定义路径"), path);
+  wrapper.append(label, customLabel);
+  renderStandaloneLaunchOptions(select, rosVersion, value);
+  select.addEventListener("input", () => updateStandaloneLaunchPath(select));
+  select.addEventListener("change", () => {
+    updateStandaloneLaunchPath(select);
+    if (!path.disabled) path.focus();
+  });
+  path.addEventListener("input", () => { path.title = path.value; });
+  path.addEventListener("change", updateStandaloneConditions);
+  return wrapper;
+}
+
+function createStandaloneField(field, value, rosVersion) {
   const wrapper = document.createElement("div");
   wrapper.className = "standalone-field";
   wrapper.dataset.fieldName = field.name;
@@ -649,6 +732,9 @@ function createStandaloneField(field, value) {
   wrapper.dataset.fieldGroup = field.group;
   if (field.when) wrapper.dataset.when = JSON.stringify(field.when);
   if (field.type === "path") wrapper.classList.add("standalone-path-field", "grid-span-2");
+  if (field.name === "launch_file" && field.type === "path") {
+    return createStandaloneLaunchField(wrapper, field, value, rosVersion);
+  }
 
   if (field.type === "camera-list") {
     wrapper.classList.add("grid-span-2");
@@ -821,7 +907,7 @@ function standaloneCurrentValues() {
       );
       continue;
     }
-    const control = wrapper.querySelector("[data-standalone-input]");
+    const control = standaloneValueControl(wrapper.querySelector("[data-standalone-input]"));
     if (field.type === "flag" || field.type === "boolean") {
       values[field.name] = control.checked;
     } else if (field.type === "list") {
@@ -836,8 +922,8 @@ function standaloneCurrentValues() {
 function updateStandaloneConditions() {
   const values = {};
   for (const control of document.querySelectorAll("[data-standalone-input]")) {
-    values[control.dataset.standaloneInput] =
-      control.type === "checkbox" ? control.checked : control.value;
+    const input = standaloneValueControl(control);
+    values[control.dataset.standaloneInput] = input.type === "checkbox" ? input.checked : input.value;
   }
   for (const wrapper of document.querySelectorAll(".standalone-field[data-when]")) {
     const condition = JSON.parse(wrapper.dataset.when);
@@ -904,10 +990,15 @@ function updateStandaloneRosVersion(rosVersion) {
     driverSetup.placeholder = defaults.cameraPlaceholder || defaults.camera;
   }
   if (launchFile) {
-    launchFile.value = launchFileForRosVersion(launchFile.value, rosVersion);
-    launchFile.placeholder = launchFileForRosVersion(launchFile.placeholder, rosVersion);
+    if (launchFile.hasAttribute("data-standalone-launch-picker")) {
+      renderStandaloneLaunchOptions(launchFile, rosVersion, standaloneValueControl(launchFile).value);
+    } else {
+      launchFile.value = launchFileForRosVersion(launchFile.value, rosVersion);
+      launchFile.placeholder = launchFileForRosVersion(launchFile.placeholder, rosVersion);
+    }
   }
   for (const field of state.standaloneTest?.fields || []) {
+    if (field.launch_filename_contains) continue;
     const versionDefaults = field.defaults_by_ros_version;
     if (!versionDefaults || versionDefaults[rosVersion] === undefined) continue;
     const control = document.querySelector(
@@ -963,7 +1054,7 @@ function renderStandaloneForm(testId = "") {
   let domainAttached = false;
   for (const field of test.fields || []) {
     const group = groups[field.group] || groups.configuration;
-    const fieldNode = createStandaloneField(field, test.values?.[field.name]);
+    const fieldNode = createStandaloneField(field, test.values?.[field.name], test.values?.ros_version || "2");
     if (field.name === "ros_setup") {
       initializeRosSetupVersions(fieldNode.querySelector("[data-standalone-input]"), test.values?.ros_version || "2");
     }
@@ -1225,7 +1316,7 @@ function validateStandaloneForm() {
       continue;
     }
 
-    const control = wrapper.querySelector("[data-standalone-input]");
+    const control = standaloneValueControl(wrapper.querySelector("[data-standalone-input]"));
     const label = field.label || field.name;
     const value = field.type === "list"
       ? control.value.split("\n").map((item) => item.trim()).filter(Boolean)
@@ -1338,7 +1429,8 @@ function serverValidationIssues(error, standalone = false) {
       const wrapper = field
         ? document.querySelector(`.standalone-field[data-field-name="${field.name}"]`)
         : null;
-      target = target || wrapper?.querySelector("input, select, textarea") || wrapper;
+      target = target || standaloneValueControl(wrapper?.querySelector("[data-standalone-input]"))
+        || wrapper?.querySelector("input, select, textarea") || wrapper;
     } else {
       const match = FRAMEWORK_ERROR_FIELDS.find(([hint]) => normalized.includes(hint));
       target = STREAM_PROFILE_INPUTS.find((input) => normalized.includes(input.name))
@@ -2890,6 +2982,19 @@ function changeFrameworkMode() {
 async function loadConfig() {
   const config = await api("/api/config");
   state.config = config;
+  $("feedbackViews").hidden = !config.feedback_inbox_available;
+  updateAgentControls(config);
+  $("agentDeviceControl").hidden = !config.agent_device_control_available;
+  agentPet.positionOverlays();
+  if (config.agent_device_control_available) {
+    const openAuthorization = agentDeviceControlRequested;
+    agentDeviceControlRequested = false;
+    syncAgentDeviceControl().then(() => {
+      if (!openAuthorization) return;
+      if (agentDeviceControlEnabled === false) showAgentDeviceControlDialog();
+      else $("toggleAgentDeviceControl").focus({ preventScroll: true });
+    });
+  }
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
   $("rosVersion").value = config.ros_version || "2";
@@ -2943,6 +3048,7 @@ async function pollStatus() {
   try {
     const payload = await api(`/api/status?offset=${state.logOffset}`);
     setStatus(payload.status || "idle");
+    agentPet.updateRun(payload);
     if (payload.run_id) {
       $("runMeta").textContent = `${payload.run_id} ${payload.exit_code === null ? "" : `exit=${payload.exit_code}`}`;
       $("currentRunId").textContent = payload.run_id;
@@ -3413,220 +3519,6 @@ async function loadRuns() {
   updateRunSelectionControls();
 }
 
-function appendMarkdownInline(parent, source) {
-  const tokenPattern = /(`[^`]*`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
-  let cursor = 0;
-
-  for (const match of source.matchAll(tokenPattern)) {
-    if (match.index > cursor) {
-      parent.appendChild(document.createTextNode(source.slice(cursor, match.index)));
-    }
-
-    const token = match[0];
-    let element = null;
-    let content = "";
-    if (token.startsWith("`")) {
-      element = document.createElement("code");
-      content = token.slice(1, -1);
-    } else if (token.startsWith("**")) {
-      element = document.createElement("strong");
-      content = token.slice(2, -2);
-    } else if (token.startsWith("*")) {
-      element = document.createElement("em");
-      content = token.slice(1, -1);
-    } else {
-      const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (linkMatch && /^(https?:|mailto:)/i.test(linkMatch[2].trim())) {
-        element = document.createElement("a");
-        element.href = linkMatch[2].trim();
-        element.target = "_blank";
-        element.rel = "noopener noreferrer";
-        content = linkMatch[1];
-      }
-    }
-
-    if (element) {
-      element.textContent = content;
-      parent.appendChild(element);
-    } else {
-      parent.appendChild(document.createTextNode(token));
-    }
-    cursor = match.index + token.length;
-  }
-
-  if (cursor < source.length) {
-    parent.appendChild(document.createTextNode(source.slice(cursor)));
-  }
-}
-
-function markdownTableCells(line) {
-  let value = line.trim();
-  if (value.startsWith("|")) value = value.slice(1);
-  if (value.endsWith("|")) value = value.slice(0, -1);
-
-  const cells = [];
-  let cell = "";
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index];
-    if (character === "\\" && value[index + 1] === "|") {
-      cell += "|";
-      index += 1;
-    } else if (character === "|") {
-      cells.push(cell.trim());
-      cell = "";
-    } else {
-      cell += character;
-    }
-  }
-  cells.push(cell.trim());
-  return cells;
-}
-
-function isMarkdownTableSeparator(line) {
-  const cells = markdownTableCells(line);
-  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
-}
-
-function renderMarkdown(source) {
-  const container = document.createElement("div");
-  container.className = "markdown-body";
-  const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
-  let index = 0;
-
-  const startsBlock = (line, nextLine = "") =>
-    !line.trim() ||
-    /^#{1,6}\s+/.test(line) ||
-    /^```/.test(line.trim()) ||
-    /^\s*(?:[-+*]|\d+\.)\s+/.test(line) ||
-    /^\s*>\s?/.test(line) ||
-    /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) ||
-    (line.includes("|") && isMarkdownTableSeparator(nextLine));
-
-  while (index < lines.length) {
-    const line = lines[index];
-    if (!line.trim()) {
-      index += 1;
-      continue;
-    }
-
-    const fence = line.trim().match(/^```\s*([\w-]*)\s*$/);
-    if (fence) {
-      const codeLines = [];
-      index += 1;
-      while (index < lines.length && !/^```\s*$/.test(lines[index].trim())) {
-        codeLines.push(lines[index]);
-        index += 1;
-      }
-      if (index < lines.length) index += 1;
-      const pre = document.createElement("pre");
-      const code = document.createElement("code");
-      if (fence[1]) code.dataset.language = fence[1];
-      code.textContent = codeLines.join("\n");
-      pre.appendChild(code);
-      container.appendChild(pre);
-      continue;
-    }
-
-    const heading = line.match(/^(#{1,6})\s+(.+)$/);
-    if (heading) {
-      const element = document.createElement(`h${heading[1].length}`);
-      appendMarkdownInline(element, heading[2].replace(/\s+#+\s*$/, ""));
-      container.appendChild(element);
-      index += 1;
-      continue;
-    }
-
-    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-      container.appendChild(document.createElement("hr"));
-      index += 1;
-      continue;
-    }
-
-    if (line.includes("|") && index + 1 < lines.length && isMarkdownTableSeparator(lines[index + 1])) {
-      const headers = markdownTableCells(line);
-      const alignments = markdownTableCells(lines[index + 1]).map((cell) => {
-        if (cell.startsWith(":") && cell.endsWith(":")) return "center";
-        if (cell.endsWith(":")) return "right";
-        return "left";
-      });
-      const table = document.createElement("table");
-      const thead = document.createElement("thead");
-      const headerRow = document.createElement("tr");
-      headers.forEach((text, cellIndex) => {
-        const cell = document.createElement("th");
-        cell.style.textAlign = alignments[cellIndex] || "left";
-        appendMarkdownInline(cell, text);
-        headerRow.appendChild(cell);
-      });
-      thead.appendChild(headerRow);
-      table.appendChild(thead);
-      const tbody = document.createElement("tbody");
-      index += 2;
-      while (index < lines.length && lines[index].trim() && lines[index].includes("|")) {
-        const row = document.createElement("tr");
-        const values = markdownTableCells(lines[index]);
-        headers.forEach((_, cellIndex) => {
-          const cell = document.createElement("td");
-          cell.style.textAlign = alignments[cellIndex] || "left";
-          appendMarkdownInline(cell, values[cellIndex] || "");
-          row.appendChild(cell);
-        });
-        tbody.appendChild(row);
-        index += 1;
-      }
-      table.appendChild(tbody);
-      const wrapper = document.createElement("div");
-      wrapper.className = "markdown-table-wrap";
-      wrapper.appendChild(table);
-      container.appendChild(wrapper);
-      continue;
-    }
-
-    const listMatch = line.match(/^\s*([-+*]|\d+\.)\s+(.+)$/);
-    if (listMatch) {
-      const ordered = /\d+\./.test(listMatch[1]);
-      const list = document.createElement(ordered ? "ol" : "ul");
-      while (index < lines.length) {
-        const itemMatch = lines[index].match(/^\s*([-+*]|\d+\.)\s+(.+)$/);
-        if (!itemMatch || /\d+\./.test(itemMatch[1]) !== ordered) break;
-        const item = document.createElement("li");
-        appendMarkdownInline(item, itemMatch[2]);
-        list.appendChild(item);
-        index += 1;
-      }
-      container.appendChild(list);
-      continue;
-    }
-
-    if (/^\s*>\s?/.test(line)) {
-      const quote = document.createElement("blockquote");
-      const quoteLines = [];
-      while (index < lines.length && /^\s*>\s?/.test(lines[index])) {
-        quoteLines.push(lines[index].replace(/^\s*>\s?/, ""));
-        index += 1;
-      }
-      appendMarkdownInline(quote, quoteLines.join(" "));
-      container.appendChild(quote);
-      continue;
-    }
-
-    const paragraphLines = [line.trim()];
-    index += 1;
-    while (
-      index < lines.length &&
-      !startsBlock(lines[index], lines[index + 1] || "")
-    ) {
-      paragraphLines.push(lines[index].trim());
-      index += 1;
-    }
-    const paragraph = document.createElement("p");
-    appendMarkdownInline(paragraph, paragraphLines.join(" "));
-    container.appendChild(paragraph);
-  }
-
-  return container;
-}
-
 async function loadRunDetail(runId) {
   const payload = await api(`/api/runs/${encodeURIComponent(runId)}`);
   state.selectedRunId = runId;
@@ -3652,14 +3544,833 @@ async function loadRunDetail(runId) {
   }
 }
 
+let unmountIssueWorkspace;
+let feedbackViewVersion = 0;
+
+function closeIssueWorkspace() {
+  ++feedbackViewVersion;
+  unmountIssueWorkspace?.();
+  unmountIssueWorkspace = null;
+}
+
+async function openIssueWorkspace() {
+  closeIssueWorkspace();
+  const version = feedbackViewVersion;
+  const container = $("feedbackInbox");
+  container.textContent = "正在加载 Issue 工作台…";
+  try {
+    const { mountIssueWorkspace } = await import("/static/issue-workspace.js");
+    if (version !== feedbackViewVersion) return;
+    container.replaceChildren();
+    unmountIssueWorkspace = mountIssueWorkspace(container);
+  } catch (error) {
+    if (version === feedbackViewVersion) container.textContent = `工作台加载失败，请重新打开。 ${error.message}`;
+  }
+}
+
+function feedbackSelectedRun() {
+  const active = state.currentSnapshot;
+  return state.selectedRunId || (ACTIVE_RUN_STATUSES.has(active?.status) ? active.run_id : "");
+}
+
+function showFeedbackView(showInbox) {
+  $("feedbackInbox").hidden = !showInbox;
+  $("feedbackFormView").hidden = showInbox;
+  $("feedbackExternal").hidden = showInbox;
+  $("issueWorkspaceLink").hidden = !showInbox;
+  $("showFeedbackInbox").setAttribute("aria-pressed", String(showInbox));
+  $("showFeedbackForm").setAttribute("aria-pressed", String(!showInbox));
+  const frame = $("feedbackFrame");
+  if (showInbox) {
+    frame.contentWindow?.postMessage("orbbec-feedback-hidden", window.location.origin);
+    openIssueWorkspace();
+  } else {
+    closeIssueWorkspace();
+    if (!frame.hasAttribute("src")) frame.src = $("feedbackExternal").href;
+    else frame.contentWindow?.postMessage("orbbec-feedback-opened", window.location.origin);
+  }
+}
+
+const AGENT_DEVICE_CONTROL_PATH = "/api/agent/device-control";
+const agentDeviceControlFromChat = (() => {
+  const url = new URL(location.href);
+  if (url.searchParams.get("wall-e-control") !== "1") return false;
+  url.searchParams.delete("wall-e-control");
+  history.replaceState(history.state, "", url);
+  return true;
+})();
+let agentDeviceControlRequested = agentDeviceControlFromChat;
+let agentDeviceControlEnabled = null;
+let agentDeviceControlBusy = false;
+let agentDeviceControlDefaultAddress = "";
+let agentDeviceControlAddressRequest;
+
+function setAgentDeviceControlStatus(message, error = false) {
+  const status = $("agentDeviceControlStatus");
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function setAgentDeviceControlDialogStatus(message, error = false) {
+  const status = $("agentDeviceControlDialogStatus");
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function cancelAgentDeviceControlAddressLookup() {
+  if (!agentDeviceControlAddressRequest) return;
+  agentDeviceControlAddressRequest.abort();
+  agentDeviceControlAddressRequest = undefined;
+  $("detectAgentDeviceControlAddress").disabled = false;
+  setAgentDeviceControlDialogStatus("");
+}
+
+async function detectAgentDeviceControlAddress() {
+  const dialog = $("agentDeviceControlDialog");
+  if (!dialog.open || agentDeviceControlBusy || agentDeviceControlAddressRequest) return;
+  const button = $("detectAgentDeviceControlAddress");
+  const field = $("agentDeviceControlAddress");
+  const originalAddress = field.value;
+  const controller = new AbortController();
+  agentDeviceControlAddressRequest = controller;
+  button.disabled = true;
+  setAgentDeviceControlDialogStatus("正在获取 SSH 地址…");
+  try {
+    const { address } = await api(`${AGENT_DEVICE_CONTROL_PATH}/address`, { cache: "no-store", signal: controller.signal });
+    if (!dialog.open || controller.signal.aborted) return;
+    if (field.value !== originalAddress) {
+      setAgentDeviceControlDialogStatus("");
+      return;
+    }
+    if (typeof address !== "string" || !address.trim()) throw new Error("SSH 地址为空。");
+    field.value = address.trim();
+    setAgentDeviceControlDialogStatus("已获取 SSH 地址。");
+  } catch (_) {
+    if (dialog.open && !controller.signal.aborted) {
+      setAgentDeviceControlDialogStatus("无法自动获取 SSH 地址，请手动输入。", true);
+    }
+  } finally {
+    if (agentDeviceControlAddressRequest === controller) {
+      agentDeviceControlAddressRequest = undefined;
+      button.disabled = false;
+    }
+  }
+}
+
+function showAgentDeviceControlDialog() {
+  const dialog = $("agentDeviceControlDialog");
+  if (dialog.open) return;
+  cancelAgentDeviceControlAddressLookup();
+  const address = $("agentDeviceControlAddress");
+  const password = $("agentDeviceControlPassword");
+  address.value = agentDeviceControlDefaultAddress;
+  password.value = "";
+  setAgentDeviceControlDialogStatus("");
+  dialog.showModal();
+  (address.value ? password : address).focus();
+}
+
+function closeAgentDeviceControlDialog() {
+  cancelAgentDeviceControlAddressLookup();
+  $("agentDeviceControlPassword").value = "";
+  $("agentDeviceControlDialog").close();
+}
+
+function clearAgentDeviceControlLink() {
+  const link = $("openAgentDeviceControlChat");
+  link.hidden = true;
+  link.removeAttribute("href");
+}
+
+function showAgentDeviceControlLink(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch (_) {
+    return false;
+  }
+  const code = /^#wall-e-control=([A-Za-z0-9_-]{43})$/.exec(url.hash)?.[1];
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/wall-e" || url.search || !code) return false;
+  const link = $("openAgentDeviceControlChat");
+  link.href = url.href;
+  link.hidden = false;
+  if (agentDeviceControlFromChat && window.opener) {
+    window.opener.postMessage({ type: "orbbec-wall-e-control-authorized", code }, url.origin);
+  }
+  return true;
+}
+
+async function syncAgentDeviceControl(payload) {
+  if (agentDeviceControlBusy) return;
+  cancelAgentDeviceControlAddressLookup();
+  agentDeviceControlBusy = true;
+  const button = $("toggleAgentDeviceControl");
+  const dialog = $("agentDeviceControlDialog");
+  const inputs = [$("agentDeviceControlAddress"), $("agentDeviceControlPassword"), $("submitAgentDeviceControl"),
+    $("detectAgentDeviceControlAddress")];
+  const changing = payload !== undefined;
+  const authorizing = Boolean(payload?.enabled);
+  button.disabled = true;
+  for (const input of inputs) input.disabled = true;
+  if (changing) clearAgentDeviceControlLink();
+  if (authorizing) setAgentDeviceControlDialogStatus("正在验证 SSH 登录…");
+  setAgentDeviceControlStatus(changing ? (authorizing ? "正在开启授权…" : "正在停止控制…") : "正在读取授权状态…");
+  try {
+    const options = changing ? { method: "POST", body: JSON.stringify(payload) } : { cache: "no-store" };
+    const result = await api(AGENT_DEVICE_CONTROL_PATH, options);
+    if (typeof result.enabled !== "boolean") throw new Error("无法确认本机控制状态。");
+    agentDeviceControlEnabled = result.enabled;
+    if (!changing) agentDeviceControlDefaultAddress = typeof result.address === "string" ? result.address : "";
+    if (authorizing && !result.enabled) throw new Error("服务器未开启本机控制。");
+    if (authorizing) closeAgentDeviceControlDialog();
+    if (authorizing && !showAgentDeviceControlLink(result.chat_url)) {
+      setAgentDeviceControlStatus("本机已授权，暂时未获得有效的 HTTPS 对话链接。", true);
+    } else {
+      setAgentDeviceControlStatus(result.enabled ? "本机控制已授权。" : changing ? "已停止本机控制。" : "");
+    }
+  } catch (error) {
+    agentDeviceControlEnabled = null;
+    const message = error.message && !(payload?.password && error.message.includes(payload.password)) ? error.message
+      : "无法更新本机控制状态。";
+    if (authorizing && dialog.open) {
+      setAgentDeviceControlStatus("");
+      setAgentDeviceControlDialogStatus(message, true);
+    } else {
+      setAgentDeviceControlStatus(message, true);
+    }
+  } finally {
+    agentDeviceControlBusy = false;
+    for (const input of inputs) input.disabled = false;
+    button.textContent = agentDeviceControlEnabled === null ? "检查控制状态"
+      : agentDeviceControlEnabled ? "停止 WALL-E 控制" : "允许 WALL-E 控制本机";
+    if (agentDeviceControlEnabled === false) button.setAttribute("aria-haspopup", "dialog");
+    else button.removeAttribute("aria-haspopup");
+    button.disabled = false;
+    if (authorizing && dialog.open) $("agentDeviceControlPassword").focus();
+  }
+}
+
+const AGENT_CONVERSATIONS_PATH = "/api/agent/conversations";
+const AGENT_CONVERSATION_STORAGE_KEY = "orbbec-agent-conversation";
+const AGENT_REPLY_POLL_INTERVAL = 1800;
+const AGENT_REPLY_POLL_LIMIT = 4 * 60 * 1000;
+const AGENT_SCROLL_THRESHOLD = 48;
+const AGENT_RENDER_INTERVAL = 80;
+let agentPet;
+let agentAvailable = false;
+let agentPortalUrl = "";
+let agentConversationId = "";
+let agentConversationsReady = false;
+let agentLoadingConversation = false;
+let agentSendingMessage = false;
+let agentAwaitingReply = false;
+let agentReplyPoll = null;
+let agentReplyPollTimer;
+let agentReplyPollDeadline;
+let agentDeliveryPoll = false;
+let agentShowingCachedHistory = false;
+let agentSavedScrollTop = 0;
+let agentClosedAtLatest = true;
+let agentReplyToReveal = null;
+let agentCoveredElements = [];
+
+function isAgentFullscreen() {
+  return $("agentWidget").classList.contains("is-chat-fullscreen");
+}
+
+function setAgentFullscreen(fullscreen) {
+  const widget = $("agentWidget");
+  const panel = $("agentPanel");
+  if (panel.hidden || fullscreen === isAgentFullscreen()) return;
+
+  const messages = $("agentMessages");
+  const atLatest = isAgentNearLatest();
+  const viewportTop = messages.getBoundingClientRect().top;
+  const anchor = !atLatest && Array.from(messages.querySelectorAll(
+    ".agent-message-user, .agent-message-answer > .markdown-body > *, .agent-message-answer > pre, .agent-typing:not([hidden])"
+  )).find(block => block.getBoundingClientRect().bottom > viewportTop);
+  const offset = anchor ? anchor.getBoundingClientRect().top - viewportTop : 0;
+  const previousScroll = messages.scrollTop;
+  agentPet.closeActions(false);
+
+  widget.classList.toggle("is-chat-fullscreen", fullscreen);
+  const toggle = $("toggleAgentFullscreen");
+  toggle.textContent = fullscreen ? "退出全屏" : "全屏";
+  toggle.setAttribute("aria-pressed", String(fullscreen));
+  const actions = $("agentPetActions");
+  if (fullscreen) {
+    panel.setAttribute("aria-modal", "true");
+    panel.append(actions);
+    agentCoveredElements = Array.from(widget.parentElement.children).filter(element => element !== widget && !element.inert);
+    for (const element of agentCoveredElements) element.inert = true;
+  } else {
+    panel.removeAttribute("aria-modal");
+    widget.append(actions);
+    for (const element of agentCoveredElements) element.inert = false;
+    agentCoveredElements = [];
+  }
+  agentPet.positionOverlays();
+  if (atLatest) {
+    scrollAgentMessages();
+  } else if (anchor) {
+    const bounds = anchor.getBoundingClientRect();
+    messages.scrollTop += bounds.top - messages.getBoundingClientRect().top - Math.max(offset, 1 - bounds.height);
+  } else {
+    messages.scrollTop = previousScroll;
+  }
+  updateAgentJumpButton();
+  if (!panel.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+}
+
+function updateAgentControls(config) {
+  agentAvailable = config.agent_available;
+  agentPortalUrl = agentAvailable ? "" : config.agent_portal_url || "";
+  const trigger = $("openAgent");
+  trigger.title = agentPortalUrl ? "在新标签页打开 WALL-E 客户聊天" : "打开测试助手";
+  trigger.setAttribute("aria-label", trigger.title);
+  if (agentPortalUrl) {
+    trigger.removeAttribute("aria-controls");
+    trigger.removeAttribute("aria-expanded");
+    trigger.removeAttribute("aria-haspopup");
+  } else {
+    trigger.setAttribute("aria-controls", "agentPanel");
+    trigger.setAttribute("aria-expanded", String(!$("agentPanel").hidden));
+    trigger.setAttribute("aria-haspopup", "dialog");
+  }
+  agentPet.configure(config.agent_pet_available);
+  updateAgentConversationControls();
+  setAgentStatus(agentAvailable ? "" : config.agent_setup_hint || "请在已配置测试助手的电脑上打开本机页面。");
+  $("agentContext").hidden = !agentAvailable || !config.feedback_inbox_available;
+  if (!$("agentPanel").hidden) {
+    if (!$("agentContext").hidden) loadAgentFeedback();
+    if (!agentConversationsReady) loadAgentConversations();
+  }
+}
+
+function updateAgentConversationControls() {
+  $("agentQuestion").disabled = !agentAvailable;
+  $("toggleAgentHistory").disabled = !agentAvailable || agentSendingMessage;
+  $("resetAgent").disabled = !agentAvailable || !agentConversationId || agentLoadingConversation || agentSendingMessage;
+  $("submitAgent").disabled = !agentAvailable || !agentConversationsReady
+    || agentLoadingConversation || agentSendingMessage || agentAwaitingReply;
+}
+
+function showAgent(open) {
+  const messages = $("agentMessages");
+  const control = $("agentDeviceControl");
+  if (!open) {
+    setAgentFullscreen(false);
+    agentSavedScrollTop = messages.scrollTop;
+    agentClosedAtLatest = isAgentNearLatest();
+    showAgentHistory(false);
+    stopAgentReplyPolling();
+    $("openAgent").after(control);
+  } else {
+    $("agentQuestion").parentElement.before(control);
+    for (const property of ["left", "top", "maxWidth", "maxHeight"]) control.style[property] = "";
+  }
+  $("agentPanel").hidden = !open;
+  $("openAgent").setAttribute("aria-expanded", String(open));
+  if (!open) {
+    agentPet.closeActions(false);
+    agentPet.positionOverlays();
+    $("openAgent").focus({ preventScroll: true });
+    return;
+  }
+  agentPet.positionOverlays();
+  if (!$("agentContext").hidden) loadAgentFeedback();
+  if (agentReplyToReveal) {
+    revealAgentReply(agentReplyToReveal);
+    agentReplyToReveal = null;
+  } else if (agentClosedAtLatest) {
+    scrollAgentMessages();
+  } else {
+    messages.scrollTop = agentSavedScrollTop;
+    updateAgentJumpButton();
+  }
+  ($("agentQuestion").disabled ? $("closeAgent") : $("agentQuestion")).focus({ preventScroll: true });
+  if (!agentConversationsReady) loadAgentConversations();
+  if (agentAwaitingReply) watchAgentReply();
+  else refreshAgentDeliveries();
+}
+
+function updateAgentFeedbackSelection() {
+  const select = $("agentFeedback");
+  $("agentContextLabel").textContent = select.value ? select.selectedOptions[0].textContent : "关联反馈";
+  $("clearAgentFeedback").hidden = !select.value;
+}
+
+async function loadAgentFeedback() {
+  const select = $("agentFeedback");
+  const refresh = $("refreshAgentFeedback");
+  const note = $("agentFeedbackNote");
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  try {
+    const { entries } = await api("/api/feedback/inbox");
+    const previous = select.value;
+    select.replaceChildren(new Option("不关联反馈", ""));
+    for (const entry of entries) {
+      select.add(new Option(`#${entry.id} · ${entry.title}`, entry.id));
+    }
+    select.value = entries.some(entry => String(entry.id) === previous) ? previous : "";
+    updateAgentFeedbackSelection();
+    select.disabled = entries.length === 0;
+    note.textContent = entries.length
+      ? "所选反馈的描述、任务和报告将随问题发送给模型服务。"
+      : "暂无反馈可供关联。";
+  } catch (error) {
+    note.textContent = error.message || "读取反馈列表失败。";
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+function isAgentNearLatest() {
+  const viewport = $("agentMessages");
+  return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= AGENT_SCROLL_THRESHOLD;
+}
+
+function updateAgentJumpButton() {
+  if (!$("agentPanel").hidden) $("agentJumpLatest").hidden = isAgentNearLatest();
+}
+
+function scrollAgentMessages() {
+  const messages = $("agentMessages");
+  messages.scrollTop = messages.scrollHeight;
+  updateAgentJumpButton();
+}
+
+function revealAgentReply(reply) {
+  const viewport = $("agentMessages");
+  const { paddingTop, paddingBottom } = getComputedStyle(viewport);
+  const inset = Number.parseFloat(paddingTop);
+  const visibleHeight = viewport.clientHeight - inset - Number.parseFloat(paddingBottom);
+  if (reply.offsetHeight <= visibleHeight) {
+    scrollAgentMessages();
+    return;
+  }
+  viewport.scrollTop += reply.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop - inset;
+  updateAgentJumpButton();
+}
+
+function setAgentStatus(message, error = false) {
+  const status = $("agentStatus");
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function rememberAgentConversation(id) {
+  agentConversationId = id;
+  try {
+    localStorage.setItem(AGENT_CONVERSATION_STORAGE_KEY, id);
+  } catch (_) {}
+}
+
+function showAgentHistory(open) {
+  $("agentHistoryPanel").hidden = !open;
+  $("toggleAgentHistory").setAttribute("aria-expanded", String(open));
+}
+
+async function readAgentConversation(id, options) {
+  const { conversation } = await api(`${AGENT_CONVERSATIONS_PATH}/${encodeURIComponent(id)}`, options);
+  return conversation;
+}
+
+function renderAgentConversationList(conversations) {
+  const items = document.createDocumentFragment();
+  for (const conversation of conversations) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-current", String(conversation.id === agentConversationId));
+    const label = document.createElement("span");
+    label.textContent = label.title = conversation.title || "新对话";
+    const updated = document.createElement("time");
+    updated.dateTime = conversation.updated_at;
+    updated.textContent = new Date(conversation.updated_at).toLocaleString("zh-CN", { hour12: false });
+    button.append(label, updated);
+    button.addEventListener("click", () => openAgentConversation(conversation.id));
+    items.append(button);
+  }
+  $("agentConversationList").replaceChildren(items);
+  $("agentHistoryStatus").textContent = conversations.length ? "" : "暂无历史对话。";
+}
+
+async function loadAgentConversations() {
+  if (!agentAvailable || agentLoadingConversation || agentSendingMessage) return;
+  agentLoadingConversation = true;
+  updateAgentConversationControls();
+  const restoring = !agentConversationsReady;
+  if (restoring) setAgentStatus("正在恢复对话…");
+  $("agentHistoryStatus").textContent = "正在读取历史对话…";
+  try {
+    const { conversations } = await api(AGENT_CONVERSATIONS_PATH);
+    if (restoring) {
+      let preferredId = null;
+      try {
+        preferredId = localStorage.getItem(AGENT_CONVERSATION_STORAGE_KEY);
+      } catch (_) {}
+      const preferred = conversations.find(item => item.id === preferredId);
+      const initial = preferredId === "" ? null : (preferred || conversations[0]);
+      if (initial) displayAgentConversation(await readAgentConversation(initial.id));
+      else {
+        rememberAgentConversation("");
+        setAgentStatus("");
+      }
+      agentConversationsReady = true;
+    }
+    renderAgentConversationList(conversations);
+  } catch (error) {
+    $("agentHistoryStatus").textContent = error.message || "读取历史对话失败。";
+    if (restoring) setAgentStatus("暂时无法恢复对话，请打开历史重试。", true);
+  } finally {
+    agentLoadingConversation = false;
+    updateAgentConversationControls();
+  }
+}
+
+function clearAgentComposer() {
+  $("agentContextPicker").open = false;
+  $("agentFeedback").value = "";
+  updateAgentFeedbackSelection();
+  $("agentQuestion").value = "";
+}
+
+async function openAgentConversation(id) {
+  if (agentLoadingConversation || agentSendingMessage) return;
+  agentLoadingConversation = true;
+  updateAgentConversationControls();
+  $("agentHistoryStatus").textContent = "正在打开对话…";
+  try {
+    const conversation = await readAgentConversation(id);
+    if (id !== agentConversationId) clearAgentComposer();
+    displayAgentConversation(conversation);
+    showAgentHistory(false);
+    if (!$("agentPanel").hidden) $("agentQuestion").focus({ preventScroll: true });
+  } catch (error) {
+    $("agentHistoryStatus").textContent = error.message || "打开对话失败。";
+  } finally {
+    agentLoadingConversation = false;
+    updateAgentConversationControls();
+  }
+}
+
+function createAgentUserMessage(message, feedbackLabel) {
+  const bubble = document.createElement("article");
+  bubble.className = "agent-message-user";
+  bubble.setAttribute("aria-label", "你的消息");
+  bubble.textContent = message;
+  if (feedbackLabel) {
+    const context = document.createElement("small");
+    context.textContent = feedbackLabel;
+    bubble.append(context);
+  }
+  return bubble;
+}
+
+function createAgentAnswer() {
+  const answer = document.createElement("article");
+  answer.className = "agent-message-answer";
+  answer.setAttribute("aria-label", "测试助手的回复");
+  return answer;
+}
+
+function displayAgentConversation(conversation) {
+  rememberAgentConversation(conversation.id);
+  agentReplyToReveal = null;
+  const transcript = document.createDocumentFragment();
+  for (const message of conversation.messages) {
+    if (message.role === "user") {
+      transcript.append(createAgentUserMessage(message.content, message.feedback_label));
+    } else if (message.role === "assistant") {
+      const answer = createAgentAnswer();
+      answer.append(feedbackReportPreview(message.content));
+      transcript.append(answer);
+    }
+  }
+  $("agentWelcome").hidden = conversation.messages.length > 0 || conversation.busy;
+  $("agentTranscript").replaceChildren(transcript);
+  const wasAwaitingReply = agentAwaitingReply;
+  agentAwaitingReply = conversation.busy;
+  agentShowingCachedHistory = Boolean(conversation.gateway_offline);
+  if (agentAwaitingReply) agentPet.setReplyState("waiting");
+  else if (wasAwaitingReply) agentPet.setReplyState("idle");
+  $("agentTyping").hidden = !agentAwaitingReply;
+  setAgentStatus(agentAwaitingReply ? "正在等待上一条回复…"
+    : agentShowingCachedHistory ? "Gateway 暂未连接，正在显示本机保存的对话。" : "");
+  if ($("agentPanel").hidden) agentClosedAtLatest = true;
+  else scrollAgentMessages();
+  updateAgentConversationControls();
+  watchAgentReply();
+}
+
+function stopAgentReplyPolling() {
+  clearTimeout(agentReplyPollTimer);
+  clearTimeout(agentReplyPollDeadline);
+  agentReplyPoll?.abort();
+  agentReplyPoll = null;
+}
+
+async function refreshAgentDeliveries() {
+  // Heartbeat and scheduled jobs can finish while the pet is closed or the UI is offline.
+  const id = agentConversationId;
+  const idle = () => id && id === agentConversationId && !document.hidden && !$("agentPanel").hidden
+    && !agentSendingMessage && !agentLoadingConversation && !agentAwaitingReply;
+  if (agentDeliveryPoll || !idle()) return;
+  const rowCount = $("agentTranscript").childElementCount;
+  agentDeliveryPoll = true;
+  try {
+    const conversation = await readAgentConversation(id);
+    if (!idle() || conversation.gateway_offline || rowCount !== $("agentTranscript").childElementCount) return;
+    if (!conversation.busy && !agentShowingCachedHistory && conversation.messages.length <= rowCount) return;
+    const follow = isAgentNearLatest();
+    const scrollTop = $("agentMessages").scrollTop;
+    displayAgentConversation(conversation);
+    if (!follow) $("agentMessages").scrollTop = scrollTop;
+    if (!conversation.busy) agentPet.setReplyState("review");
+  } catch (_) {
+    // Keep the existing transcript visible until the gateway is back online.
+  } finally {
+    agentDeliveryPoll = false;
+  }
+}
+
+function watchAgentReply() {
+  stopAgentReplyPolling();
+  if (!agentConversationId || !agentAwaitingReply || $("agentPanel").hidden) return;
+  const id = agentConversationId;
+  const controller = new AbortController();
+  agentReplyPoll = controller;
+  agentReplyPollDeadline = setTimeout(() => {
+    stopAgentReplyPolling();
+    setAgentStatus("暂时无法确认回复状态，请从历史重新打开此对话。", true);
+  }, AGENT_REPLY_POLL_LIMIT);
+  const poll = async () => {
+    try {
+      const conversation = await readAgentConversation(id, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!conversation.busy) {
+        const completed = conversation.messages.length > $("agentTranscript").childElementCount;
+        displayAgentConversation(conversation);
+        agentPet.setReplyState(completed ? "review" : "failed");
+        if (!completed) setAgentStatus("上一条回复没有完成，请重新发送。", true);
+        return;
+      }
+    } catch (_) {
+      if (controller.signal.aborted) return;
+    }
+    agentReplyPollTimer = setTimeout(poll, AGENT_REPLY_POLL_INTERVAL);
+  };
+  agentReplyPollTimer = setTimeout(poll, AGENT_REPLY_POLL_INTERVAL);
+}
+
+function resetAgentConversation() {
+  displayAgentConversation({ id: "", messages: [], busy: false });
+  showAgentHistory(false);
+  clearAgentComposer();
+  $("agentQuestion").focus({ preventScroll: true });
+}
+
+async function submitAgentAnalysis(event) {
+  event.preventDefault();
+  if ($("submitAgent").disabled) return;
+  const input = $("agentQuestion");
+  const select = $("agentFeedback");
+  const draft = input.value;
+  const question = draft.trim();
+  const feedbackId = $("agentContext").hidden ? "" : select.value;
+  $("agentContextPicker").open = false;
+  if (!question && !feedbackId) {
+    setAgentStatus("请输入问题或选择一条反馈。", true);
+    input.focus({ preventScroll: true });
+    return;
+  }
+  const message = question || "请分析这条反馈并建议后续处理步骤。";
+  const bubble = createAgentUserMessage(message, feedbackId ? select.selectedOptions[0].textContent : "");
+  const transcript = $("agentTranscript");
+  const previousMessageCount = transcript.childElementCount;
+  const typing = $("agentTyping");
+  transcript.append(bubble);
+  $("agentWelcome").hidden = true;
+  typing.hidden = false;
+  input.value = "";
+  input.focus({ preventScroll: true });
+  agentSendingMessage = true;
+  updateAgentConversationControls();
+  showAgentHistory(false);
+  setAgentStatus("");
+  scrollAgentMessages();
+  agentPet.setReplyState("waiting");
+  const answer = createAgentAnswer();
+  answer.setAttribute("aria-busy", "true");
+  let answerText = "";
+  let renderedText = "";
+  let renderTimer = null;
+  const renderAnswer = () => {
+    renderTimer = null;
+    if (!answerText.trim() || answerText === renderedText) return;
+    const closed = $("agentPanel").hidden;
+    const followReply = closed ? agentClosedAtLatest : isAgentNearLatest();
+    answer.replaceChildren(feedbackReportPreview(answerText));
+    renderedText = answerText;
+    if (!answer.isConnected) {
+      typing.hidden = true;
+      transcript.append(answer);
+    }
+    if (followReply) {
+      if (closed) agentReplyToReveal = answer;
+      else scrollAgentMessages();
+    }
+    updateAgentJumpButton();
+  };
+  try {
+    if (!agentConversationId) {
+      const { conversation } = await api(AGENT_CONVERSATIONS_PATH, { method: "POST", body: "{}" });
+      rememberAgentConversation(conversation.id);
+    }
+    const truncated = await streamAgentReply({
+      question: message,
+      feedback_id: feedbackId ? Number(feedbackId) : null,
+      conversation_id: agentConversationId,
+    }, (delta) => {
+      answerText += delta;
+      if (!answer.isConnected) renderAnswer();
+      else if (renderTimer === null) renderTimer = setTimeout(renderAnswer, AGENT_RENDER_INTERVAL);
+    });
+    answerText = answerText.trim();
+    if (!answerText) throw new Error("没有收到可显示的回复，请重新发送。");
+    clearTimeout(renderTimer);
+    renderAnswer();
+    answer.removeAttribute("aria-busy");
+    agentPet.setReplyState("review");
+    if (truncated) setAgentStatus("回答达到长度上限，可以发送消息请助手继续。");
+  } catch (error) {
+    clearTimeout(renderTimer);
+    bubble.remove();
+    answer.remove();
+    if (agentReplyToReveal === answer) agentReplyToReveal = null;
+    $("agentContextPicker").open = false;
+    if (error.mayHaveSaved && agentConversationId) {
+      const saved = await readAgentConversation(agentConversationId).catch(() => null);
+      if (saved && (saved.busy || saved.messages.length > previousMessageCount)) {
+        displayAgentConversation(saved);
+        if (saved.busy && !input.value) input.value = draft;
+        if (!saved.busy) agentPet.setReplyState("review");
+        return;
+      }
+    }
+    if (!input.value) input.value = draft;
+    agentPet.setReplyState("failed");
+    $("agentWelcome").hidden = transcript.childElementCount > 0;
+    setAgentStatus(error.message || "回复失败，请重新发送。", true);
+  } finally {
+    clearTimeout(renderTimer);
+    typing.hidden = !agentAwaitingReply;
+    agentSendingMessage = false;
+    updateAgentConversationControls();
+    updateAgentJumpButton();
+  }
+}
+
 async function init() {
   initTheme();
+  agentPet = mountAgentPet({ dock: $("agentDeviceControl") });
   setStatus("idle");
   const initialWorkspace =
     new URLSearchParams(window.location.search).get("workspace") === "standalone"
       ? "standalone"
       : "framework";
   switchWorkspace(initialWorkspace, false);
+  $("toggleAgentDeviceControl").addEventListener("click", () => {
+    if (agentDeviceControlBusy) return;
+    if (agentDeviceControlEnabled === false) showAgentDeviceControlDialog();
+    else syncAgentDeviceControl(agentDeviceControlEnabled ? { enabled: false } : undefined);
+  });
+  $("detectAgentDeviceControlAddress").addEventListener("click", detectAgentDeviceControlAddress);
+  $("agentDeviceControlAddress").addEventListener("input", cancelAgentDeviceControlAddressLookup);
+  $("agentDeviceControlForm").addEventListener("submit", event => {
+    event.preventDefault();
+    if (agentDeviceControlBusy) return;
+    const addressInput = $("agentDeviceControlAddress");
+    const passwordInput = $("agentDeviceControlPassword");
+    const payload = { enabled: true, address: addressInput.value.trim(), password: passwordInput.value };
+    passwordInput.value = "";
+    if (!payload.address) {
+      setAgentDeviceControlDialogStatus("请输入 SSH 地址。", true);
+      addressInput.focus();
+    } else if (payload.password) {
+      syncAgentDeviceControl(payload);
+    }
+  });
+  $("closeAgentDeviceControl").addEventListener("click", closeAgentDeviceControlDialog);
+  $("agentDeviceControlDialog").addEventListener("cancel", () => {
+    cancelAgentDeviceControlAddressLookup();
+    $("agentDeviceControlPassword").value = "";
+  });
+  $("agentDeviceControlDialog").addEventListener("close", () => {
+    if (!$("agentDeviceControlDialog").open) {
+      cancelAgentDeviceControlAddressLookup();
+      $("agentDeviceControlForm").reset();
+    }
+  });
+  for (const event of ["click", "auxclick"]) {
+    $("openAgentDeviceControlChat").addEventListener(event, click => {
+      if (click.button <= 1) setTimeout(clearAgentDeviceControlLink, 0);
+    });
+  }
+  $("openAgent").addEventListener("click", (event) => {
+    if (!agentPet.acceptClick(event)) return;
+    if (agentPortalUrl) window.open(agentPortalUrl, "_blank", "noopener,noreferrer");
+    else showAgent($("agentPanel").hidden);
+  });
+  $("closeAgent").addEventListener("click", () => showAgent(false));
+  $("toggleAgentFullscreen").addEventListener("click", () => setAgentFullscreen(!isAgentFullscreen()));
+  $("toggleAgentHistory").addEventListener("click", () => {
+    const open = $("agentHistoryPanel").hidden;
+    showAgentHistory(open);
+    if (open) loadAgentConversations();
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!$("agentHistoryPanel").hidden && !$("agentHistoryPanel").contains(event.target)
+        && !$("toggleAgentHistory").contains(event.target)) showAgentHistory(false);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden || $("agentDeviceControlDialog").open) return;
+    if (!isAgentFullscreen() && !$("agentWidget").contains(event.target)) return;
+    event.preventDefault();
+    if (!$("agentHistoryPanel").hidden) {
+      showAgentHistory(false);
+      $("toggleAgentHistory").focus({ preventScroll: true });
+    } else if ($("agentContextPicker").open) {
+      $("agentContextPicker").open = false;
+      $("agentContextSummary").focus({ preventScroll: true });
+    } else if (isAgentFullscreen()) {
+      setAgentFullscreen(false);
+    } else {
+      showAgent(false);
+    }
+  });
+  $("resetAgent").addEventListener("click", resetAgentConversation);
+  $("agentForm").addEventListener("submit", submitAgentAnalysis);
+  $("agentQuestion").addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      if (!$("submitAgent").disabled) $("agentForm").requestSubmit();
+    }
+  });
+  $("agentFeedback").addEventListener("change", updateAgentFeedbackSelection);
+  $("clearAgentFeedback").addEventListener("click", () => {
+    $("agentFeedback").value = "";
+    updateAgentFeedbackSelection();
+    $("agentContextSummary").focus({ preventScroll: true });
+  });
+  $("refreshAgentFeedback").addEventListener("click", loadAgentFeedback);
+  $("agentJumpLatest").addEventListener("click", () => {
+    scrollAgentMessages();
+    $("agentMessages").focus({ preventScroll: true });
+  });
+  $("agentMessages").addEventListener("scroll", updateAgentJumpButton);
+  new ResizeObserver(updateAgentJumpButton).observe($("agentMessages"));
   $("runForm").addEventListener("submit", startRun);
   $("standaloneForm").addEventListener("submit", startStandaloneRun);
   $("runForm").addEventListener("input", (event) => {
@@ -3683,9 +4394,14 @@ async function init() {
   $("showDevices").addEventListener("click", showDeviceInfo);
   $("refreshDevices").addEventListener("click", refreshDevices);
   $("showFeedback").addEventListener("click", () => {
-    const frame = $("feedbackFrame");
-    if (!frame.hasAttribute("src")) frame.src = $("feedbackExternal").href;
     $("feedbackDialog").showModal();
+    showFeedbackView(!$("feedbackInbox").hidden);
+  });
+  $("showFeedbackForm").addEventListener("click", () => showFeedbackView(false));
+  $("showFeedbackInbox").addEventListener("click", () => showFeedbackView(true));
+  $("feedbackDialog").addEventListener("close", () => {
+    $("feedbackFrame").contentWindow?.postMessage("orbbec-feedback-hidden", window.location.origin);
+    closeIssueWorkspace();
   });
   $("showToolUpdate").addEventListener("click", () => {
     $("toolUpdateDialog").showModal();
@@ -3800,6 +4516,7 @@ async function init() {
   await loadRuns();
   await pollStatus();
   state.polling = setInterval(pollStatus, 1000);
+  setInterval(refreshAgentDeliveries, 30000);
 }
 
 init().catch((error) => {

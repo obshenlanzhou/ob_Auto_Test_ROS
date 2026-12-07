@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "scope": "Pinned camera-interface references; API hash match alone does not prove hardware support or complete package dependency installation",
+  "backends": [
+    {
+      "id": "upstream_opencv",
+      "repository": "huggingface/lerobot",
+      "commit": "7e241bd630a3719a56157a497ce5d08f244784f1",
+      "framework_version": "0.6.1",
+      "version_kind": "release",
+      "reference_root": "upstream/LeRobot-v0.6.1",
+      "checks": [
+        {
+          "distribution_path": "lerobot/cameras/camera.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/camera.py",
+          "sha256": "75e10b3203bcaef522a1c4e4ba479daf5e78c3d7503e96691396215a16c2a718"
+        },
+        {
+          "distribution_path": "lerobot/cameras/configs.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/configs.py",
+          "sha256": "0d6b155f6edf76cef332898e6c815c225c855dfb24db8c7afc48201329ba8acb"
+        },
+        {
+          "distribution_path": "lerobot/cameras/utils.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/utils.py",
+          "sha256": "f3918b33757f3708709beb651a77e855291d7f20b6a9be425addb076cf2491f8"
+        },
+        {
+          "distribution_path": "lerobot/utils/import_utils.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/utils/import_utils.py",
+          "sha256": "d43f525aa72a3eb1e4bc6a98483496c1c8a33a08e30d6dc10fcd7c425aa6e3ca"
+        },
+        {
+          "distribution_path": "lerobot/cameras/opencv/camera_opencv.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/opencv/camera_opencv.py",
+          "sha256": "5a89d7e04438b441900a11b7ff5a4fb654d5a81504cb9b42464ec012c56d1046"
+        },
+        {
+          "distribution_path": "lerobot/cameras/opencv/configuration_opencv.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/opencv/configuration_opencv.py",
+          "sha256": "2cedce42433f44333b12e21af71efb9efb52e88df7589a5363fb9a632d264dfe"
+        }
+      ],
+      "depth_protocol": false,
+      "hardware_status": "not_verified",
+      "implementation": "framework_builtin",
+      "camera_api": [
+        "connect",
+        "read",
+        "async_read",
+        "read_latest",
+        "disconnect"
+      ],
+      "depth_output": null,
+      "acceptance": "framework identity, backend behavior, and hardware are separate checks"
+    },
+    {
+      "id": "vendor_orbbec",
+      "repository": "orbbec/lerobot",
+      "commit": "b14a63341f83b7f462faf28e3b8866d874ec9333",
+      "framework_version": "0.5.2",
+      "version_kind": "feature_branch_snapshot",
+      "reference_root": "upstream/LeRobot-orbbec",
+      "checks": [
+        {
+          "distribution_path": "lerobot/cameras/camera.py",
+          "reference_path": "upstream/LeRobot-orbbec/src/lerobot/cameras/camera.py",
+          "sha256": "75e10b3203bcaef522a1c4e4ba479daf5e78c3d7503e96691396215a16c2a718"
+        },
+        {
+          "distribution_path": "lerobot/cameras/configs.py",
+          "reference_path": "upstream/LeRobot-orbbec/src/lerobot/cameras/configs.py",
+          "sha256": "0d6b155f6edf76cef332898e6c815c225c855dfb24db8c7afc48201329ba8acb"
+        },
+        {
+          "distribution_path": "lerobot/cameras/utils.py",
+          "reference_path": "upstream/LeRobot-orbbec/src/lerobot/cameras/utils.py",
+          "sha256": "8beacf15c008382d3d6bccb8c456763d2079485a99f9ef68d7723c4672e8cbbd"
+        },
+        {
+          "distribution_path": "lerobot/utils/import_utils.py",
+          "reference_path": "upstream/LeRobot-orbbec/src/lerobot/utils/import_utils.py",
+          "sha256": "98236936e8ea7ab1413b93877ca8c694b94b70702f204d33d39597da94fe9e6a"
+        },
+        {
+          "distribution_path": "lerobot/cameras/orbbec/camera_orbbec.py",
+          "reference_path": "upstream/LeRobot-orbbec/src/lerobot/cameras/orbbec/camera_orbbec.py",
+          "sha256": "ff2f27e0c9e4347704647d7fff01f6055f9a9af8c0df49405973f89f902de338"
+        },
+        {
+          "distribution_path": "lerobot/cameras/orbbec/configuration_orbbec.py",
+          "reference_path": "upstream/LeRobot-orbbec/src/lerobot/cameras/orbbec/configuration_orbbec.py",
+          "sha256": "92fb4c19b36b21f779b97d1a9b2d10c3e90c6b3c26c72bd4e199b20e871ede90"
+        }
+      ],
+      "depth_protocol": false,
+      "hardware_status": "not_verified",
+      "implementation": "vendor_branch_builtin",
+      "camera_api": [
+        "connect",
+        "read",
+        "async_read",
+        "read_latest",
+        "disconnect"
+      ],
+      "depth_output": {
+        "dtype": "uint16",
+        "unit": "millimetre",
+        "shape": "H,W,1"
+      },
+      "acceptance": "framework identity, backend behavior, and hardware are separate checks"
+    },
+    {
+      "id": "example_rgbd_061",
+      "repository": "huggingface/lerobot",
+      "commit": "7e241bd630a3719a56157a497ce5d08f244784f1",
+      "framework_version": "0.6.1",
+      "version_kind": "release",
+      "reference_root": "upstream/LeRobot-v0.6.1",
+      "checks": [
+        {
+          "distribution_path": "lerobot/cameras/camera.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/camera.py",
+          "sha256": "75e10b3203bcaef522a1c4e4ba479daf5e78c3d7503e96691396215a16c2a718"
+        },
+        {
+          "distribution_path": "lerobot/cameras/configs.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/configs.py",
+          "sha256": "0d6b155f6edf76cef332898e6c815c225c855dfb24db8c7afc48201329ba8acb"
+        },
+        {
+          "distribution_path": "lerobot/cameras/utils.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/cameras/utils.py",
+          "sha256": "f3918b33757f3708709beb651a77e855291d7f20b6a9be425addb076cf2491f8"
+        },
+        {
+          "distribution_path": "lerobot/utils/import_utils.py",
+          "reference_path": "upstream/LeRobot-v0.6.1/src/lerobot/utils/import_utils.py",
+          "sha256": "d43f525aa72a3eb1e4bc6a98483496c1c8a33a08e30d6dc10fcd7c425aa6e3ca"
+        }
+      ],
+      "depth_protocol": false,
+      "hardware_status": "not_verified",
+      "implementation": "repository_example_adapter",
+      "camera_api": [
+        "connect",
+        "read",
+        "async_read",
+        "read_latest",
+        "disconnect"
+      ],
+      "depth_output": {
+        "dtype": "uint16",
+        "unit": "millimetre",
+        "shape": "H,W,1"
+      },
+      "acceptance": "framework identity, backend behavior, and hardware are separate checks"
+    },
+    {
+      "id": "example_rgbd_snapshot",
+      "repository": "huggingface/lerobot",
+      "commit": "297774fca4e3ad0aa34e7425fbf937111637e77b",
+      "framework_version": "0.6.2",
+      "version_kind": "development_snapshot_not_release_tag",
+      "reference_root": "upstream/LeRobot-0.6.2-snapshot",
+      "checks": [
+        {
+          "distribution_path": "lerobot/cameras/camera.py",
+          "reference_path": "upstream/LeRobot-0.6.2-snapshot/src/lerobot/cameras/camera.py",
+          "sha256": "5fc1ef834641f1cf6a8d1e851d9f92bd7f2eb4bd00a145f0cedf32cc02121dfd"
+        },
+        {
+          "distribution_path": "lerobot/cameras/configs.py",
+          "reference_path": "upstream/LeRobot-0.6.2-snapshot/src/lerobot/cameras/configs.py",
+          "sha256": "aeed57dbc542971d660da4917e54a1c2b232db0371fd9e535f7189d91149e492"
+        },
+        {
+          "distribution_path": "lerobot/cameras/utils.py",
+          "reference_path": "upstream/LeRobot-0.6.2-snapshot/src/lerobot/cameras/utils.py",
+          "sha256": "26e439f192705a8be00b1bccbd4dcbf7df086f3dd73be0993bf9d7d385dd0344"
+        },
+        {
+          "distribution_path": "lerobot/utils/import_utils.py",
+          "reference_path": "upstream/LeRobot-0.6.2-snapshot/src/lerobot/utils/import_utils.py",
+          "sha256": "4e64b59352bedf2fee047652a9281ad8a9b715aa1d3ab086346ddb7a6a594ecd"
+        }
+      ],
+      "depth_protocol": true,
+      "hardware_status": "not_verified",
+      "implementation": "repository_example_adapter",
+      "camera_api": [
+        "connect",
+        "read",
+        "async_read",
+        "read_latest",
+        "disconnect"
+      ],
+      "depth_output": {
+        "dtype": "uint16",
+        "unit": "millimetre",
+        "shape": "H,W,1"
+      },
+      "acceptance": "framework identity, backend behavior, and hardware are separate checks"
+    }
+  ],
+  "deferred": [
+    "training",
+    "teleoperation",
+    "episode acceptance"
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "repository": "https://github.com/orbbec/OrbbecSDK_ROS2",
+  "base_commit": "c153462518ad674650bafa4464fda72c27ab797a",
+  "patch": "knowledge/patches/ros2/macos-c153462.patch",
+  "patch_sha256": "754611e85f883eaf52b2991abf49d89fb57c4c199b3cbaa9ff4f54e9f3ebaa45",
+  "files": [
+    {
+      "path": "orbbec_camera/CMakeLists.txt",
+      "base_sha256": "90305065444d7a28b46d371e4f7569a3374cec19f340503ef3e895363461ef7c",
+      "patched_sha256": "cff6f26c773c959840f667cb971d8cb3051c0728a7caefa8d18a7628d0b5a7d4"
+    },
+    {
+      "path": "orbbec_camera/include/orbbec_camera/ob_camera_node_driver.h",
+      "base_sha256": "46f1f3df10cf15b81287100d9c654b2bea257a4663c44f01737f7bd30cba149e",
+      "patched_sha256": "67d29606f1ea53a23c80338dc7099aa03c873ff566fe7349be4fc7d792b0d5e8"
+    },
+    {
+      "path": "orbbec_camera/src/ob_camera_node.cpp",
+      "base_sha256": "ce4034fbeed0f3b62b104c579b0b60e3feeca4f2619ae025c6fcb76a0e9533ec",
+      "patched_sha256": "03b35a369f6f3c8c6c6421f480fa898693bd52063a86c0e8e29530791ad30b4b"
+    },
+    {
+      "path": "orbbec_camera/src/ob_camera_node_driver.cpp",
+      "base_sha256": "5a33821c283f1d1e444ca16f010d5da509ebe09e4ba65d7df89b76cccbe30449",
+      "patched_sha256": "0478f3de4e3eecc337242964fb78d91b2d0425f06ba093f71a6584f4b29b4c91"
+    }
+  ],
+  "offline_validation": {
+    "public_base_hashes_match": true,
+    "apply_check": true,
+    "patched_bytes_match_retained_candidate": true,
+    "duplicate_refused": true,
+    "reverse_original_bytes": true,
+    "context_mismatch_refused": true
+  },
+  "current_snapshot": {
+    "commit": "ffba347cadc96d0457a91af59fc06cdf86052728",
+    "patch_apply_check": true,
+    "all_base_files_identical": false,
+    "scope": "Context application only; not migration or build acceptance"
+  },
+  "environment": {
+    "platform": "osx-arm64",
+    "ros_distribution": "jazzy",
+    "python": "3.12.15",
+    "sdk": "2.10.6",
+    "packages": 681,
+    "explicit_file": "knowledge/references/macos-ros2/environment-osx-arm64.explicit.txt",
+    "sha256_catalogue": "knowledge/references/macos-ros2/packages.json",
+    "package_availability_checked": false,
+    "package_payloads_included": false
+  },
+  "native_build_executed_this_review": false,
+  "runtime_executed_this_review": false,
+  "hardware_executed_this_review": false,
+  "limitations": [
+    "Candidate source changes; no official macOS support claim",
+    "Retained environment includes more packages than the camera driver alone needs",
+    "Current snapshot applicability requires target compilation and behavior checks",
+    "Historical VM ROS communication is not USB camera acceptance"
+  ],
+  "native_rgbd_baseline": {
+    "date": "2026-11-18",
+    "platform": "macOS 15.3.1 arm64",
+    "ros": "RoboStack Jazzy",
+    "wrapper_base_commit": "c153462518ad674650bafa4464fda72c27ab797a",
+    "sdk_version": "2.10.6",
+    "patch_sha256": "754611e85f883eaf52b2991abf49d89fb57c4c199b3cbaa9ff4f54e9f3ebaa45",
+    "offline_packages_verified": 681,
+    "portability_patch_applied_and_built": true,
+    "standalone_driver": true,
+    "color_profile": "640x480 MJPG at 30 fps",
+    "depth_profile": "640x480 Y16 at 30 fps",
+    "stages": [
+      {
+        "model": "335",
+        "phase": "main",
+        "received_frames": {
+          "color": 1018,
+          "depth": 1020,
+          "consumer": 1010
+        },
+        "span_seconds": {
+          "color": 34.006189,
+          "depth": 34.40673,
+          "consumer": 33.939457
+        },
+        "sampled_color_mean_matches": 3,
+        "depth_samples_with_valid_pixels": 3,
+        "clean_driver_and_consumer_exit": true
+      },
+      {
+        "model": "335",
+        "phase": "reopen",
+        "received_frames": {
+          "color": 390,
+          "depth": 397,
+          "consumer": 387
+        },
+        "span_seconds": {
+          "color": 13.015731,
+          "depth": 13.316116,
+          "consumer": 12.982364
+        },
+        "sampled_color_mean_matches": 3,
+        "depth_samples_with_valid_pixels": 3,
+        "clean_driver_and_consumer_exit": true
+      },
+      {
+        "model": "305",
+        "phase": "main",
+        "received_frames": {
+          "color": 1010,
+          "depth": 1013,
+          "consumer": 987
+        },
+        "span_seconds": {
+          "color": 34.00786,
+          "depth": 34.007869,
+          "consumer": 33.974552
+        },
+        "sampled_color_mean_matches": 3,
+        "depth_samples_with_valid_pixels": 3,
+        "clean_driver_and_consumer_exit": true
+      },
+      {
+        "model": "305",
+        "phase": "reopen",
+        "received_frames": {
+          "color": 382,
+          "depth": 390,
+          "consumer": 380
+        },
+        "span_seconds": {
+          "color": 13.023612,
+          "depth": 13.023609,
+          "consumer": 12.990302
+        },
+        "sampled_color_mean_matches": 3,
+        "depth_samples_with_valid_pixels": 3,
+        "clean_driver_and_consumer_exit": true
+      }
+    ],
+    "evidence_summary_sha256": "12dc25a16f7f5df4057f7917fc102d0d01e4225ce4049d0b2fe7e684117f6e5a",
+    "scope": "Maintainer customer-project baseline on two USB devices with local USB authorization. Sampled data and new-process reopen. No candidate evaluation, official support claim, sustained performance or lossless-delivery claim."
+  }
+}

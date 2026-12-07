@@ -1,0 +1,791 @@
+{
+  "schema_version": 2,
+  "inventory_complete": false,
+  "source_pins": {
+    "orbbec_repos": {
+      "OrbbecSDK_v2": "f5d59930ccb9a189f200e58fba4e2ae42664792d",
+      "pyorbbecsdk": "68cdfa181e09f0ddd0f21b77dff29cb3e7a0f0d2",
+      "OrbbecSDK_ROS2": "ffba347cadc96d0457a91af59fc06cdf86052728"
+    }
+  },
+  "capabilities": [
+    {
+      "id": "C01",
+      "title": "环境安装",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C01-001",
+        "T-C01-002",
+        "T-C01-003",
+        "T-C01-004"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/README.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/src/pyorbbecsdk/__init__.py",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/docs/tutorial/building_orbbec_sdk.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/README.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/package.xml",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/CMakeLists.txt",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/docs/tutorial/installation_and_development_guide.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "title": "设备发现与连接",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C02-001",
+        "T-C02-002",
+        "T-C02-003",
+        "T-C02-004"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/04_enumerate.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/01_hello_camera.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/launch/gemini_330_series.launch.py",
+          "kind": "launch",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/08_net_device.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/multi_net_camera/multi_net_camera.launch.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "title": "profile查询与取流",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C03-001",
+        "T-C03-002",
+        "T-C03-003",
+        "T-C03-004",
+        "T-C03-005"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/01_hello_camera.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/06_multi_streams.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/launch/gemini_330_series.launch.py",
+          "kind": "launch",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C04",
+      "title": "原始图像与IMU",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C04-001",
+        "T-C04-002",
+        "T-C04-003",
+        "T-C04-004"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/02_depth_visualization.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/03_save_image_to_disk.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/06_multi_streams.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/07_imu.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "title": "参数与预设",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C05-001",
+        "T-C05-002",
+        "T-C05-003",
+        "T-C05-004",
+        "T-C05-005",
+        "T-C05-006",
+        "T-C05-007",
+        "T-C05-008",
+        "T-C05-009"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/06_control.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/11_preset.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/12_depth_work_mode.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/10_hdr.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/launch/gemini_330_series.launch.py",
+          "kind": "launch",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "title": "标定参数与投影",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C06-001",
+        "T-C06-002",
+        "T-C06-003"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/04_camera_calibration.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/16_coordinate_transform.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/utils.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "title": "对齐滤波点云",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C07-001",
+        "T-C07-002",
+        "T-C07-003",
+        "T-C07-004",
+        "T-C07-005",
+        "T-C07-006"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/03_color_and_depth_aligned.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/08_custom_filter_chain.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/09_post_processing.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/05_point_cloud.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/launch/gemini_330_series.launch.py",
+          "kind": "launch",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "title": "SDK保存录制回放",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C08-001",
+        "T-C08-002",
+        "T-C08-003",
+        "T-C08-004"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/01_recorder.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/02_playback.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/03_save_image_to_disk.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/examples/2.device.record.nogui/device_record_nogui.cpp",
+          "kind": "official_example",
+          "status": "present"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/examples/2.device.record/device_record.cpp",
+          "kind": "official_example",
+          "status": "present"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/examples/2.device.playback/device_playback.cpp",
+          "kind": "official_example",
+          "status": "present"
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "title": "独立C++/Python工程",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C09-001",
+        "T-C09-002",
+        "T-C09-003"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/README.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/04_enumerate.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/README.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "ROS2数据集成",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C10-001",
+        "T-C10-002",
+        "T-C10-003",
+        "T-C10-004",
+        "T-C10-005",
+        "T-C10-006"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/launch/gemini_330_series.launch.py",
+          "kind": "launch",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ros_service.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "ROS2录包回放",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C11-001",
+        "T-C11-002"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/launch/gemini_330_series.launch.py",
+          "kind": "launch",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node_driver.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "生命周期与诊断",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C12-001",
+        "T-C12-002",
+        "T-C12-003",
+        "T-C12-004"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/01_hello_camera.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/05_hot_plug.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ob_camera_node_driver.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "GMSL自动适配",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C13-001",
+        "T-C13-002",
+        "T-C13-003"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/gmsl_multi_camera_sync/README.md",
+          "kind": "doc",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/manuals/manual-9059a0ee83cd45b2/original.pdf",
+          "kind": "manual",
+          "status": "present"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/gmsl_multi_camera_sync/multi_gmsl_camera_synced.launch.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/manuals/manual-50fb75c4a943d9fd/original.pdf",
+          "kind": "manual",
+          "status": "present"
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "title": "多机高帧率时间同步",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C14-001",
+        "T-C14-002",
+        "T-C14-003",
+        "T-C14-004",
+        "T-C14-005",
+        "T-C14-006"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/15_high_performance_pipeline.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/benchmark/gemini_330_series_benchmark.launch.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/14_two_devices_sync.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/gmsl_multi_camera_sync/multi_gmsl_camera_synced.launch.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/manuals/manual-9059a0ee83cd45b2/original.pdf",
+          "kind": "manual",
+          "status": "present"
+        },
+        {
+          "path": "upstream/manuals/manual-249eed01c07b40c3/original.pdf",
+          "kind": "manual",
+          "status": "present"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/src/ros_service.cpp",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "跨机空间对齐",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C15-001"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/16_coordinate_transform.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/include/libobsensor/h/Utils.h",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        }
+      ]
+    },
+    {
+      "id": "C16",
+      "title": "LeRobot相机后端",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C16-001"
+      ],
+      "source_refs": [
+        {
+          "path": "examples/reused/lerobot/validate_opencv.py",
+          "kind": "reused_example",
+          "status": "present"
+        },
+        {
+          "path": "knowledge/tasks/lerobot.md",
+          "kind": "guide",
+          "status": "present"
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "title": "官方维护能力",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C17-001",
+        "T-C17-002",
+        "T-C17-003",
+        "T-C17-004",
+        "T-C17-005",
+        "T-C17-006"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/04_enumerate.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/09_device_firmware_update.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/19_device_optional_depth_presets_update.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/include/libobsensor/h/Device.h",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_v2/include/libobsensor/h/Advanced.h",
+          "kind": "source",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_v2"
+        }
+      ]
+    },
+    {
+      "id": "C18",
+      "title": "其他公开能力待盘点",
+      "scope": [],
+      "status": "not_verified",
+      "documentation_status": "task_contracts_available",
+      "hardware_status": "not_verified",
+      "task_ids": [
+        "T-C18-001",
+        "T-C18-002",
+        "T-C18-003",
+        "T-C18-004",
+        "T-C18-005",
+        "T-C18-006",
+        "T-C18-007",
+        "T-C18-008",
+        "T-C18-009"
+      ],
+      "source_refs": [
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/13_confidence.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/17_laser_interleave.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/multi_net_camera/multi_net_camera.launch.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/18_forceip.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/advanced/07_metadata.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/pyorbbecsdk/examples/beginner/10_logger.py",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/pyorbbecsdk"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/action_command/README.md",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/OrbbecSDK_ROS2/orbbec_camera/examples/Gemini_435Le_example_node/README.MD",
+          "kind": "example",
+          "status": "present",
+          "repository": "orbbec/OrbbecSDK_ROS2"
+        },
+        {
+          "path": "upstream/official-guides/physis-product/pages/specifications.md",
+          "kind": "reference",
+          "status": "present"
+        }
+      ]
+    }
+  ]
+}

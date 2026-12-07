@@ -6,8 +6,10 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import signal
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,7 @@ import threading
 import uuid
 from collections import deque
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 from pathlib import Path
@@ -31,7 +34,27 @@ from orbbec_camera_auto_test.core.transport_build import ensure_transport_setup
 from orbbec_camera_auto_test.core.transport_config import prepare_transport_config, read_transport_config
 from orbbec_camera_auto_test.runners.transport import _package_share
 from orbbec_camera_auto_test.profile.merger import load_merged_profile_data
+from .agent import (
+    ANALYZE_PATH, ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_MESSAGE_CHARS, PET_SPRITE_PATH,
+    agent_config_dir, collect_answer, read_history, stream_analysis, stream_conversation,
+)
+from .agent_conversations import agent_data_dir
+from .customer_access import customer_portal_url
+from .agent_http import (
+    agent_conversation_id as _agent_conversation_id, conversation_response,
+    conversation_store as _conversation_store, send_agent_stream,
+)
+from .wall_e_config import model_configured
+from .wall_e_gateway import INSTALL_HINT, runtime_available
 from .device_info import DeviceQueryError, query_camera_devices
+from .feedback import (
+    CAPTURE_PATH, INBOX_PATH, ISSUE_DETAILS_VERSION, REMOTE_ISSUE_PATH, SSH_INFO_PATH, SUBMISSION_PATHS, TASK_SUMMARY_PATH,
+    FeedbackError, default_database, feedback_inbox_page, feedback_workflow, forward_submission,
+    get_feedback_diagnostics, get_feedback_record, read_feedback_json, read_field, read_json_object, read_remote_submission,
+    read_submission, remote_feedback_available,
+)
+from .feedback_diagnostics import capture_diagnostics, feedback_task_summary, local_ssh_info, remote_log_source
+from .issue_http import ISSUES_PATH, TRACKING_HEADER, serve_issue_request, tracking_key
 from .file_preview import (
     PREVIEW_BYTES,
     read_event_tail,
@@ -57,10 +80,13 @@ from .run_manager import (
 )
 from .standalone import (
     default_values,
+    launch_file_matches,
     load_manifests,
     packageable_test_ids,
     public_manifest,
 )
+from .wall_e_control_client import ClientControl, detect_ssh_address
+from .wall_e_control_protocol import CLIENT_CONTROL_PATH
 
 
 MANAGER = RunManager()
@@ -72,6 +98,8 @@ UI_INSTANCE = uuid.uuid4().hex
 REPOSITORY_UPDATE = RepositoryUpdate(AUTO_TEST_WS.parent)
 UI_PACKAGE_DIR = Path(__file__).resolve().parent
 RUNTIME_CONFIG: Dict[str, Any] = load_config()
+AGENT_OWNER_COOKIE = "orbbec_wall_e_owner"
+CLIENT_CONTROL = ClientControl()
 
 
 def _read_asset(relative_path: str) -> bytes:
@@ -159,6 +187,9 @@ def list_standalone_tests() -> Dict[str, Any]:
     for manifest in load_manifests(STANDALONE_ROOT):
         public = public_manifest(manifest)
         saved_values = saved.get(manifest["id"]) or {}
+        launch_field = next((field for field in manifest["fields"] if field["name"] == "launch_file"), None)
+        if launch_field and not launch_file_matches(launch_field, saved_values.get("launch_file")):
+            saved_values = {key: value for key, value in saved_values.items() if key != "launch_file"}
         values = {
             **default_values(manifest, saved_values),
             **saved_values,
@@ -250,7 +281,7 @@ def _aggregate_status(run_dir: Path, ui_status: Dict[str, Any]) -> str:
     return statuses[0]
 
 
-def list_runs() -> Dict[str, Any]:
+def list_runs(limit: int | None = None) -> Dict[str, Any]:
     ensure_dir(UI_RESULTS_ROOT)
     packageable_ids = packageable_test_ids(STANDALONE_ROOT)
     current_run = MANAGER.current_run_info()
@@ -282,6 +313,8 @@ def list_runs() -> Dict[str, Any]:
                 "results_dir": str(run_dir),
             }
         )
+        if limit is not None and len(runs) >= limit:
+            break
     return {"runs": runs, "results_root": str(UI_RESULTS_ROOT)}
 
 
@@ -403,6 +436,17 @@ def start_run(payload: Dict[str, Any], *, standalone: bool = False) -> tuple[int
         if RESTART_REQUESTED.is_set():
             return HTTPStatus.CONFLICT, {"error": "Web UI 正在重启。"}
         return MANAGER.start_standalone(payload) if standalone else MANAGER.start(payload)
+
+
+def _diagnostic_camera_query(payload: dict) -> dict | None:
+    if not OPERATION_LOCK.acquire(blocking=False):
+        return None
+    try:
+        if MANAGER.has_active_job() or RESTART_REQUESTED.is_set():
+            return None
+        return query_camera_devices(payload)
+    finally:
+        OPERATION_LOCK.release()
 
 
 def apply_repository_update(payload: Dict[str, Any]) -> str:
@@ -570,28 +614,38 @@ class UiHandler(BaseHTTPRequestHandler):
         print(f"[UI HTTP] {self.address_string()} - {format % args}", file=sys.stderr)
 
     def _send_bytes(
-        self, body: bytes, status: int = 200, content_type: str = "application/octet-stream"
+        self, body: bytes, status: int = 200, content_type: str = "application/octet-stream",
+        download_filename: str = "", *, set_cookie: str = "",
     ) -> None:
         try:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            if download_filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
+            if set_cookie:
+                self.send_header("Set-Cookie", set_cookie)
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             return
 
-    def _send_json(self, payload: Any, status: int = 200) -> None:
+    def _send_json(self, payload: Any, status: int = 200, *, set_cookie: str = "") -> None:
         self._send_bytes(
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             status=status,
             content_type="application/json; charset=utf-8",
+            set_cookie=set_cookie,
         )
 
     def do_HEAD(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
-        if parsed.path == "/" or parsed.path.startswith("/static/"):
+        if parsed.path == PET_SPRITE_PATH and self._agent_pet() is None:
+            self.send_response(HTTPStatus.NOT_FOUND)
+            self.end_headers()
+        elif (parsed.path in {"/", "/feedback"} or parsed.path == "/issues" and self._feedback_local_client()
+              or parsed.path.startswith("/static/")):
             self.send_response(HTTPStatus.OK)
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -606,7 +660,7 @@ class UiHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length)
         return json.loads(body.decode("utf-8"))
 
-    def _local_update_client(self) -> bool:
+    def _local_client(self) -> bool:
         try:
             host = urlparse(f"http://{self.headers.get('Host', '')}").hostname
             return ip_address(self.client_address[0]).is_loopback and (
@@ -615,6 +669,182 @@ class UiHandler(BaseHTTPRequestHandler):
         except ValueError:
             return False
 
+    def _feedback_local_client(self) -> bool:
+        request_site = self.headers.get("Sec-Fetch-Site")
+        return self._local_client() and request_site in {None, "none", "same-origin"}
+
+    def _agent_pet(self) -> Path | None:
+        if self._feedback_local_client():
+            override = agent_config_dir() / "agent-pet.webp"
+            if override.is_file():
+                return override
+        sprite = UI_PACKAGE_DIR / PET_SPRITE_PATH.lstrip("/")
+        return sprite if sprite.is_file() else None
+
+    def _require_local_agent(self) -> None:
+        if not self._feedback_local_client():
+            raise FeedbackError(HTTPStatus.FORBIDDEN, "请在测试工具的本机主页面打开测试助手。")
+
+    def _device_control_local(self) -> bool:
+        forwarded = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP")
+        return (self._feedback_local_client() and len(self.headers.get_all("Host", [])) == 1
+                and not any(name in self.headers for name in forwarded))
+
+    def _device_control(self, *, detect_address: bool = False) -> None:
+        origins = self.headers.get_all("Origin", [])
+        if not self._device_control_local() or not (
+            origins == [f"http://{self.headers['Host']}"] or self.command == "GET" and not origins
+        ):
+            raise FeedbackError(HTTPStatus.FORBIDDEN, "请在客户机上直接打开测试 Web UI 进行授权。")
+        if self.command == "GET":
+            if detect_address:
+                ssh = local_ssh_info()
+                self._send_json({"address": detect_ssh_address(customer_portal_url(), ssh["host"], ssh["port"])})
+            else:
+                self._send_json(CLIENT_CONTROL.status())
+            return
+        if self.headers.get_content_type() != "application/json":
+            raise FeedbackError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "请使用 JSON 请求。")
+        payload = read_json_object(self, limit=4096)
+        enabled = payload.get("enabled")
+        expected = {"enabled", "address", "password"} if enabled is True else {"enabled"}
+        if type(enabled) is not bool or payload.keys() != expected:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "客户机控制请求格式无效。")
+        if not enabled:
+            CLIENT_CONTROL.disable()
+            self._send_json(CLIENT_CONTROL.status())
+            return
+        portal = customer_portal_url()
+        if not portal.startswith("https://"):
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "请先将测试助手的服务地址配置为 HTTPS。")
+        chat_url = CLIENT_CONTROL.authorize(portal, payload["address"], payload.pop("password"))
+        self._send_json({"enabled": True, "chat_url": chat_url})
+
+    def _agent_owner(self) -> str | None:
+        try:
+            owner = SimpleCookie(self.headers.get("Cookie", "")).get(AGENT_OWNER_COOKIE)
+        except CookieError:
+            return None
+        return owner.value if owner and re.fullmatch(r"[0-9a-f]{64}", owner.value) else None
+
+    def _agent_conversations(self, conversation_id: str | None = None, *, create: bool = False) -> None:
+        self._require_local_agent()
+        if create:
+            read_feedback_json(self, require_origin=True, limit=1024)
+        owner = self._agent_owner() or secrets.token_hex(32)
+        payload, status = conversation_response(
+            _conversation_store(agent_data_dir()), owner, conversation_id=conversation_id, create=create,
+        )
+        self._send_json(
+            payload, status, set_cookie=f"{AGENT_OWNER_COOKIE}={owner}; Path=/api/agent; "
+            "Max-Age=31536000; HttpOnly; SameSite=Strict",
+        )
+
+    def _analyze_agent_request(self, *, stream: bool) -> None:
+        self._require_local_agent()
+        payload = read_feedback_json(self, require_origin=True, limit=220_000)
+        question = read_field(payload.get("question", ""), MAX_MESSAGE_CHARS)
+        conversation_id = payload.get("conversation_id")
+        if conversation_id is not None:
+            conversation_id = _agent_conversation_id(conversation_id)
+            owner = self._agent_owner()
+            if owner is None:
+                raise FeedbackError(HTTPStatus.NOT_FOUND, "未找到该对话。")
+        else:
+            history = read_history(payload.get("history", []))
+        receipt = payload.get("feedback_id")
+        if not question and receipt is None:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "请输入问题或选择一条反馈。")
+        if not model_configured(agent_config_dir()):
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "请先在测试工具服务端配置模型服务。")
+        record = None
+        if receipt is not None:
+            if type(receipt) is not int or not 0 < receipt < 2**63:
+                raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈编号无效。")
+            path = default_database()
+            try:
+                record = get_feedback_record(path, receipt) if path.is_file() else None
+            except (sqlite3.Error, json.JSONDecodeError) as exc:
+                raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取所选反馈。") from exc
+            if record is None:
+                raise FeedbackError(HTTPStatus.NOT_FOUND, "所选反馈已不存在，请刷新反馈列表。")
+        if conversation_id is not None:
+            reply = stream_conversation(
+                _conversation_store(agent_data_dir()), owner, conversation_id, question, record,
+            )
+        else:
+            reply = stream_analysis(question, record, history)
+        if stream:
+            send_agent_stream(self, reply, finish_on_disconnect=conversation_id is not None)
+        else:
+            with reply as events:
+                result = collect_answer(events)
+            self._send_json(result)
+
+    def _feedback_inbox_database(self) -> Path:
+        if not self._feedback_local_client():
+            raise FeedbackError(HTTPStatus.FORBIDDEN, "请在反馈服务器的本机 Web UI 操作。")
+        path = default_database()
+        if not path.is_file():
+            raise FeedbackError(HTTPStatus.NOT_FOUND, "本机尚未创建反馈数据库。")
+        return path
+
+    def _send_feedback_inbox(self, query: dict) -> None:
+        path = self._feedback_inbox_database()
+        cursor = (query.get("before") or [None])[0]
+        try:
+            before = int(cursor) if cursor is not None else None
+            if before is not None and not 0 < before < 2**63:
+                raise ValueError
+        except ValueError:
+            self._send_json({"error": "反馈分页编号无效。"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        try:
+            page = feedback_inbox_page(path, before=before, status=(query.get("status") or [None])[0],
+                                       overview=query.get("overview") == ["1"])
+        except sqlite3.Error as exc:
+            self.log_error("Could not read feedback: %s", exc)
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取反馈，请刷新重试。") from exc
+        self._send_json(page)
+
+    def _send_feedback_workflow(self, receipt: int) -> None:
+        path = self._feedback_inbox_database()
+        if not 0 < receipt < 2**63:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "反馈编号无效。")
+        try:
+            workflow = feedback_workflow(path, receipt)
+        except sqlite3.Error as exc:
+            self.log_error("Could not access feedback workflow: %s", exc)
+            raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法访问反馈处理记录，请稍后重试。") from exc
+        self._send_json(workflow)
+
+    def _download_feedback_diagnostics(self, receipt: int, attachment: str) -> None:
+        if not self._feedback_local_client():
+            self._send_json({"error": "请在反馈服务器的本机 Web UI 下载。"}, status=HTTPStatus.FORBIDDEN)
+            return
+        path = default_database()
+        try:
+            record = get_feedback_diagnostics(path, receipt) if 0 < receipt < 2**63 and path.is_file() else None
+        except sqlite3.Error as exc:
+            self.log_error("Could not read feedback diagnostics: %s", exc)
+            self._send_json({"error": "暂时无法读取诊断资料。"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+        if record is None:
+            self._send_json({"error": "这条反馈没有诊断资料。"}, status=HTTPStatus.NOT_FOUND)
+            return
+        if attachment == "summary.md":
+            diagnostics = record["diagnostics"]
+            summary = diagnostics.get("summary") if diagnostics.get("schema_version") == ISSUE_DETAILS_VERSION else None
+            if not summary:
+                self._send_json({"error": "这条反馈没有 summary.md。"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_bytes(summary["content"].encode("utf-8"), content_type="text/markdown; charset=utf-8",
+                             download_filename="summary.md")
+            return
+        self._send_bytes(json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8"),
+                         content_type="application/json; charset=utf-8", download_filename=f"feedback-{receipt}.json")
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path
@@ -622,12 +852,60 @@ class UiHandler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self._send_bytes(_read_asset("templates/index.html"), content_type="text/html")
+            elif path == "/issues" and self._feedback_local_client():
+                self._send_bytes(_read_asset("templates/issue_workspace.html"), content_type="text/html; charset=utf-8")
+            elif path == "/feedback":
+                page = _read_asset("templates/feedback.html")
+                if self._feedback_local_client() and remote_feedback_available():
+                    page = page.replace(b"<body>", b"<body data-auto-ssh>", 1)
+                self._send_bytes(page, content_type="text/html; charset=utf-8")
+            elif path == INBOX_PATH:
+                self._send_feedback_inbox(query)
+            elif path == ISSUES_PATH or path.startswith(ISSUES_PATH + "/"):
+                serve_issue_request(self, self._feedback_inbox_database(), path, query, self._send_json, reporter=False)
+            elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/workflow", path):
+                self._send_feedback_workflow(int(match[1]))
+            elif path == CONVERSATIONS_PATH:
+                self._agent_conversations()
+            elif path in {CLIENT_CONTROL_PATH, f"{CLIENT_CONTROL_PATH}/address"}:
+                self._device_control(detect_address=path.endswith("/address"))
+            elif path.startswith(f"{CONVERSATIONS_PATH}/"):
+                self._agent_conversations(_agent_conversation_id(path.removeprefix(f"{CONVERSATIONS_PATH}/")))
+            elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/(diagnostics|summary\.md)", path):
+                self._download_feedback_diagnostics(int(match[1]), match[2])
+            elif path in {CAPTURE_PATH, SSH_INFO_PATH, TASK_SUMMARY_PATH}:
+                if not self._feedback_local_client():
+                    self._send_json({"error": "请在测试电脑的本机 Web UI 采集。"}, status=HTTPStatus.FORBIDDEN)
+                    return
+                if path == SSH_INFO_PATH:
+                    self._send_json(local_ssh_info())
+                elif path == TASK_SUMMARY_PATH:
+                    run_id = (query.get("run_id") or [""])[0]
+                    name = (query.get("name") or [None])[0]
+                    self._send_json(feedback_task_summary(UI_RESULTS_ROOT, run_id, name, MANAGER.current_run_info()))
+                else:
+                    self._send_json({"runs": [
+                        {key: run[key] for key in ("run_id", "status")} for run in list_runs(limit=30)["runs"]
+                    ]})
+            elif path == PET_SPRITE_PATH:
+                sprite = self._agent_pet()
+                if sprite is None:
+                    raise FileNotFoundError(path)
+                self._send_bytes(sprite.read_bytes(), content_type="image/webp")
+            elif path == "/static/assets/agent-avatar.webp" and self._feedback_local_client():
+                try:
+                    avatar = (agent_config_dir() / "agent-avatar.webp").read_bytes()
+                except OSError:
+                    avatar = _read_asset(path.lstrip("/"))
+                self._send_bytes(avatar, content_type="image/webp")
             elif path.startswith("/static/"):
                 asset_path = path.lstrip("/")
                 content_type = mimetypes.guess_type(asset_path)[0] or "application/octet-stream"
                 self._send_bytes(_read_asset(asset_path), content_type=content_type)
             elif path == "/api/config":
                 config = load_config()
+                agent_configured = self._feedback_local_client() and model_configured(agent_config_dir())
+                needs_runtime = agent_configured and not runtime_available(agent_config_dir())
                 config.update(
                     {
                         "host": RUNTIME_CONFIG.get("host", config.get("host")),
@@ -635,6 +913,12 @@ class UiHandler(BaseHTTPRequestHandler):
                         "auto_test_ws": str(AUTO_TEST_WS),
                         "config_path": str(CONFIG_PATH),
                         "setup_defaults": setup_defaults(),
+                        "feedback_inbox_available": self._local_client() and default_database().is_file(),
+                        "agent_available": agent_configured and not needs_runtime,
+                        "agent_device_control_available": self._device_control_local(),
+                        "agent_portal_url": customer_portal_url(),
+                        "agent_setup_hint": INSTALL_HINT if needs_runtime else "",
+                        "agent_pet_available": self._agent_pet() is not None,
                     }
                 )
                 self._send_json(config)
@@ -643,7 +927,7 @@ class UiHandler(BaseHTTPRequestHandler):
             elif path == "/api/standalone/tests":
                 self._send_json(list_standalone_tests())
             elif path == "/api/update":
-                info = REPOSITORY_UPDATE.local() if self._local_update_client() else {
+                info = REPOSITORY_UPDATE.local() if self._local_client() else {
                     "enabled": False, "message": "请在运行测试工具的电脑上打开本机页面进行更新。",
                 }
                 self._send_json({**info, "instance": UI_INSTANCE})
@@ -662,14 +946,63 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
         except FileNotFoundError:
             self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
+        except FeedbackError as exc:
+            self._send_json({"error": str(exc)}, status=exc.status)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
         except Exception as exc:  # noqa: BLE001
             self._send_json({"error": str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         try:
+            if parsed.path.startswith(ISSUES_PATH + "/"):
+                serve_issue_request(self, self._feedback_inbox_database(), parsed.path, {}, self._send_json, reporter=False)
+                return
+            if match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/workflow", parsed.path):
+                self._feedback_inbox_database()
+                raise FeedbackError(HTTPStatus.GONE, "请在 Agent 问题处理中心审核分析结果。")
+            if parsed.path == CONVERSATIONS_PATH:
+                self._agent_conversations(create=True)
+                return
+            if parsed.path == CLIENT_CONTROL_PATH:
+                self._device_control()
+                return
+            if parsed.path in {ANALYZE_PATH, ANALYZE_STREAM_PATH}:
+                self._analyze_agent_request(stream=parsed.path == ANALYZE_STREAM_PATH)
+                return
+            if parsed.path == REMOTE_ISSUE_PATH:
+                if not self._feedback_local_client():
+                    raise FeedbackError(HTTPStatus.FORBIDDEN, "请在测试设备上用 127.0.0.1 打开 Web UI 后提交。")
+                submission, password, _ = read_remote_submission(self, require_origin=True)
+                key = self.headers.get(TRACKING_HEADER, "")
+                task = (submission.diagnostics or {}).get("task", {})
+                source = remote_log_source(UI_RESULTS_ROOT, task.get("run_id", ""))
+                entry = forward_submission(submission, tracking_key(key) if key else "",
+                                           source=source, ssh_password=password)
+                self._send_json(entry, status=HTTPStatus.CREATED)
+                return
+            if parsed.path in SUBMISSION_PATHS:
+                submission = read_submission(self, require_origin=True)
+                key = self.headers.get(TRACKING_HEADER, "")
+                entry = forward_submission(submission, tracking_key(key) if key else "")
+                self._send_json(entry, status=HTTPStatus.CREATED)
+                return
+            if parsed.path == CAPTURE_PATH:
+                if not self._feedback_local_client():
+                    self._send_json({"error": "请在测试电脑的本机 Web UI 采集。"}, status=HTTPStatus.FORBIDDEN)
+                    return
+                payload = read_feedback_json(self, require_origin=True, limit=32_000)
+                try:
+                    diagnostics = capture_diagnostics(payload, UI_RESULTS_ROOT, MANAGER.current_run_info(),
+                                                      load_config(), _diagnostic_camera_query)
+                except FileNotFoundError:
+                    self._send_json({"error": "该历史运行已不存在。"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                self._send_json(diagnostics)
+                return
             if parsed.path in {"/api/update/check", "/api/update/apply"} and (
-                not self._local_update_client()
+                not self._local_client()
                 or self.headers.get("Origin") != f"http://{self.headers.get('Host', '')}"
                 or self.headers.get_content_type() != "application/json"
             ):
@@ -723,6 +1056,8 @@ class UiHandler(BaseHTTPRequestHandler):
             if exc.output:
                 response["output"] = exc.output
             self._send_json(response, status=exc.status)
+        except FeedbackError as exc:
+            self._send_json({"error": str(exc)}, status=exc.status)
         except UpdateError as exc:
             self._send_json({"error": str(exc)}, status=HTTPStatus.CONFLICT)
         except ValueError as exc:
@@ -794,6 +1129,7 @@ def main() -> None:
             print("Second interrupt received; forcing active test to stop...", flush=True)
             MANAGER.shutdown(timeout=3.0, force=True)
     finally:
+        CLIENT_CONTROL.close()
         server.server_close()
         signal.signal(signal.SIGTERM, previous_sigterm)
     if RESTART_REQUESTED.is_set():

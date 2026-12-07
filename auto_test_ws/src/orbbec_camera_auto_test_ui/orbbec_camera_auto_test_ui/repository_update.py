@@ -11,10 +11,37 @@ from pathlib import Path
 
 
 ZIP_REMOTE = "https://gitee.com/kong-yue1/ob_Auto_Test_ROS.git"
+HTTPS_FALLBACK_HOSTS = {"github.com", "gitee.com"}
 
 
 class UpdateError(RuntimeError):
     pass
+
+
+def _https_fallback(remote_url: str) -> str | None:
+    match = re.fullmatch(
+        r"(?:git@([\w.-]+):|ssh://git@([\w.-]+)/)([\w.-]+/[\w.-]+)", remote_url, flags=re.ASCII,
+    )
+    if not match:
+        return None
+    scp_host, ssh_host, path = match.groups()
+    host = (scp_host or ssh_host).lower()
+    if host not in HTTPS_FALLBACK_HOSTS:
+        try:
+            # Read the effective HostName for an alias without connecting to it.
+            config = subprocess.run(
+                ["ssh", "-G", "--", f"git@{scp_host or ssh_host}"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if config.returncode:
+            return None
+        host = next((line.partition(" ")[2].strip().lower() for line in config.stdout.splitlines()
+                     if line.startswith("hostname ")), "")
+    if host in HTTPS_FALLBACK_HOSTS:
+        return f"https://{host}/{path}"
+    return None
 
 
 class RepositoryUpdate:
@@ -142,12 +169,9 @@ class RepositoryUpdate:
             except subprocess.TimeoutExpired:
                 fetched = None
             if not fetched or fetched.returncode:
-                ssh_url = re.fullmatch(
-                    r"(?:git@|ssh://git@)(github\.com|gitee\.com)[:/]([\w.-]+/[\w.-]+)", remote_url,
-                )
-                if ssh_url:
-                    host, path = ssh_url.groups()
-                    fetched = self._git("-c", f"url.https://{host}/{path}.insteadOf={remote_url}",
+                fallback_url = _https_fallback(remote_url)
+                if fallback_url:
+                    fetched = self._git("-c", f"url.{fallback_url}.insteadOf={remote_url}",
                                         *args, timeout=15)
             if fetched and fetched.returncode == 0:
                 latest = self._git("rev-parse", "--verify", temporary_ref).stdout.strip()

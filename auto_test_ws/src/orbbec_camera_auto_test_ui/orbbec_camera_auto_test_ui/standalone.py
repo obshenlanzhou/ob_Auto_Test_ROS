@@ -82,6 +82,11 @@ def _field_active(field: Dict[str, Any], values: Dict[str, Any]) -> bool:
     )
 
 
+def launch_file_matches(field: Dict[str, Any], value: Any) -> bool:
+    required_text = field.get("launch_filename_contains")
+    return not required_text or required_text.casefold() in Path(_safe_text(value)).name.casefold()
+
+
 def _validate_manifest(manifest: Dict[str, Any], manifest_path: Path) -> Dict[str, Any]:
     if manifest.get("schema_version") != MANIFEST_SCHEMA_VERSION:
         raise ManifestError(f"{manifest_path}: unsupported schema_version")
@@ -136,6 +141,15 @@ def _validate_manifest(manifest: Dict[str, Any], manifest_path: Path) -> Dict[st
             raise ManifestError(f"{manifest_path}: field {name} requires label_en")
         if field_type == "select" and not field.get("choices"):
             raise ManifestError(f"{manifest_path}: select field {name} has no choices")
+        if "launch_filename_contains" in field:
+            required_text = field["launch_filename_contains"]
+            launch_defaults = field.get("defaults_by_ros_version", {})
+            if (name != "launch_file" or field_type != "path"
+                    or not isinstance(required_text, str) or not required_text.strip()
+                    or not isinstance(launch_defaults, dict)
+                    or not launch_file_matches(field, field.get("default"))
+                    or any(not launch_file_matches(field, value) for value in launch_defaults.values())):
+                raise ManifestError(f"{manifest_path}: invalid launch filename restriction or default")
         seen_names.add(name)
         seen_options.add(option)
 
@@ -233,6 +247,10 @@ def normalize_values(manifest: Dict[str, Any], raw_values: Any) -> Dict[str, Any
             continue
         field_type = field["type"]
         raw = source[name]
+        if field.get("launch_filename_contains") and not _safe_text(raw):
+            raw = field.get("defaults_by_ros_version", {}).get(
+                _safe_text(values.get("ros_version")), field["default"],
+            )
         if field_type == "list":
             values[name] = _list_values(raw)
         elif field_type == "camera-list":
@@ -294,7 +312,9 @@ def validate_request(manifest: Dict[str, Any], raw_values: Any) -> tuple[Dict[st
             continue
         if empty:
             continue
-        if field_type in {"integer", "number"}:
+        if not launch_file_matches(field, value):
+            errors.append(f"{field.get('label', name)}的文件名必须包含 {field['launch_filename_contains']}")
+        elif field_type in {"integer", "number"}:
             try:
                 number = int(value) if field_type == "integer" else float(value)
             except (TypeError, ValueError):

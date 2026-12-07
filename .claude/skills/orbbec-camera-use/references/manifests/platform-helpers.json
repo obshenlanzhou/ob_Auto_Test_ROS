@@ -1,0 +1,548 @@
+{
+  "schema_version": 1,
+  "scope": "Pinned public Python helper sources; no target-installed identity or execution is asserted.",
+  "packages": [
+    {
+      "version": "36.3.0-20240506102626",
+      "architecture": "arm64",
+      "url": "https://repo.download.nvidia.com/jetson/t234/pool/main/n/nvidia-l4t-jetson-io/nvidia-l4t-jetson-io_36.3.0-20240506102626_arm64.deb",
+      "bytes": 40262,
+      "sha256": "df9537279016ccd09ac7f8ca9df2b529a7315a03318054d48fafe783c15f5e65",
+      "metadata_url": "https://repo.download.nvidia.com/jetson/t234/dists/r36.3/main/binary-arm64/Packages.gz",
+      "metadata_sha256": "170f55e8cf1ac8832dde89b9b0c25b9920cf366f3603ab643bc4f1ab7b0e5afb",
+      "declared_sha256": "df9537279016ccd09ac7f8ca9df2b529a7315a03318054d48fafe783c15f5e65",
+      "sha256_matches_official_index": true,
+      "python_files": 30,
+      "nonempty_python_files_with_mit_notice": 27,
+      "python_files_ast_parse": true,
+      "package_payload_md5_matches": true,
+      "maintainer_scripts_executed": false,
+      "references": [
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/config-by-hardware.py",
+          "symbol": "main",
+          "start_line": 86,
+          "end_line": 122,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/config-by-hardware.py",
+          "symbol": "parse_hw_args",
+          "start_line": 62,
+          "end_line": 83,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/config-by-hardware.py",
+          "symbol": "configure_jetson",
+          "start_line": 50,
+          "end_line": 59,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/config-by-hardware.py",
+          "symbol": "configure_dt",
+          "start_line": 43,
+          "end_line": 47,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "_board_root_partition_is_block_device",
+          "start_line": 115,
+          "end_line": 119,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "_board_root_partition_get_partlabel",
+          "start_line": 122,
+          "end_line": 128,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "_board_partition_mount",
+          "start_line": 156,
+          "end_line": 167,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "_board_partition_umount",
+          "start_line": 170,
+          "end_line": 173,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "Board.__init__",
+          "start_line": 210,
+          "end_line": 248,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "Board.configure_overlays",
+          "start_line": 375,
+          "end_line": 411,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/board.py",
+          "symbol": "Board.configure_dt_for_next_boot",
+          "start_line": 413,
+          "end_line": 414,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Jetson/header.py",
+          "symbol": "_header_parse_pinmap",
+          "start_line": 104,
+          "end_line": 131,
+          "sha256": "9c56c2e6d1dd5aab657cd8efefacfb054aa9b42bf8e908baefa07b9c217cb42a"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Linux/extlinux.py",
+          "symbol": "add_entry",
+          "start_line": 30,
+          "end_line": 107,
+          "sha256": "3f360b78c7ae5b625e70b677cf204782e3bb94b14b991fb57023257f2f360069"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Utils/syscall.py",
+          "symbol": "call",
+          "start_line": 26,
+          "end_line": 28,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Utils/syscall.py",
+          "symbol": "call_out",
+          "start_line": 32,
+          "end_line": 34,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240506102626/Utils/dtc.py",
+          "symbol": "extract",
+          "start_line": 36,
+          "end_line": 39,
+          "sha256": "c59759c6f209f515a245c454a1447bf4b4e83992f5112611736849bbc81355c8"
+        }
+      ]
+    },
+    {
+      "version": "36.3.0-20240424200557",
+      "architecture": "arm64",
+      "url": "https://repo.download.nvidia.com/jetson/t234/pool/main/n/nvidia-l4t-jetson-io/nvidia-l4t-jetson-io_36.3.0-20240424200557_arm64.deb",
+      "bytes": 40244,
+      "sha256": "eca022ef2493cec78dc9146187b5026db444532712534607afc376bd9bdcff61",
+      "metadata_url": "https://repo.download.nvidia.com/jetson/t234/dists/r36.3/main/binary-arm64/Packages.gz",
+      "metadata_sha256": "170f55e8cf1ac8832dde89b9b0c25b9920cf366f3603ab643bc4f1ab7b0e5afb",
+      "declared_sha256": "eca022ef2493cec78dc9146187b5026db444532712534607afc376bd9bdcff61",
+      "sha256_matches_official_index": true,
+      "python_files": 30,
+      "nonempty_python_files_with_mit_notice": 27,
+      "python_files_ast_parse": true,
+      "package_payload_md5_matches": true,
+      "maintainer_scripts_executed": false,
+      "references": [
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/config-by-hardware.py",
+          "symbol": "main",
+          "start_line": 86,
+          "end_line": 122,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/config-by-hardware.py",
+          "symbol": "parse_hw_args",
+          "start_line": 62,
+          "end_line": 83,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/config-by-hardware.py",
+          "symbol": "configure_jetson",
+          "start_line": 50,
+          "end_line": 59,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/config-by-hardware.py",
+          "symbol": "configure_dt",
+          "start_line": 43,
+          "end_line": 47,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "_board_root_partition_is_block_device",
+          "start_line": 115,
+          "end_line": 119,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "_board_root_partition_get_partlabel",
+          "start_line": 122,
+          "end_line": 128,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "_board_partition_mount",
+          "start_line": 156,
+          "end_line": 167,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "_board_partition_umount",
+          "start_line": 170,
+          "end_line": 173,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "Board.__init__",
+          "start_line": 210,
+          "end_line": 248,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "Board.configure_overlays",
+          "start_line": 375,
+          "end_line": 411,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/board.py",
+          "symbol": "Board.configure_dt_for_next_boot",
+          "start_line": 413,
+          "end_line": 414,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Jetson/header.py",
+          "symbol": "_header_parse_pinmap",
+          "start_line": 104,
+          "end_line": 131,
+          "sha256": "9c56c2e6d1dd5aab657cd8efefacfb054aa9b42bf8e908baefa07b9c217cb42a"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Linux/extlinux.py",
+          "symbol": "add_entry",
+          "start_line": 30,
+          "end_line": 107,
+          "sha256": "3f360b78c7ae5b625e70b677cf204782e3bb94b14b991fb57023257f2f360069"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Utils/syscall.py",
+          "symbol": "call",
+          "start_line": 26,
+          "end_line": 28,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Utils/syscall.py",
+          "symbol": "call_out",
+          "start_line": 32,
+          "end_line": 34,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.3.0-20240424200557/Utils/dtc.py",
+          "symbol": "extract",
+          "start_line": 36,
+          "end_line": 39,
+          "sha256": "c59759c6f209f515a245c454a1447bf4b4e83992f5112611736849bbc81355c8"
+        }
+      ]
+    },
+    {
+      "version": "36.4.3-20250107174145",
+      "architecture": "arm64",
+      "url": "https://repo.download.nvidia.com/jetson/t234/pool/main/n/nvidia-l4t-jetson-io/nvidia-l4t-jetson-io_36.4.3-20250107174145_arm64.deb",
+      "bytes": 40442,
+      "sha256": "9d504c59f81ea9b4642d8e0bb3c4bb875147ac2438ca9201b9e2e850ec77048d",
+      "metadata_url": "https://repo.download.nvidia.com/jetson/t234/dists/r36.4/main/binary-arm64/Packages.gz",
+      "metadata_sha256": "57503d930313e8d94facd222cea6819543a597bbd35d97ef834fdf505d61ce23",
+      "declared_sha256": "9d504c59f81ea9b4642d8e0bb3c4bb875147ac2438ca9201b9e2e850ec77048d",
+      "sha256_matches_official_index": true,
+      "python_files": 30,
+      "nonempty_python_files_with_mit_notice": 27,
+      "python_files_ast_parse": true,
+      "package_payload_md5_matches": true,
+      "maintainer_scripts_executed": false,
+      "references": [
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/config-by-hardware.py",
+          "symbol": "main",
+          "start_line": 86,
+          "end_line": 122,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/config-by-hardware.py",
+          "symbol": "parse_hw_args",
+          "start_line": 62,
+          "end_line": 83,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/config-by-hardware.py",
+          "symbol": "configure_jetson",
+          "start_line": 50,
+          "end_line": 59,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/config-by-hardware.py",
+          "symbol": "configure_dt",
+          "start_line": 43,
+          "end_line": 47,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "_board_root_partition_is_block_device",
+          "start_line": 115,
+          "end_line": 119,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "_board_root_partition_get_partlabel",
+          "start_line": 122,
+          "end_line": 128,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "_board_partition_mount",
+          "start_line": 156,
+          "end_line": 167,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "_board_partition_umount",
+          "start_line": 170,
+          "end_line": 173,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "Board.__init__",
+          "start_line": 210,
+          "end_line": 248,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "Board.configure_overlays",
+          "start_line": 375,
+          "end_line": 411,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/board.py",
+          "symbol": "Board.configure_dt_for_next_boot",
+          "start_line": 413,
+          "end_line": 414,
+          "sha256": "944d62f14c70047471ad80148a36f26297260e1e62542242491bfaec42a8fc85"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Jetson/header.py",
+          "symbol": "_header_parse_pinmap",
+          "start_line": 105,
+          "end_line": 132,
+          "sha256": "a873b75594c7cfa08f714e38f3b6e455d4195eff84ea8aee8d9141a968d8af6f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Linux/extlinux.py",
+          "symbol": "add_entry",
+          "start_line": 30,
+          "end_line": 107,
+          "sha256": "3f360b78c7ae5b625e70b677cf204782e3bb94b14b991fb57023257f2f360069"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Utils/syscall.py",
+          "symbol": "call",
+          "start_line": 26,
+          "end_line": 28,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Utils/syscall.py",
+          "symbol": "call_out",
+          "start_line": 32,
+          "end_line": 34,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/36.4.3-20250107174145/Utils/dtc.py",
+          "symbol": "extract",
+          "start_line": 36,
+          "end_line": 39,
+          "sha256": "c59759c6f209f515a245c454a1447bf4b4e83992f5112611736849bbc81355c8"
+        }
+      ]
+    },
+    {
+      "version": "39.2.0-20260601141651",
+      "architecture": "arm64",
+      "url": "https://repo.download.nvidia.com/jetson/som/pool/main/n/nvidia-l4t-jetson-io/nvidia-l4t-jetson-io_39.2.0-20260601141651_arm64.deb",
+      "bytes": 40838,
+      "sha256": "70d8b48d9a120aa75574b9ebdc359f82c2a9ad68e532a7d3dcec18465dfff9b8",
+      "metadata_url": "https://repo.download.nvidia.com/jetson/som/dists/r39.2/main/binary-arm64/Packages.gz",
+      "metadata_sha256": "b9427326aed2493f17368c80905fd0e7adfac1daf75355afcfcf03da4dc2f394",
+      "declared_sha256": "70d8b48d9a120aa75574b9ebdc359f82c2a9ad68e532a7d3dcec18465dfff9b8",
+      "sha256_matches_official_index": true,
+      "python_files": 30,
+      "nonempty_python_files_with_mit_notice": 27,
+      "python_files_ast_parse": true,
+      "package_payload_md5_matches": true,
+      "maintainer_scripts_executed": false,
+      "references": [
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/config-by-hardware.py",
+          "symbol": "main",
+          "start_line": 86,
+          "end_line": 122,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/config-by-hardware.py",
+          "symbol": "parse_hw_args",
+          "start_line": 62,
+          "end_line": 83,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/config-by-hardware.py",
+          "symbol": "configure_jetson",
+          "start_line": 50,
+          "end_line": 59,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/config-by-hardware.py",
+          "symbol": "configure_dt",
+          "start_line": 43,
+          "end_line": 47,
+          "sha256": "e8d679e64da01a4538ad9ec3389e29a4c7157f3e2b0d3a3160c835ddfc18654f"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "_board_root_partition_is_block_device",
+          "start_line": 116,
+          "end_line": 120,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "_board_root_partition_get_partlabel",
+          "start_line": 123,
+          "end_line": 129,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "_board_partition_mount",
+          "start_line": 157,
+          "end_line": 168,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "_board_partition_umount",
+          "start_line": 171,
+          "end_line": 174,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "Board.__init__",
+          "start_line": 211,
+          "end_line": 249,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "Board.configure_overlays",
+          "start_line": 383,
+          "end_line": 419,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/board.py",
+          "symbol": "Board.configure_dt_for_next_boot",
+          "start_line": 421,
+          "end_line": 422,
+          "sha256": "e60be3c1806fd2418483c02889c73fc6e5109bb7723ce23f9babc2591ab7c1c5"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Jetson/header.py",
+          "symbol": "_header_parse_pinmap",
+          "start_line": 105,
+          "end_line": 132,
+          "sha256": "7d57563135ff52afd0045fe34f06f7fde319847a8d092ba5b884d9e941e2ddb6"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Linux/extlinux.py",
+          "symbol": "add_entry",
+          "start_line": 30,
+          "end_line": 107,
+          "sha256": "3f360b78c7ae5b625e70b677cf204782e3bb94b14b991fb57023257f2f360069"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Utils/syscall.py",
+          "symbol": "call",
+          "start_line": 26,
+          "end_line": 28,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Utils/syscall.py",
+          "symbol": "call_out",
+          "start_line": 32,
+          "end_line": 34,
+          "sha256": "6a70c9f26b8ffdc53af8f5eebbdd7faec8d26807658ed6d18ef609e6f47af920"
+        },
+        {
+          "path": "upstream/nvidia-jetson-io/39.2.0-20260601141651/Utils/dtc.py",
+          "symbol": "extract",
+          "start_line": 36,
+          "end_line": 39,
+          "sha256": "c59759c6f209f515a245c454a1447bf4b4e83992f5112611736849bbc81355c8"
+        }
+      ]
+    }
+  ],
+  "write_scope_summary": {
+    "primary_boot": [
+      "extlinux/extlinux.conf",
+      "extlinux/extlinux.conf.jetson-io-backup",
+      "extlinux/extlinux.conf.sig",
+      "extlinux/extlinux.conf.sig.jetson-io-backup"
+    ],
+    "conditional_active_partition": [
+      "/mnt/APP or /mnt/APP_b mountpoint",
+      "active partition boot/extlinux configuration and signature backup",
+      "active partition copies of selected overlay files"
+    ],
+    "cwd": [
+      "jetson-io-overlay.dts (fixed name, generated and deleted)"
+    ],
+    "excluded_claims": [
+      "No helper execution",
+      "No automatic active-partition backup",
+      "No firmware-variable-write proof for uninspected versions",
+      "No installer/reboot/stream acceptance"
+    ]
+  }
+}

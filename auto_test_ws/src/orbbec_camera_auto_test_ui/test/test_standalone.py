@@ -908,7 +908,12 @@ def test_framework_and_standalone_warn_about_multi_camera_launch_configuration()
     assert "groups.advanced.fields.prepend(multiCameraLaunchWarning)" in script
 
 
-def test_standalone_ros1_defaults_switch_setup_driver_and_launch(monkeypatch):
+@pytest.mark.parametrize(("saved_launch", "expected_launch"), [
+    ("gemini_330_series_sdk_json.launch.py", "gemini_330_series_sdk_json.launch"),
+    ("gemini_330_series.launch.py", "gemini_330_series_sdk_json.launch"),
+    ("/opt/driver/custom_json.launch.py", "/opt/driver/custom_json.launch"),
+])
+def test_standalone_ros1_defaults_switch_setup_driver_and_launch(monkeypatch, saved_launch, expected_launch):
     monkeypatch.setattr(
         ui_server,
         "setup_defaults",
@@ -932,7 +937,7 @@ def test_standalone_ros1_defaults_switch_setup_driver_and_launch(monkeypatch):
                     "ros_version": "1",
                     "ros_setup": "/opt/ros/humble/setup.bash",
                     "driver_setup": "",
-                    "launch_file": "gemini_330_series_sdk_json.launch.py",
+                    "launch_file": saved_launch,
                 }
             }
         },
@@ -947,7 +952,18 @@ def test_standalone_ros1_defaults_switch_setup_driver_and_launch(monkeypatch):
 
     assert test["values"]["ros_setup"] == "/opt/ros/one/setup.bash"
     assert test["values"]["driver_setup"] == "/driver/ros1/devel/setup.bash"
-    assert test["values"]["launch_file"] == "gemini_330_series_sdk_json.launch"
+    assert test["title"] == "SDK参数导入导出压测"
+    assert test["values"]["launch_file"] == expected_launch
+
+
+def test_sdk_parameter_stress_launch_requires_json_in_the_filename(tmp_path):
+    manifest = manifest_catalog(STANDALONE_ROOT)["export_load_stress_test"]
+    for ros_version, extension in (("1", ".launch"), ("2", ".launch.py")):
+        args, _ = build_command(manifest, {"ros_version": ros_version, "launch_file": "", "run_count": "1"}, tmp_path)
+        assert args[args.index("--launch-file") + 1] == f"gemini_330_series_sdk_json{extension}"
+
+    with pytest.raises(ValueError, match="文件名必须包含 json"):
+        build_command(manifest, {"launch_file": "/opt/json/camera.launch.py", "run_count": "1"}, tmp_path)
 
 
 def test_standalone_ros_change_handler_updates_version_dependent_fields():

@@ -1,0 +1,24 @@
+--- a/modules/videoio/src/cap_dshow.cpp
++++ b/modules/videoio/src/cap_dshow.cpp
+@@ -3375,6 +3375,12 @@
+         int tmpW = params.get<int>(CAP_PROP_FRAME_WIDTH, -1);
+         int tmpH = params.get<int>(CAP_PROP_FRAME_HEIGHT, -1);
+         int tmpFOURCC = params.get<int>(CAP_PROP_FOURCC, -1);
++        int tmpFPS = params.get<int>(CAP_PROP_FPS, -1);
++        // Set the requested frame interval before the first graph is built.
++        // Applying FPS after open() would stop and rebuild an active stream.
++        if (tmpFPS > 0 && index >= 0 && index < VI_MAX_CAMERAS) {
++            g_VI.setIdealFramerate(index, tmpFPS);
++        }
+         if (tmpW != -1 && tmpH != -1) {
+             g_VI.setupDeviceFourcc(index, tmpW, tmpH, tmpFOURCC);
+         }
+@@ -3498,7 +3504,7 @@
+     case CAP_PROP_FPS:
+     {
+         int fps = cvRound(propVal);
+-        if (fps != g_VI.getFPS(m_index))
++        if (fps != cvRound(g_VI.getFPS(m_index)))
+         {
+             g_VI.stopDevice(m_index);
+             g_VI.setIdealFramerate(m_index, fps);

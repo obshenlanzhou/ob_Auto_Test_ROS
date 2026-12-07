@@ -1,0 +1,22 @@
+--- a/compressed_image_transport/src/compressed_publisher.cpp
++++ b/compressed_image_transport/src/compressed_publisher.cpp
+@@ -136,6 +136,11 @@
+   std::string param_base_name = base_topic.substr(ns_len);
+   std::replace(param_base_name.begin(), param_base_name.end(), '/', '.');
+ 
++  // Complete the deprecated-name list before on_parameter_event can run.
++  for (const ParameterDefinition & pd : kParameters) {
++    deprecatedParameters_.push_back(param_base_name + "." + pd.descriptor.name);
++  }
++
+   using callbackT = std::function<void(ParameterEvent::SharedPtr event)>;
+   auto callback = std::bind(&CompressedPublisher::onParameterEvent, this, std::placeholders::_1,
+                             node->get_fully_qualified_name(), param_base_name);
+@@ -376,7 +381,6 @@
+ 
+   // deprecated non-scoped parameter name (e.g. image_raw.format)
+   const std::string deprecated_name = base_name + "." + definition.descriptor.name;
+-  deprecatedParameters_.push_back(deprecated_name);
+ 
+   rclcpp::ParameterValue param_value;
+ 

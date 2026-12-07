@@ -83,6 +83,79 @@ ROS1 命令行示例：
 ./run_camera_auto_test.sh --help
 ```
 
+## 反馈服务
+
+在接收反馈的电脑上启动独立服务。问题、附件、分析记录和审核结果均保存在本机 SQLite。反馈接收由 Python 标准库提供。自动分析还需要用服务账号安装 WALL-E 的 nanobot 环境并配置模型，步骤见下方「主页面测试助手」。
+
+```bash
+./run_feedback_server.sh --host 0.0.0.0 --port 8765
+```
+
+测试工具默认向 `http://10.11.48.110:8765` 提交反馈。公司内网或 VPN 可访问该地址时，直接打开 Web UI 的「问题反馈」即可，也可以访问 `http://10.11.48.110:8765/feedback`。
+
+部署到其他反馈服务器时，可在启动 Web UI 前通过 `ORBBEC_FEEDBACK_URL` 指定地址。
+
+```bash
+ORBBEC_FEEDBACK_URL=http://反馈服务器内网地址:8765 ./run_camera_auto_test_ui.sh
+```
+
+对内网或 VPN 放行反馈端口 `8765`，可访问 `/health` 检查反馈服务是否可达。自动取日志还需要反馈服务器能通过 SSH 连接测试电脑。
+
+### Agent 问题反馈处理工作台
+
+提交测试问题时可附一份 UTF-8 编码的 `.log` 或 `.txt` 日志，最大 256 KiB。提交成功后可打开并收藏「查看处理进度」回执链接。持有该链接的人可以查看这条反馈及其分析记录，并在 Agent 请求资料时补充信息。
+
+在反馈服务器本机可直接打开独立工作台 `http://127.0.0.1:8000/issues`，也可以从测试 Web UI 进入「问题反馈」→「Issue 工作台」。看板按「待处理」「分析中」「需要人工跟进」「已完成」分栏。待补充、待审核和执行失败的问题集中在人工跟进栏。状态筛选同时适用于看板和列表，列表支持翻页。新反馈由接收服务自动处理。升级前的反馈保留原编号和已有人工记录，从其详情中可以手动启动首次分析。
+
+打开问题后，流程图跟随当前步骤。点击节点可固定查看它的结论、来源、耗时、输入输出和工具调用，也可返回跟随模式。处理动态支持按步骤、工具调用、异常或人工操作筛选。Agent 从反馈中提取环境，识别问题类型，检索本地 Orbbec 知识库，读取采集的日志摘录和随附材料，再生成原因分析、处理建议和回复草稿。模型通过服务器已配置的 nanobot 提供方调用。
+
+详情页通过 SSE 接收实际执行事件，断线后从上次的事件编号继续。遇到资料缺失时，提交人可以补充信息并触发新一轮分析。如果现有报告和草稿已足以处理问题，管理员也可以按现有材料提交审核。执行失败会保留失败节点和此前结果，管理员可重新执行并切换各次记录。结果进入「待审核」后，管理员可在同一处阅读回复草稿、展开分析报告、填写审核意见并确认通过。工作台将该问题标记为「已完成」。回复保存在工作台中供人工使用。
+
+界面自带 React Flow 静态资源，部署无需 Node.js。修改工作台界面后，在 `src/orbbec_camera_auto_test_ui/issue-workspace/` 执行 `npm ci` 和 `npm run build` 重新生成资源。
+
+### 自动获取测试日志
+
+在测试电脑上用 `127.0.0.1` 打开 Web UI，进入「问题反馈」→「测试问题反馈」，填写测试电脑上运行测试工具的 Linux 用户的 SSH 登录密码。提交时工具会自动获取设备地址、当前用户和 SSH 端口。无法识别端口时使用 22。可以选定一条测试任务，留空时会使用最近一次可用的运行。反馈保存后立即返回回执，Agent 在后台通过 SFTP 获取任务输出和相机启动日志的末尾。若登录或读取失败，Issue 会记录原因，Agent 仍可分析已附材料。
+
+密码单独加密保存，用于后台初次采集和后续重新分析。在本机 Issue 工作台展开「原始反馈与附件」，可查看设备信息并按需显示 SSH 密码。客户回执、诊断导出和模型请求均不含密码，人工审核通过后删除保存的密码记录。
+
+已选任务有 `summary.md` 时可以选择、预览或移除报告，也可以手动附一份不超过 256 KiB 的 UTF-8 `summary.md`。可在 Issue 详情的「原始反馈与附件」查看已提交的测试任务和诊断材料。直接打开接收服务的 `/feedback` 页面可手动附日志或报告。
+
+部署自动取日志时，在接收服务使用的 Python 环境安装 SFTP 组件。公司内网可以沿用默认 HTTP 地址，密码在这段连接的请求正文中以明文传输。HTTP 支持 IPv4 私有地址、IPv6 唯一本地地址及回环地址，公网连接使用 HTTPS。
+
+```bash
+python3 -m pip install 'paramiko>=3.2'
+./run_feedback_server.sh --host 0.0.0.0 --port 8765
+```
+
+使用其他反馈地址时，将测试电脑上的 `ORBBEC_FEEDBACK_URL` 指向该服务。使用 HTTPS 时，在接收服务启动命令添加 `--tls-cert` 和 `--tls-key`。证书需匹配配置的主机名，且其签发 CA 须受测试电脑的 Python 信任。
+
+测试工具需要直接连接反馈服务。接收服务以实际连接对端的 IP 作为 SSH 目标，因此须确保该 IP 是测试电脑的 SSH 可达地址。测试电脑须启用 SSH 密码认证和 SFTP，并允许该用户读取运行日志。后台采集直接接受设备的 SSH 主机密钥，新设备无需预先登记。服务端加密密钥由运行用户保存在 `${XDG_STATE_HOME:-$HOME/.local/state}/orbbec-auto-test/feedback-ssh.key`。
+
+默认数据库为仓库根目录的 `feedback.sqlite3`。旧版本的数据位于 `${XDG_STATE_HOME:-$HOME/.local/state}/orbbec-auto-test/feedback.sqlite3`，仓库根目录尚无数据库时会沿用旧路径。使用自定义路径时，启动反馈服务和本机 Web UI 时将 `ORBBEC_FEEDBACK_DATABASE` 指向同一个文件。也可以运行以下命令导出已保存的反馈，输出为 JSON Lines。
+
+```bash
+./run_feedback_server.sh --list
+```
+
+## 主页面测试助手
+
+客户通过内网或 VPN 打开服务器上的 `/wall-e` 页面即可提问、拖动 WALL-E 或预览角色动作。同一浏览器保留站点 Cookie 时可以继续之前的对话。已有本地测试 Web UI 且未配置本地助手时，点击右下角的 WALL-E 会打开这个客户页面。地址默认取反馈服务器，可通过 `ORBBEC_AGENT_PORTAL_URL` 指定。[客户服务部署说明](../docs/agent/nanobot-runtime.md#客户浏览器接入)
+
+以下安装步骤由服务器管理员执行。WALL-E 使用独立的 nanobot Gateway。请以运行服务的用户身份执行安装脚本，它会创建 Python 3.11+ 的独立环境。
+
+```bash
+./install_wall_e.sh
+```
+
+已有的 `agent.json` 或 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL` 配置可继续使用。多模型通过同一配置目录下的 `nanobot.json` 设置，在聊天中使用 `/model` 查看或切换预设。[模型配置示例](../docs/agent/models.example.json)
+
+打开本机 Web UI 右下角的 WALL-E 头像，可以直接提问、关联反馈或通过 `/orbbec-camera-use` 查询本地资料。聊天窗口支持流式 Markdown、全屏、历史和新对话。右键机器人或点击「动作」可预览宠物动画。
+
+同一浏览器所有者的多个对话共享个人人格和长期记忆。Gateway 提供原生 Skills、MCP、Dream、Heartbeat 和定时任务。关闭页面后，运行中的 Gateway 继续处理调度，结果可在对应对话里查看。[架构、安装与运行说明](../docs/agent/nanobot-runtime.md)
+
+WALL-E 动画随仓库提供，更新后即可在测试 Web UI 和客户聊天页使用。本机测试 Web UI 可以用 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent-pet.webp` 中的雪碧图覆盖默认动画。
+
 ## 环境
 
 默认 ROS 环境：

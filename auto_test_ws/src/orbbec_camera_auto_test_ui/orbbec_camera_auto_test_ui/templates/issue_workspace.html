@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>问题处理中心 · Orbbec</title>
+  <link rel="icon" type="image/png" href="/static/assets/orbbec-github-avatar.png">
+  <link rel="stylesheet" href="/static/feedback.css">
+  <link rel="stylesheet" href="/static/issue-workspace.css">
+  <script src="/static/markdown.js" defer></script>
+  <script type="module" src="/static/issue-center.js"></script>
+</head>
+<body class="issue-shell">
+  <a class="issue-shell-skip" href="#workspace">跳至工作台</a>
+  <header class="issue-shell-header">
+    <nav class="issue-shell-bar" aria-label="工作台导航">
+      <h1 class="issue-shell-title">
+        <a class="issue-shell-brand" href="/issues" aria-label="Orbbec 问题处理中心首页">
+          <span class="issue-shell-mark" aria-hidden="true"><img src="/static/assets/orbbec-github-avatar.png" alt="" width="42" height="42"></span>
+          <span class="issue-shell-wordmark" lang="en">ORBBEC</span>
+          <span class="issue-shell-module">问题处理中心</span>
+        </a>
+      </h1>
+      <a class="issue-shell-submit" href="/feedback" target="_blank" rel="noopener noreferrer" aria-label="提交问题（在新标签页打开）"><span aria-hidden="true">＋</span>提交问题</a>
+    </nav>
+  </header>
+  <main class="issue-shell-main" id="workspace" tabindex="-1" aria-label="问题处理工作台">
+    <p class="issue-shell-status" id="workspaceStatus" role="status">正在打开工作台…</p>
+    <div id="issueCenter"></div>
+  </main>
+</body>
+</html>

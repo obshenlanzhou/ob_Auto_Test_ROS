@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>问题回执 · Orbbec</title>
+  <link rel="icon" type="image/png" href="/static/assets/orbbec-github-avatar.png">
+  <link rel="stylesheet" href="/static/feedback.css">
+  <link rel="stylesheet" href="/static/issue-workspace.css">
+  <script src="/static/markdown.js" defer></script>
+  <script type="module" src="/static/issue-progress.js"></script>
+</head>
+<body class="issue-shell">
+  <button class="issue-shell-skip" id="skipReceipt" type="button">跳至问题进度</button>
+  <header class="issue-shell-header">
+    <nav class="issue-shell-bar" aria-label="反馈导航">
+      <h1 class="issue-shell-title issue-shell-brand">
+        <span class="issue-shell-mark" aria-hidden="true"><img src="/static/assets/orbbec-github-avatar.png" alt="" width="42" height="42"></span>
+        <span class="issue-shell-wordmark" lang="en">ORBBEC</span>
+        <span class="issue-shell-module">问题回执</span>
+      </h1>
+      <a class="issue-shell-submit" href="/feedback" target="_blank" rel="noopener noreferrer" aria-label="提交问题（在新标签页打开）"><span aria-hidden="true">＋</span>提交问题</a>
+    </nav>
+  </header>
+  <main class="issue-shell-main" id="receipt" tabindex="-1" aria-label="我的问题处理进度">
+    <p class="issue-shell-status" role="status" id="receiptStatus">正在打开问题回执…</p>
+    <div id="receiptWorkspace"></div>
+  </main>
+</body>
+</html>

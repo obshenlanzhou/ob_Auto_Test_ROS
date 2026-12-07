@@ -1,0 +1,727 @@
+{
+  "schema_version": 1,
+  "original_path": "upstream/OrbbecSDK_v2/docs/tutorial/orbbec_camera_params.html",
+  "original_sha256": "fbc05e64fb6f30e20298235ff3c92298d2f12e0c4917f82e08e1c78a4c0c3870",
+  "conversion": "HTML cell text; explicit br preserved; model headings unchanged; no units or None coercion",
+  "runtime_support_inferred": false,
+  "current_values_read": false,
+  "headers": [
+    "OB Parameter",
+    "OB Description",
+    "Gemini 335/336",
+    "Gemini 335L/336L\n335Lg/335Le",
+    "Gemini 435Le",
+    "Gemini 2",
+    "Gemini 2L",
+    "Femto Bolt",
+    "Femto Mega",
+    "Femto Mega I",
+    "Gemini 345Lg",
+    "Gemini 345"
+  ],
+  "rows": [
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Mirror",
+      "description": "Inverting images or data horizontally",
+      "model_values": {
+        "Gemini 335/336": "true: Mirror\nfalse: Normal",
+        "Gemini 335L/336L\n335Lg/335Le": "true: Mirror\nfalse: Normal",
+        "Gemini 435Le": "true: Mirror\nfalse: Normal",
+        "Gemini 2": "true: Mirror\nfalse: Normal",
+        "Gemini 2L": "true: Mirror\nfalse: Normal",
+        "Femto Bolt": "true: Mirror\nfalse: Normal",
+        "Femto Mega": "true: Mirror\nfalse: Normal",
+        "Femto Mega I": "true: Mirror\nfalse: Normal",
+        "Gemini 345Lg": "true: Mirror\nfalse: Normal",
+        "Gemini 345": "true: Mirror\nfalse: Normal"
+      },
+      "html_start_line": 330,
+      "html_end_line": 343
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Flip",
+      "description": "Inverting images or data vertically",
+      "model_values": {
+        "Gemini 335/336": "true: Flip\nfalse: Normal",
+        "Gemini 335L/336L\n335Lg/335Le": "true: Flip\nfalse: Normal",
+        "Gemini 435Le": "true: Flip\nfalse: Normal",
+        "Gemini 2": "true: Flip\nfalse: Normal",
+        "Gemini 2L": "true: Flip\nfalse: Normal",
+        "Femto Bolt": "true: Flip\nfalse: Normal",
+        "Femto Mega": "true: Flip\nfalse: Normal",
+        "Femto Mega I": "true: Flip\nfalse: Normal",
+        "Gemini 345Lg": "true: Flip\nfalse: Normal",
+        "Gemini 345": "true: Flip\nfalse: Normal"
+      },
+      "html_start_line": 344,
+      "html_end_line": 357
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Rotate",
+      "description": "Turning an image by a specific angle",
+      "model_values": {
+        "Gemini 335/336": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 335L/336L\n335Lg/335Le": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 435Le": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 2": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 2L": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Bolt": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Mega": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Mega I": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 345Lg": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 345": "0: 0°\n1: 90°\n2: 180°\n3: 270°"
+      },
+      "html_start_line": 358,
+      "html_end_line": 371
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Auto Exposure Priority",
+      "description": "It must be used in Free Run mode. When enabled, exposure is prioritized, allowing the frame rate to be reduced.",
+      "model_values": {
+        "Gemini 335/336": "false: Disable\ntrue: Enable",
+        "Gemini 335L/336L\n335Lg/335Le": "false: Disable\ntrue: Enable",
+        "Gemini 435Le": "None",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 372,
+      "html_end_line": 385
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Auto Exposure",
+      "description": "Enables or disables automatic exposure adjustment.",
+      "model_values": {
+        "Gemini 335/336": "false: Disable\ntrue: Enable",
+        "Gemini 335L/336L\n335Lg/335Le": "false: Disable\ntrue: Enable",
+        "Gemini 435Le": "false: Disable\ntrue: Enable",
+        "Gemini 2": "false: Disable\ntrue: Enable",
+        "Gemini 2L": "false: Disable\ntrue: Enable",
+        "Femto Bolt": "false: Disable\ntrue: Enable",
+        "Femto Mega": "false: Disable\ntrue: Enable",
+        "Femto Mega I": "false: Disable\ntrue: Enable",
+        "Gemini 345Lg": "false: Disable\ntrue: Enable",
+        "Gemini 345": "false: Disable\ntrue: Enable"
+      },
+      "html_start_line": 386,
+      "html_end_line": 399
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color AE Max Exposure",
+      "description": "Maximum correction value for AE exposure that limits the corresponding frame rate.",
+      "model_values": {
+        "Gemini 335/336": "1 - 1665 (unit:100us)",
+        "Gemini 335L/336L\n335Lg/335Le": "1 - 1999 (unit:100us)",
+        "Gemini 435Le": "None",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 400,
+      "html_end_line": 413
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color AE ROI",
+      "description": "AE ROI allows the user to specify a rectangular region. AE then performs exposure control based on the brightness of this region, enabling the target object to achieve a appropriate brightness.",
+      "model_values": {
+        "Gemini 335/336": "ROI smaller than image resolution",
+        "Gemini 335L/336L\n335Lg/335Le": "ROI smaller than image resolution",
+        "Gemini 435Le": "ROI smaller than image resolution",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 414,
+      "html_end_line": 427
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Exposure",
+      "description": "Sets the absolute exposure time when auto-exposure is disabled.",
+      "model_values": {
+        "Gemini 335/336": "1 - 1665 (unit:100us)",
+        "Gemini 335L/336L\n335Lg/335Le": "1 - 1999 (unit:100us)",
+        "Gemini 435Le": "0 - 33333 (unit: 1us)",
+        "Gemini 2": "0 - 33000 (unit: 1us)",
+        "Gemini 2L": "0 - 30000 (unit: 1us)",
+        "Femto Bolt": "1 - 300 (unit:100us)",
+        "Femto Mega": "1 - 2000 (unit:100us)",
+        "Femto Mega I": "1 - 1000 (unit:100us)",
+        "Gemini 345Lg": "10 - 318 (unit:100us)",
+        "Gemini 345": "10 - 318 (unit:100us)"
+      },
+      "html_start_line": 428,
+      "html_end_line": 441
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Gain",
+      "description": "Sets the amount of gain applied to the frame if auto-exposure is disabled.",
+      "model_values": {
+        "Gemini 335/336": "0 - 128 (unit: 1/16 db)",
+        "Gemini 335L/336L\n335Lg/335Le": "0 - 128 (unit: 1/16 db)",
+        "Gemini 435Le": "1 - 16 (unit: 1db)",
+        "Gemini 2": "1 - 255 (unit:1/16db)",
+        "Gemini 2L": "1 - 255 (unit:1/16db)",
+        "Femto Bolt": "0 - 80 (unit: 0.3db)",
+        "Femto Mega": "1 - 240 (unit: 0.3db)",
+        "Femto Mega I": "1 - 240 (unit: 0.3db)",
+        "Gemini 345Lg": "1 - 43 (unit:1db)",
+        "Gemini 345": "1 - 43 (unit:1db)"
+      },
+      "html_start_line": 442,
+      "html_end_line": 455
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Brightness",
+      "description": "Sets the amount of brightness applied when auto-exposure is enabled.",
+      "model_values": {
+        "Gemini 335/336": "-64 - 64",
+        "Gemini 335L/336L\n335Lg/335Le": "-64 - 64",
+        "Gemini 435Le": "0 - 100",
+        "Gemini 2": "1 - 255",
+        "Gemini 2L": "1 - 255",
+        "Femto Bolt": "1 - 20",
+        "Femto Mega": "0 - 128",
+        "Femto Mega I": "0 - 128",
+        "Gemini 345Lg": "-50 - 50",
+        "Gemini 345": "-50 - 50"
+      },
+      "html_start_line": 456,
+      "html_end_line": 469
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Auto White Balance",
+      "description": "Enables or disables the AWB algorithm.",
+      "model_values": {
+        "Gemini 335/336": "false: Disable\ntrue: Enable",
+        "Gemini 335L/336L\n335Lg/335Le": "false: Disable\ntrue: Enable",
+        "Gemini 435Le": "false: Disable\ntrue: Enable",
+        "Gemini 2": "false: Disable\ntrue: Enable",
+        "Gemini 2L": "false: Disable\ntrue: Enable",
+        "Femto Bolt": "false: Disable\ntrue: Enable",
+        "Femto Mega": "false: Disable\ntrue: Enable",
+        "Femto Mega I": "false: Disable\ntrue: Enable",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 470,
+      "html_end_line": 483
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color White Balance/ K",
+      "description": "Sets the white balance when AWB is disabled.",
+      "model_values": {
+        "Gemini 335/336": "2800 - 6500",
+        "Gemini 335L/336L\n335Lg/335Le": "2800 - 6500",
+        "Gemini 435Le": "0 - 6800",
+        "Gemini 2": "2800 - 6800",
+        "Gemini 2L": "2800 - 6800",
+        "Femto Bolt": "2000 - 11000",
+        "Femto Mega": "2000 - 11000",
+        "Femto Mega I": "2000 - 11000",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 484,
+      "html_end_line": 497
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Sharpness",
+      "description": "Sets the amount of sharpening adjustment applied to the frame.",
+      "model_values": {
+        "Gemini 335/336": "0 - 100",
+        "Gemini 335L/336L\n335Lg/335Le": "0 - 100",
+        "Gemini 435Le": "0 - 100",
+        "Gemini 2": "0 - 255",
+        "Gemini 2L": "0 - 255",
+        "Femto Bolt": "1 - 40",
+        "Femto Mega": "1 - 15",
+        "Femto Mega I": "1 - 15",
+        "Gemini 345Lg": "0 - 100",
+        "Gemini 345": "0 - 100"
+      },
+      "html_start_line": 498,
+      "html_end_line": 511
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Gamma",
+      "description": "Adjusts gamma correction applied to image frames. Lower gamma values make the scene appear brighter.",
+      "model_values": {
+        "Gemini 335/336": "100 - 500",
+        "Gemini 335L/336L\n335Lg/335Le": "100 - 500",
+        "Gemini 435Le": "None",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 512,
+      "html_end_line": 525
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Saturation",
+      "description": "Sets the amount of saturation adjustment applied to the frame.",
+      "model_values": {
+        "Gemini 335/336": "0 - 100",
+        "Gemini 335L/336L\n335Lg/335Le": "0 - 100",
+        "Gemini 435Le": "0 - 100",
+        "Gemini 2": "0 - 255",
+        "Gemini 2L": "0 - 255",
+        "Femto Bolt": "1 - 255",
+        "Femto Mega": "1 - 80",
+        "Femto Mega I": "1 - 80",
+        "Gemini 345Lg": "0 - 100",
+        "Gemini 345": "0 - 100"
+      },
+      "html_start_line": 526,
+      "html_end_line": 539
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Contrast",
+      "description": "Sets the amount of contrast adjustment applied to the frame.",
+      "model_values": {
+        "Gemini 335/336": "0 - 100",
+        "Gemini 335L/336L\n335Lg/335Le": "0 - 100",
+        "Gemini 435Le": "0 - 100",
+        "Gemini 2": "0 - 255",
+        "Gemini 2L": "0 - 255",
+        "Femto Bolt": "1 - 99",
+        "Femto Mega": "1 - 60",
+        "Femto Mega I": "1 - 60",
+        "Gemini 345Lg": "0 - 100",
+        "Gemini 345": "0 - 100"
+      },
+      "html_start_line": 540,
+      "html_end_line": 553
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Hue",
+      "description": "Sets the amount of hue adjustment applied to the frame.",
+      "model_values": {
+        "Gemini 335/336": "-180 - 180",
+        "Gemini 335L/336L\n335Lg/335Le": "-180 - 180",
+        "Gemini 435Le": "0 - 100",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "-64 - 63",
+        "Gemini 345": "-64 - 63"
+      },
+      "html_start_line": 554,
+      "html_end_line": 567
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Backlight Compensation",
+      "description": "Sets a weighting amount based on brightness to the frame.",
+      "model_values": {
+        "Gemini 335/336": "0 - 6",
+        "Gemini 335L/336L\n335Lg/335Le": "0 - 6",
+        "Gemini 435Le": "None",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "0 - 1",
+        "Gemini 345": "0 - 1"
+      },
+      "html_start_line": 568,
+      "html_end_line": 581
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Color Powerline Frequency",
+      "description": "Specified based on the local power line frequency for flicker avoidance.",
+      "model_values": {
+        "Gemini 335/336": "0: Disable\n1: 50Hz\n2: 60Hz\n3: Auto",
+        "Gemini 335L/336L\n335Lg/335Le": "0: Disable\n1: 50Hz\n2: 60Hz\n3: Auto",
+        "Gemini 435Le": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Gemini 2": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Gemini 2L": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Femto Bolt": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Femto Mega": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Femto Mega I": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Gemini 345Lg": "0: Disable\n1: 50Hz\n2: 60Hz",
+        "Gemini 345": "0: Disable\n1: 50Hz\n2: 60Hz"
+      },
+      "html_start_line": 582,
+      "html_end_line": 595
+    },
+    {
+      "category": "Color Parameters",
+      "parameter": "Denoising Level",
+      "description": "Adjusts the intensity of noise reduction applied to image frames. Higher levels provide smoother images but may reduce fine details.",
+      "model_values": {
+        "Gemini 335/336": "0: Auto\n1 - 8",
+        "Gemini 335L/336L\n335Lg/335Le": "0: Auto\n1 - 8",
+        "Gemini 435Le": "None",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 596,
+      "html_end_line": 609
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Laser Switch",
+      "description": "Enables or disables the laser emitter used for depth sensing.",
+      "model_values": {
+        "Gemini 335/336": "None",
+        "Gemini 335L/336L\n335Lg/335Le": "None",
+        "Gemini 435Le": "false: Disable\ntrue: Enable",
+        "Gemini 2": "false: Disable\ntrue: Enable",
+        "Gemini 2L": "false: Disable\ntrue: Enable",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "false: Disable\ntrue: Enable",
+        "Gemini 345": "false: Disable\ntrue: Enable"
+      },
+      "html_start_line": 618,
+      "html_end_line": 631
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Mirror",
+      "description": "Inverts the depth image horizontally.",
+      "model_values": {
+        "Gemini 335/336": "true: Mirror\nfalse: Normal",
+        "Gemini 335L/336L\n335Lg/335Le": "true: Mirror\nfalse: Normal",
+        "Gemini 435Le": "true: Mirror\nfalse: Normal",
+        "Gemini 2": "true: Mirror\nfalse: Normal",
+        "Gemini 2L": "true: Mirror\nfalse: Normal",
+        "Femto Bolt": "true: Mirror\nfalse: Normal",
+        "Femto Mega": "true: Mirror\nfalse: Normal",
+        "Femto Mega I": "true: Mirror\nfalse: Normal",
+        "Gemini 345Lg": "true: Mirror\nfalse: Normal",
+        "Gemini 345": "true: Mirror\nfalse: Normal"
+      },
+      "html_start_line": 632,
+      "html_end_line": 645
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Flip",
+      "description": "Inverts the depth image vertically.",
+      "model_values": {
+        "Gemini 335/336": "true: Flip\nfalse: Normal",
+        "Gemini 335L/336L\n335Lg/335Le": "true: Flip\nfalse: Normal",
+        "Gemini 435Le": "true: Flip\nfalse: Normal",
+        "Gemini 2": "true: Flip\nfalse: Normal",
+        "Gemini 2L": "true: Flip\nfalse: Normal",
+        "Femto Bolt": "true: Flip\nfalse: Normal",
+        "Femto Mega": "true: Flip\nfalse: Normal",
+        "Femto Mega I": "true: Flip\nfalse: Normal",
+        "Gemini 345Lg": "true: Flip\nfalse: Normal",
+        "Gemini 345": "true: Flip\nfalse: Normal"
+      },
+      "html_start_line": 646,
+      "html_end_line": 659
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Rotate",
+      "description": "Rotates the depth image by a specified angle.",
+      "model_values": {
+        "Gemini 335/336": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 335L/336L\n335Lg/335Le": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 435Le": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 2": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 2L": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Bolt": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Mega": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Mega I": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 345Lg": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 345": "0: 0°\n1: 90°\n2: 180°\n3: 270°"
+      },
+      "html_start_line": 660,
+      "html_end_line": 673
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Auto Exposure Priority",
+      "description": "When enabled, exposure is prioritized, allowing the frame rate to be reduced",
+      "model_values": {
+        "Gemini 335/336": "false: Disable\ntrue: Enable",
+        "Gemini 335L/336L\n335Lg/335Le": "false: Disable\ntrue: Enable",
+        "Gemini 435Le": "false: Disable\ntrue: Enable",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 674,
+      "html_end_line": 687
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Auto Exposure",
+      "description": "Enables or disables automatic exposure control for the depth camera.",
+      "model_values": {
+        "Gemini 335/336": "false: Disable\ntrue: Enable",
+        "Gemini 335L/336L\n335Lg/335Le": "false: Disable\ntrue: Enable",
+        "Gemini 435Le": "false: Disable\ntrue: Enable",
+        "Gemini 2": "false: Disable\ntrue: Enable",
+        "Gemini 2L": "false: Disable\ntrue: Enable",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "false: Disable\ntrue: Enable",
+        "Gemini 345": "false: Disable\ntrue: Enable"
+      },
+      "html_start_line": 688,
+      "html_end_line": 701
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth AE Max Exposure",
+      "description": "Maximum correction value for AE exposure that limits the corresponding frame rate.",
+      "model_values": {
+        "Gemini 335/336": "None",
+        "Gemini 335L/336L\n335Lg/335Le": "None",
+        "Gemini 435Le": "1 - 199000",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 702,
+      "html_end_line": 715
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Exposure",
+      "description": "Sets the fixed exposure time when depth auto exposure is disabled.",
+      "model_values": {
+        "Gemini 335/336": "1 - 165000 (unit:1us)",
+        "Gemini 335L/336L\n335Lg/335Le": "1 - 199000 (unit:1us)",
+        "Gemini 435Le": "0 - 199000 (unit: 1us)",
+        "Gemini 2": "200 - 5000 (unit:1us)",
+        "Gemini 2L": "200 - 10000 (unit:1us)",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "1 - 18000 (unit:1us)",
+        "Gemini 345": "1 - 10000 (unit:1us)"
+      },
+      "html_start_line": 716,
+      "html_end_line": 729
+    },
+    {
+      "category": "Depth Parameters",
+      "parameter": "Depth Gain",
+      "description": "Adjusts the gain applied to the depth image when auto exposure is disabled.",
+      "model_values": {
+        "Gemini 335/336": "16 - 248 (unit:1/16 db)",
+        "Gemini 335L/336L\n335Lg/335Le": "16 - 248 (unit:1/16 db)",
+        "Gemini 435Le": "0 - 248 (unit:1db)",
+        "Gemini 2": "1000 - 15000 (unit:1/1000db)",
+        "Gemini 2L": "1000 - 15000 (unit:1/1000db)",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "1 - 244 (unit:1db)",
+        "Gemini 345": "1 - 244 (unit:1db)"
+      },
+      "html_start_line": 730,
+      "html_end_line": 743
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR Mirror",
+      "description": "Inverts the infrared image horizontally.",
+      "model_values": {
+        "Gemini 335/336": "true: Mirror\nfalse: Normal",
+        "Gemini 335L/336L\n335Lg/335Le": "true: Mirror\nfalse: Normal",
+        "Gemini 435Le": "true: Mirror\nfalse: Normal",
+        "Gemini 2": "true: Mirror\nfalse: Normal",
+        "Gemini 2L": "true: Mirror\nfalse: Normal",
+        "Femto Bolt": "true: Mirror\nfalse: Normal",
+        "Femto Mega": "true: Mirror\nfalse: Normal",
+        "Femto Mega I": "true: Mirror\nfalse: Normal",
+        "Gemini 345Lg": "true: Mirror\nfalse: Normal",
+        "Gemini 345": "true: Mirror\nfalse: Normal"
+      },
+      "html_start_line": 752,
+      "html_end_line": 765
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR Flip",
+      "description": "Inverts the infrared image vertically.",
+      "model_values": {
+        "Gemini 335/336": "true: Flip\nfalse: Normal",
+        "Gemini 335L/336L\n335Lg/335Le": "true: Flip\nfalse: Normal",
+        "Gemini 435Le": "true: Flip\nfalse: Normal",
+        "Gemini 2": "true: Flip\nfalse: Normal",
+        "Gemini 2L": "true: Flip\nfalse: Normal",
+        "Femto Bolt": "true: Flip\nfalse: Normal",
+        "Femto Mega": "true: Flip\nfalse: Normal",
+        "Femto Mega I": "true: Flip\nfalse: Normal",
+        "Gemini 345Lg": "true: Flip\nfalse: Normal",
+        "Gemini 345": "true: Flip\nfalse: Normal"
+      },
+      "html_start_line": 766,
+      "html_end_line": 779
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR Rotate",
+      "description": "Rotates the infrared image by a specified angle.",
+      "model_values": {
+        "Gemini 335/336": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 335L/336L\n335Lg/335Le": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 435Le": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 2": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 2L": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Bolt": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Mega": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Femto Mega I": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 345Lg": "0: 0°\n1: 90°\n2: 180°\n3: 270°",
+        "Gemini 345": "0: 0°\n1: 90°\n2: 180°\n3: 270°"
+      },
+      "html_start_line": 780,
+      "html_end_line": 793
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR Auto Exposure",
+      "description": "Enables or disables automatic exposure control for the infrared camera.",
+      "model_values": {
+        "Gemini 335/336": "false: Disable\ntrue: Enable",
+        "Gemini 335L/336L\n335Lg/335Le": "false: Disable\ntrue: Enable",
+        "Gemini 435Le": "false: Disable\ntrue: Enable",
+        "Gemini 2": "false: Disable\ntrue: Enable",
+        "Gemini 2L": "false: Disable\ntrue: Enable",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "false: Disable\ntrue: Enable",
+        "Gemini 345": "false: Disable\ntrue: Enable"
+      },
+      "html_start_line": 794,
+      "html_end_line": 807
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR AE Max Exposure",
+      "description": "Defines the maximum correction value for auto exposure, limiting the corresponding frame rate.",
+      "model_values": {
+        "Gemini 335/336": "1 - 166000 (unit:1us)",
+        "Gemini 335L/336L\n335Lg/335Le": "1 - 199000 (unit:1us)",
+        "Gemini 435Le": "None",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "None",
+        "Gemini 345": "None"
+      },
+      "html_start_line": 808,
+      "html_end_line": 821
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "Mean Intensity Set Point",
+      "description": "Defines the target average brightness value that the auto-exposure algorithm attempts to achieve. A higher value results in a brighter image.",
+      "model_values": {
+        "Gemini 335/336": "0 - 255",
+        "Gemini 335L/336L\n335Lg/335Le": "0 - 255",
+        "Gemini 435Le": "0 - 255",
+        "Gemini 2": "None",
+        "Gemini 2L": "None",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "0 - 255",
+        "Gemini 345": "0 - 255"
+      },
+      "html_start_line": 822,
+      "html_end_line": 835
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR Exposure",
+      "description": "Sets the fixed exposure time when auto exposure is disabled.",
+      "model_values": {
+        "Gemini 335/336": "1 - 165000 (unit:1us)",
+        "Gemini 335L/336L\n335Lg/335Le": "1 - 199000 (unit:1us)",
+        "Gemini 435Le": "0 - 199000 (unit:1us)",
+        "Gemini 2": "200 - 5000 (unit:1us)",
+        "Gemini 2L": "200 - 10000 (unit:1us)",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "1 - 18000 (unit:1us)",
+        "Gemini 345": "1 - 10000 (unit:1us)"
+      },
+      "html_start_line": 836,
+      "html_end_line": 849
+    },
+    {
+      "category": "IR Parameters",
+      "parameter": "IR Gain",
+      "description": "Adjusts the gain applied to the infrared image when auto exposure is disabled.",
+      "model_values": {
+        "Gemini 335/336": "16 - 248 (unit:1/16 db)",
+        "Gemini 335L/336L\n335Lg/335Le": "16 - 248 (unit:1/16 db)",
+        "Gemini 435Le": "0 - 248 (unit 1db)",
+        "Gemini 2": "1000 - 15000 (unit:1/1000db)",
+        "Gemini 2L": "1000 - 15000 (unit:1/1000db)",
+        "Femto Bolt": "None",
+        "Femto Mega": "None",
+        "Femto Mega I": "None",
+        "Gemini 345Lg": "1 - 244 (unit:1db)",
+        "Gemini 345": "1 - 244 (unit:1db)"
+      },
+      "html_start_line": 850,
+      "html_end_line": 863
+    }
+  ]
+}

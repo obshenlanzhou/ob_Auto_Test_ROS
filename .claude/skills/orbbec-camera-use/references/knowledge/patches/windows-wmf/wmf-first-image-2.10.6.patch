@@ -1,0 +1,31 @@
+--- a/src/platform/usb/uvc/WmfUvcDevicePort.cpp
++++ b/src/platform/usb/uvc/WmfUvcDevicePort.cpp
+@@ -990,6 +990,7 @@
+             }
+             else {
+                 LOG_WARN("First frame took more than {}ms to arrive!", WAIT_STREAM_TIMEOUT_MSEC);
++                THROW_IO_EXCEPTION("WMF stream did not deliver its first image before startup timeout");
+             }
+ 
+             found = true;
+@@ -1135,7 +1136,9 @@
+         {
+             std::lock_guard<std::mutex> lock(streamsMutex_);
+             auto                       &stream = streams_[streamIndex];
+-            stream.hasStarted.set();
++            if(FAILED(hrStatus)) {
++                stream.hasStarted.set();
++            }
+ 
+             if(!stream.streaming || !isStarted_) {
+                 return S_OK;
+@@ -1165,6 +1168,9 @@
+                         const auto timestamp = utils::getHostTimestampUs();
+                         videoFrame->setSystemTimeStampUsec(timestamp.systemTimeUs);
+                         videoFrame->setSteadyTimeStampUsec(timestamp.steadyTimeUs);
++                        if(current_length > 0) {
++                            stream.hasStarted.set();
++                        }
+                     });
+ 
+ #ifdef METADATA_SUPPORT

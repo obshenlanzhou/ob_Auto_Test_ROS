@@ -1,0 +1,17 @@
+--- a/src/lerobot/cameras/opencv/camera_opencv.py
++++ b/src/lerobot/cameras/opencv/camera_opencv.py
+@@ -366,7 +366,13 @@
+         if self.videocapture is None:
+             raise DeviceNotConnectedError(f"{self} videocapture is not initialized")
+ 
+-        ret, frame = self.videocapture.read()
++        # Check retrieve status: DSHOW can allocate an image before failing.
++        if platform.system() == "Windows" and self.videocapture.getBackendName() == "DSHOW":
++            if not self.videocapture.grab():
++                raise RuntimeError(f"{self} grab failed.")
++            ret, frame = self.videocapture.retrieve()
++        else:
++            ret, frame = self.videocapture.read()
+ 
+         if not ret:
+             raise RuntimeError(f"{self} read failed (status={ret}).")

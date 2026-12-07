@@ -1,0 +1,62 @@
+"""Start the pinned native Gateway in an isolated venv and private WALL-E workspace."""
+
+import json
+import os
+import socket
+import sys
+from functools import partial
+from pathlib import Path
+
+
+def main():
+    os.umask(0o077)
+    home = Path(sys.argv[1]).resolve()
+    launch = json.loads((home / "launcher.json").read_text(encoding="utf-8"))
+    python = launch["python"]
+    if os.path.abspath(sys.executable) != python:
+        os.execv(python, [python, "-I", str(Path(__file__).resolve()), str(home)])
+    # Native BaseSettings merges unspecified fields from the environment. A
+    # systemd user manager may also run an unrelated, differently scoped bot.
+    for name in list(os.environ):
+        if name.upper().startswith("NANOBOT_"):
+            del os.environ[name]
+    os.environ.update(launch["env"])
+    from nanobot.config.home import set_home_path
+    from nanobot.utils.rotating_output import configure_background_output_from_env
+
+    configure_background_output_from_env()
+    set_home_path(home)
+    from nanobot.cli import gateway_runtime
+    from nanobot.cli.runtime_config import _load_runtime_config
+    from nanobot.execution.files import exclude_file_paths
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from orbbec_camera_auto_test_ui.wall_e_config import SKILL_NAME
+    from orbbec_camera_auto_test_ui.wall_e_gateway import _private_directory
+    from orbbec_camera_auto_test_ui.wall_e_tools import WallEToolRegistry, configure_tool_loading
+
+    config = _load_runtime_config(str(home / "config.json"))
+    socket_path = config.channels.websocket.get("unixSocketPath")
+    if not socket_path:
+        raise ValueError("WALL-E requires a private Unix socket")
+    _private_directory(Path(socket_path).parent)
+    configure_tool_loading()
+    gateway_runtime.ToolRegistry = partial(
+        WallEToolRegistry, temporary=home.name == "temporary", mcp_servers=set(config.tools.mcp_servers),
+    )
+    workspace = config.workspace_path
+    with exclude_file_paths(
+        workspace / ".git", workspace / ".nanobot", workspace / "cron", workspace / "triggers",
+        workspace / "plugins", workspace / "skills" / SKILL_NAME, writes_only=True,
+    ), socket.socket() as probe:
+        # v0.4.2 preflights a TCP port even for Unix listeners. Reserve an unused
+        # loopback port without listening; all application traffic stays on the UDS.
+        probe.bind(("127.0.0.1", 0))
+        config.channels.websocket["port"] = probe.getsockname()[1]
+        gateway_runtime._run_gateway(
+            config, port=0, webui_static_dist=False, health_server_enabled=False,
+        )
+
+
+if __name__ == "__main__":
+    main()

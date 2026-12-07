@@ -13,7 +13,9 @@
         }
       } catch (_) {}
     </script>
+    <link rel="stylesheet" href="/static/agent-pet.css" />
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/issue-workspace.css" />
   </head>
   <body>
     <div class="ambient ambient-one" aria-hidden="true"></div>
@@ -49,7 +51,7 @@
             <span aria-hidden="true">◉</span> 相机信息
           </button>
           <button type="button" class="device-info-button" id="showToolUpdate">在线更新</button>
-          <button type="button" class="device-info-button" id="showFeedback">工具改进建议</button>
+          <button type="button" class="device-info-button" id="showFeedback">问题反馈</button>
           <div class="theme-switch" role="group" aria-label="页面主题">
             <button type="button" data-theme-value="light" aria-pressed="true"><span aria-hidden="true">☀</span> 浅色</button>
             <button type="button" data-theme-value="dark" aria-pressed="false"><span aria-hidden="true">☾</span> 深色</button>
@@ -665,7 +667,112 @@
           </section>
         </div>
       </section>
+      <aside id="agentWidget" class="agent-widget" aria-label="测试助手">
+        <section id="agentPanel" class="panel agent-panel" role="dialog" aria-labelledby="agentTitle" hidden>
+          <header class="agent-header">
+            <div class="agent-identity">
+              <span class="agent-portrait agent-pet-portrait" aria-hidden="true"></span>
+              <h2 id="agentTitle">测试助手</h2>
+            </div>
+            <div class="agent-header-actions">
+              <button type="button" id="showAgentPetActions" aria-controls="agentPetActions" aria-expanded="false" hidden>动作</button>
+              <button type="button" id="toggleAgentHistory" aria-controls="agentHistoryPanel" aria-expanded="false" disabled>历史</button>
+              <button type="button" id="resetAgent" disabled>新对话</button>
+              <button type="button" id="toggleAgentFullscreen" class="agent-fullscreen-toggle" aria-controls="agentPanel" aria-pressed="false">全屏</button>
+              <button type="button" class="agent-close" id="closeAgent" aria-label="收起对话">×</button>
+            </div>
+          </header>
+          <div class="agent-chat-body">
+            <section id="agentHistoryPanel" class="agent-history-panel" aria-label="历史对话" hidden>
+              <p id="agentHistoryStatus" role="status"></p>
+              <div id="agentConversationList" class="agent-history-list"></div>
+            </section>
+            <div class="agent-messages" id="agentMessages" tabindex="-1" aria-label="对话内容">
+              <div id="agentWelcome" class="agent-welcome">
+                <span class="agent-portrait agent-pet-portrait" aria-hidden="true"></span>
+                <strong>需要排查什么？</strong>
+                <p>可以询问相机、ROS 或测试报告，也可以关联反馈。</p>
+              </div>
+              <div class="agent-transcript" id="agentTranscript" role="log" aria-label="对话记录"></div>
+              <div class="agent-typing" id="agentTyping" role="status" hidden>
+                <span class="agent-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                正在分析
+              </div>
+            </div>
+            <button type="button" class="agent-jump-latest" id="agentJumpLatest" hidden>↓ 查看最新</button>
+          </div>
+          <form id="agentForm" class="agent-form">
+            <div id="agentContext" class="agent-context" hidden>
+              <details id="agentContextPicker" class="agent-context-picker">
+                <summary id="agentContextSummary">
+                  <span class="agent-context-icon" aria-hidden="true">＋</span>
+                  <span id="agentContextLabel">关联反馈</span>
+                  <span class="agent-context-chevron" aria-hidden="true"></span>
+                </summary>
+                <div class="agent-context-controls">
+                  <div class="agent-feedback-picker">
+                    <select id="agentFeedback" aria-label="关联近期反馈" aria-describedby="agentFeedbackNote" disabled>
+                      <option value="">不关联反馈</option>
+                    </select>
+                    <button type="button" class="icon-button" id="refreshAgentFeedback" title="刷新反馈列表" aria-label="刷新反馈列表">↻</button>
+                  </div>
+                  <p class="field-note" id="agentFeedbackNote"></p>
+                </div>
+              </details>
+              <button type="button" class="agent-context-clear" id="clearAgentFeedback" aria-label="移除关联反馈" hidden>×</button>
+            </div>
+            <div class="agent-composer">
+              <textarea id="agentQuestion" rows="2" maxlength="4000" aria-label="给测试助手发消息" placeholder="输入问题…" disabled></textarea>
+              <button type="submit" class="primary" id="submitAgent" disabled>发送</button>
+            </div>
+            <p class="field-note agent-status" id="agentStatus" role="status">正在加载测试助手…</p>
+          </form>
+        </section>
+        <button type="button" class="agent-trigger" id="openAgent" aria-controls="agentPanel" aria-expanded="false" aria-haspopup="dialog" aria-label="测试助手对话" hidden>
+          <img id="agentAvatar" data-src="/static/assets/agent-avatar.webp" alt="" draggable="false" hidden />
+          <span id="agentPetSprite" class="agent-pet-sprite" aria-hidden="true" hidden></span>
+        </button>
+        <div id="agentDeviceControl" class="agent-device-control" hidden>
+          <button type="button" class="device-info-button" id="toggleAgentDeviceControl" disabled>允许 WALL-E 控制本机</button>
+          <a id="openAgentDeviceControlChat" target="_blank" rel="noopener noreferrer" hidden>打开 WALL-E 授权对话</a>
+          <span class="field-note" id="agentDeviceControlStatus" role="status"></span>
+        </div>
+        <section id="agentPetActions" class="panel agent-pet-actions" aria-label="动作预览" hidden>
+          <button type="button" data-pet-action="idle">待机</button>
+          <button type="button" data-pet-action="run-right">向右跑</button>
+          <button type="button" data-pet-action="run-left">向左跑</button>
+          <button type="button" data-pet-action="waving">挥手</button>
+          <button type="button" data-pet-action="jumping">跳跃</button>
+          <button type="button" data-pet-action="failed">失败</button>
+          <button type="button" data-pet-action="waiting">等待</button>
+          <button type="button" data-pet-action="running">运行</button>
+          <button type="button" data-pet-action="review">查看结果</button>
+        </section>
+      </aside>
     </main>
+
+    <dialog class="exit-code-dialog agent-device-control-dialog" id="agentDeviceControlDialog" aria-labelledby="agentDeviceControlTitle">
+      <form id="agentDeviceControlForm" method="dialog" autocomplete="off">
+        <div class="exit-code-dialog-header">
+          <h2 id="agentDeviceControlTitle">允许 WALL-E 控制本机</h2>
+          <button type="button" class="exit-code-dialog-close" id="closeAgentDeviceControl" aria-label="关闭授权">×</button>
+        </div>
+        <p class="exit-code-dialog-description">SSH 使用运行测试 Web UI 的本机 Linux 用户。授权后，每项操作仍需在 WALL-E 对话中确认。</p>
+        <div class="agent-device-control-fields">
+          <div class="agent-device-control-address-row">
+            <label for="agentDeviceControlAddress">SSH 地址</label>
+            <button type="button" class="ghost text-button" id="detectAgentDeviceControlAddress">自动获取</button>
+          </div>
+          <input id="agentDeviceControlAddress" type="text" maxlength="96" placeholder="192.0.2.10 或 [2001:db8::1]:22" autocomplete="off" spellcheck="false" required>
+          <label for="agentDeviceControlPassword">SSH 登录密码</label>
+          <input id="agentDeviceControlPassword" type="password" maxlength="1024" autocomplete="off" required>
+        </div>
+        <p class="field-note" id="agentDeviceControlDialogStatus" role="status"></p>
+        <div class="exit-code-dialog-footer">
+          <button type="submit" class="primary" id="submitAgentDeviceControl">授权</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog class="exit-code-dialog camera-plan-dialog" id="transportCameraDialog" aria-labelledby="transportCameraDialogTitle">
       <form id="transportCameraPlanForm">
@@ -767,13 +874,21 @@
 
     <dialog class="exit-code-dialog feedback-dialog" id="feedbackDialog" aria-labelledby="feedbackTitle">
       <form method="dialog" class="exit-code-dialog-header">
-        <h2 id="feedbackTitle">工具改进建议</h2>
-        <button type="submit" class="exit-code-dialog-close" aria-label="关闭工具改进建议">×</button>
+        <h2 id="feedbackTitle">问题反馈</h2>
+        <button type="submit" class="exit-code-dialog-close" aria-label="关闭问题反馈">×</button>
       </form>
-      <a class="feedback-external" id="feedbackExternal"
-         href="https://ob-auto-test-feedback.shenlanzhou.workers.dev/feedback"
-         target="_blank" rel="noopener noreferrer">在新页面填写</a>
-      <iframe id="feedbackFrame" title="工具改进建议表单" referrerpolicy="no-referrer"></iframe>
+      <div class="feedback-actions">
+        <div class="feedback-views" id="feedbackViews" role="group" aria-label="反馈视图" hidden>
+          <button type="button" id="showFeedbackForm" aria-pressed="true" aria-controls="feedbackFormView">填写反馈</button>
+          <button type="button" id="showFeedbackInbox" aria-pressed="false" aria-controls="feedbackInbox">Issue 工作台</button>
+        </div>
+        <a id="feedbackExternal" href="/feedback" target="_blank" rel="noopener noreferrer">在新页面填写</a>
+        <a id="issueWorkspaceLink" href="/issues" target="_blank" rel="noopener noreferrer" hidden>打开独立工作台</a>
+      </div>
+      <div id="feedbackFormView">
+        <iframe id="feedbackFrame" title="问题反馈表单" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <section id="feedbackInbox" aria-label="AI Issue 处理工作台" hidden></section>
     </dialog>
 
     <dialog class="exit-code-dialog device-info-dialog" id="deviceInfoDialog" aria-labelledby="deviceInfoDialogTitle">
@@ -825,6 +940,9 @@
       </form>
     </dialog>
 
+    <script src="/static/agent-pet.js"></script>
+    <script src="/static/markdown.js"></script>
+    <script src="/static/agent-stream.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

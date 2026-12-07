@@ -354,3 +354,58 @@ test('transport logs open once on failure and respect manual toggling between po
   context.updateMonitorLogs(failed, true);
   assert.equal(logs.open, false);
 });
+
+test('issue stream resumes from the snapshot and ignores duplicate or outdated results', async () => {
+  const { followIssue } = await import('../issue-workspace/workflow.js');
+  const shown = [], reads = [], stream = {close() { this.closed = true; }};
+  let url;
+  const monitor = followIssue('/api/issues/4', {
+    show: issue => shown.push(issue.revision), connection() {}, error() {},
+  }, {
+    read: (_url, opts) => new Promise(resolve => reads.push({resolve, signal: opts.signal})),
+    openStream: endpoint => { url = endpoint; return stream; },
+    later() {}, cancel() {},
+  });
+  const snapshot = (revision, id) => ({revision, events: [{id}]});
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+  reads[0].resolve(snapshot(1, 12));
+  await settled();
+  assert.equal(url, '/api/issues/4/events?after=12');
+  stream.onmessage({lastEventId: '12'});
+  assert.equal(reads.length, 1);
+  stream.onmessage({lastEventId: '13'});
+  stream.onmessage({lastEventId: '14'});
+  assert.equal(reads.length, 2);
+  monitor.accept(snapshot(4,15));
+  reads[1].resolve(snapshot(2,13));
+  await settled();
+  assert.deepEqual(shown, [1,4]);
+  assert.equal(reads.length, 3);
+  monitor.close();
+  reads[2].resolve(snapshot(5,16));
+  await settled();
+  assert.equal(stream.closed, true);
+  assert.equal(reads[2].signal.aborted, true);
+  assert.deepEqual(shown, [1,4]);
+});
+
+test('board previews find older open issues omitted from the first queue page', async () => {
+  const { boardPage } = await import('../issue-workspace/workflow.js');
+  const first = {
+    entries: Array.from({length: 30}, (_, i) => ({id: 40 - i, status: 'completed', revision: 1})),
+    counts: {completed: 39, review: 1, waiting: 1, failed: 0},
+    next_before: 11,
+  };
+  const rows = {review: [{id: 1, status: 'review', revision: 1}], waiting: [{id: 40, status: 'waiting', revision: 2}]};
+  const fetched = [];
+  const board = await boardPage(first, async status => {
+    fetched.push(status);
+    return {entries: rows[status]};
+  });
+  assert.deepEqual(fetched.sort(), ['review', 'waiting']);
+  assert.deepEqual(board.entries.at(-1), rows.review[0]);
+  assert.deepEqual(board.entries[0], rows.waiting[0]);
+  assert.equal(new Set(board.entries.map(issue => issue.id)).size, board.entries.length);
+  const small = {entries: rows.review, counts: {review: 1}, next_before: null};
+  assert.equal(await boardPage(small, () => assert.fail('Small queues need a single read')), small);
+});

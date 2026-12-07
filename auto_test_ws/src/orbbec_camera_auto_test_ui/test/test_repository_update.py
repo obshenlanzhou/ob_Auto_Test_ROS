@@ -65,6 +65,20 @@ def test_fast_forward_uses_the_configured_upstream(checkout):
     assert git(local, "status", "--porcelain", "--branch") == "## main...gitee/main"
 
 
+@pytest.mark.parametrize(("host", "expected"), [
+    ("github.com", "https://github.com/owner/tool.git"),
+    ("gitee.com", "https://gitee.com/owner/tool.git"),
+    ("internal.example", None),
+])
+def test_https_fallback_resolves_ssh_alias_without_connecting(monkeypatch, host, expected):
+    def ssh(args, **kwargs):
+        assert args == ["ssh", "-G", "--", "git@tool-alias"]
+        return subprocess.CompletedProcess(args, 0, f"user git\nhostname {host}\n")
+
+    monkeypatch.setattr(repository_update.subprocess, "run", ssh)
+    assert repository_update._https_fallback("git@tool-alias:owner/tool.git") == expected
+
+
 def test_update_refuses_to_overwrite_working_tree(checkout):
     _, local, current, latest = checkout
     updater = RepositoryUpdate(local)

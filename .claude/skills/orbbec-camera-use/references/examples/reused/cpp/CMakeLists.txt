@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(gemini_capture LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(OrbbecSDK REQUIRED)
+find_package(nlohmann_json REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(gemini_capture capture_main.cpp)
+target_link_libraries(gemini_capture PRIVATE ob::OrbbecSDK nlohmann_json::nlohmann_json Threads::Threads)
