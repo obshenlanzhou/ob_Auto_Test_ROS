@@ -1093,12 +1093,25 @@ def parse_args() -> argparse.Namespace:
 def prepare_transport_test(config: Dict[str, Any]) -> None:
     if os.environ.get("ORBBEC_TRANSPORT_SETUP"):
         return
-    ros_setup = config.get("ros_setup") if config.get("ros_version") == "2" else ""
+    ros2_selected = config.get("ros_version") == "2"
+    ros_setup = config.get("ros_setup") if ros2_selected else ""
     ros_setup = ros_setup or setup_defaults()["2"]["ros_setup"]
     if not ros_setup:
         return
+    transport_config = config.get("mode_configs", {}).get(TRANSPORT_MODE, config)
+    gpu = ros2_selected and transport_config.get("transport_receiver") == "gpu"
+    if ros2_selected and not gpu and transport_config.get("transport_setup"):
+        return
     try:
-        ensure_transport_setup(AUTO_TEST_WS, ros_setup, refresh=True)
+        if gpu:
+            driver_setup = str(config.get("camera_setup") or "").strip()
+            env = capture_runtime_env(driver_setup, ros_setup=ros_setup)
+            backend = driver_gpu_backend(_package_share("orbbec_camera", env))
+            if backend not in GPU_BACKENDS:
+                raise RuntimeError(f"The selected driver has no supported GPU backend ({backend})")
+            ensure_transport_setup(AUTO_TEST_WS, ros_setup, driver_setup=driver_setup, backend=backend)
+        else:
+            ensure_transport_setup(AUTO_TEST_WS, ros_setup)
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"[Transport] Could not prepare the test component: {exc}", file=sys.stderr, flush=True)
 

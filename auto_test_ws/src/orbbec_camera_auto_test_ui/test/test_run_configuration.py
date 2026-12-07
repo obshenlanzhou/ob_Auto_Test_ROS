@@ -36,6 +36,46 @@ class RunConfigurationTest(unittest.TestCase):
             "stream_options": {"enable_color": "true", "enable_depth": ""},
         }
 
+    def test_startup_prepares_the_saved_gpu_transport_backend(self):
+        ros_setup = "/opt/ros/humble/setup.bash"
+        camera_setup = "/camera_ws/install/setup.bash"
+        camera_share = Path("/camera_ws/install/orbbec_camera/share/orbbec_camera")
+        env = {"ROS_DISTRO": "humble"}
+        config = {
+            "ros_version": "2",
+            "ros_setup": ros_setup,
+            "camera_setup": camera_setup,
+            "mode_configs": {"transport_latency": {"transport_receiver": "gpu"}},
+        }
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(server, "capture_runtime_env", return_value=env) as capture,
+            patch.object(server, "_package_share", return_value=camera_share) as get_share,
+            patch.object(server, "driver_gpu_backend", return_value="NITROS_GXF") as get_backend,
+            patch.object(server, "ensure_transport_setup") as prepare,
+        ):
+            server.prepare_transport_test(config)
+        capture.assert_called_once_with(camera_setup, ros_setup=ros_setup)
+        get_share.assert_called_once_with("orbbec_camera", env)
+        get_backend.assert_called_once_with(camera_share)
+        prepare.assert_called_once_with(
+            server.AUTO_TEST_WS, ros_setup, driver_setup=camera_setup, backend="NITROS_GXF",
+        )
+
+    def test_startup_prepares_standard_transport_without_forcing_a_rebuild(self):
+        ros_setup = "/opt/ros/humble/setup.bash"
+        config = {"ros_version": "2", "ros_setup": ros_setup, "transport_receiver": "standard"}
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(server, "capture_runtime_env") as capture,
+            patch.object(server, "ensure_transport_setup") as prepare,
+        ):
+            server.prepare_transport_test(config)
+            prepare.assert_called_once_with(server.AUTO_TEST_WS, ros_setup)
+            server.prepare_transport_test({**config, "transport_setup": "/probe_ws/install/local_setup.bash"})
+            self.assertEqual(prepare.call_count, 1)
+        capture.assert_not_called()
+
     def test_generic_stream_options_become_launch_args(self):
         args = _build_runner_args(self.base_payload(), "performance", Path("/tmp/results"))
         self.assertIn("--scenario", args)
