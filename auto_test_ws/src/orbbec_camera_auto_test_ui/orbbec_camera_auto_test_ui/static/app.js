@@ -3641,18 +3641,108 @@ function comparisonDifference(value, digits, unit) {
   return (rounded > 0 ? "+" : "") + formatNumber(rounded, digits) + unit;
 }
 
+const comparisonStreamNumber = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false,
+});
+
+function comparisonStreamValue(value) {
+  return value == null ? "—" : comparisonStreamNumber.format(value);
+}
+
+function comparisonChangeCell(value, betterDirection, relative = null) {
+  const cell = document.createElement("td");
+  const magnitude = value == null ? null : comparisonStreamNumber.format(Math.abs(value));
+  const direction = magnitude === null || magnitude === "0.00" ? 0 : Math.sign(value);
+  const sign = direction < 0 ? "−" : direction > 0 ? "+" : "";
+  cell.className = "comparison-delta";
+  cell.dataset.tone = direction === 0 ? "neutral" : direction === betterDirection ? "better" : "worse";
+  cell.textContent = magnitude === null ? "—" : sign + magnitude;
+  if (relative != null) {
+    const percent = document.createElement("span");
+    percent.className = "comparison-delta-percent";
+    percent.textContent = " (" + comparisonDifference(relative, 1, "%").replace(/^-/, "−") + ")";
+    cell.append(percent);
+  }
+  return cell;
+}
+
 function comparisonTableRow(values) {
   const row = document.createElement("tr");
   for (const value of values) {
-    const cell = document.createElement("td");
-    cell.textContent = value;
-    row.append(cell);
+    if (typeof value === "string") {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    } else {
+      row.append(value);
+    }
   }
   return row;
 }
 
 function comparisonStreamProfile(stream) {
   return stream ? [stream.resolution, stream.format].filter(Boolean).join(" · ") || "—" : "—";
+}
+
+function comparisonPathPreview(path, other) {
+  const parts = path.split("/").filter(Boolean);
+  if (parts.length <= 4) return path;
+  const otherParts = (other || "").split("/").filter(Boolean);
+  let lastDifference = parts.length - 1;
+  let otherIndex = otherParts.length - 1;
+  while (lastDifference >= 0 && otherIndex >= 0 && parts[lastDifference] === otherParts[otherIndex]) {
+    lastDifference -= 1;
+    otherIndex -= 1;
+  }
+  const tailStart = parts.length - 3;
+  const changedDirectory = lastDifference >= 0 && lastDifference < tailStart
+    ? parts[lastDifference] + (lastDifference === tailStart - 1 ? "/" : "/…/") : "";
+  return "…/" + changedDirectory + parts.slice(tailStart).join("/");
+}
+
+function comparisonConfigCell(value, other, kind) {
+  const cell = document.createElement("td");
+  if (value == null || value === "" || (kind === "sdk" && !value.versions.length && !value.hashes.length)) {
+    cell.textContent = "未记录";
+    cell.classList.add("comparison-config-missing");
+    return cell;
+  }
+  let text = String(value);
+  let expanded = "";
+  if (kind === "mode") text = TRANSPORT_COMMUNICATION[value] || text;
+  if (kind === "qos") text = TRANSPORT_RELIABILITY[value] || text;
+  if (kind === "duration") text = formatSamplingDuration(value);
+  if (kind === "list") text = value.join("、");
+  if (kind === "path") {
+    text = comparisonPathPreview(value, other);
+    expanded = value;
+    cell.classList.add("comparison-config-code");
+  }
+  if (kind === "sdk") {
+    const versions = value.versions.join("、") || "版本未记录";
+    const shortHashes = value.hashes.map((hash) => hash.slice(0, 8)).join("、");
+    text = versions + " · " + (shortHashes || "哈希未记录");
+    expanded = value.hashes.join("\n");
+  }
+  if (kind === "details") {
+    text = JSON.stringify(value);
+    if (text.length > 60) {
+      text = "查看完整配置";
+      expanded = JSON.stringify(value, null, 2);
+    }
+  }
+  if (!expanded || text === expanded) {
+    cell.textContent = text;
+    return cell;
+  }
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  const full = document.createElement("pre");
+  summary.textContent = text;
+  full.textContent = expanded;
+  details.append(summary, full);
+  cell.append(details);
+  return cell;
 }
 
 function renderTransportComparison(comparison) {
@@ -3665,11 +3755,11 @@ function renderTransportComparison(comparison) {
     report.dataset.report = run.report;
   }
   const differences = $("comparisonDifferences");
-  differences.replaceChildren(...comparison.differences.map((text) => {
-    const item = document.createElement("li");
-    item.textContent = text;
-    return item;
-  }));
+  $("comparisonDifferencesTitle").textContent = "配置差异 · " + comparison.differences.length + " 项";
+  $("comparisonDifferenceRows").replaceChildren(...comparison.differences.map(({label, standard, gpu, kind}) =>
+    comparisonTableRow([label, comparisonConfigCell(standard, gpu, kind), comparisonConfigCell(gpu, standard, kind)])
+  ));
+  differences.open = true;
   differences.classList.toggle("is-hidden", !comparison.differences.length);
   const showCamera = new Set(comparison.rows.map((row) => row.camera)).size > 1;
   $("comparisonCameraColumn").classList.toggle("is-hidden", !showCamera);
@@ -3677,15 +3767,13 @@ function renderTransportComparison(comparison) {
     const standard = comparisonStreamProfile(row.standard);
     const gpu = comparisonStreamProfile(row.gpu);
     const profile = standard === gpu ? standard : "标准 ROS " + standard + " / GPU " + gpu;
-    let change = comparisonDifference(row.latency_change_ms, 3, " ms");
-    if (row.latency_change_percent != null) {
-      change += " (" + comparisonDifference(row.latency_change_percent, 1, "%") + ")";
-    }
     const cells = comparisonTableRow([
       ...(showCamera ? [row.camera || "—"] : []),
       row.stream, profile,
-      comparisonNumber(row.standard?.latency_ms, 3), comparisonNumber(row.gpu?.latency_ms, 3), change,
-      comparisonNumber(row.standard?.fps, 3), comparisonNumber(row.gpu?.fps, 3),
+      comparisonStreamValue(row.standard?.latency_ms), comparisonStreamValue(row.gpu?.latency_ms),
+      comparisonChangeCell(row.latency_change_ms, -1, row.latency_change_percent),
+      comparisonStreamValue(row.standard?.fps), comparisonStreamValue(row.gpu?.fps),
+      comparisonChangeCell(row.fps_change, 1),
     ]);
     cells.children[showCamera ? 1 : 0].classList.add("comparison-stream-label");
     cells.children[showCamera ? 2 : 1].classList.add("comparison-stream-label");
@@ -3695,15 +3783,9 @@ function renderTransportComparison(comparison) {
     const labels = {cpu: "CPU", ram: "内存", gpu: "GPU"};
     const scope = {process: "（进程 SM）", device: "（设备总量）"}[row.scope] || "";
     const unit = row.metric === "ram" ? " MB" : "%";
-    const values = [row.standard, row.gpu].map((value, index) => {
-      const samples = row.samples?.[index];
-      const coverage = samples?.valid != null && samples.total > 0
-        ? " · " + samples.valid + "/" + samples.total + " 有效" : "";
-      return comparisonNumber(value, 2, unit) + coverage;
-    });
     return comparisonTableRow([
-      labels[row.metric] + scope, ...values,
-      comparisonDifference(row.difference, 2, row.metric === "ram" ? " MB" : " 个百分点"),
+      labels[row.metric] + scope, comparisonNumber(row.standard, 2, unit), comparisonNumber(row.gpu, 2, unit),
+      comparisonDifference(row.difference, 2, unit),
     ]);
   }));
 }

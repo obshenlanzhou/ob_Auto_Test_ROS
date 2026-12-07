@@ -78,6 +78,7 @@ def test_comparison_recommends_latest_compatible_completed_opposite_backend(tmp_
     assert (row["camera"], row["stream"]) == ("camera", "color")
     assert row["standard"]["resolution"] == "1280 × 720"
     assert row["gpu"]["fps"] == 29.9
+    assert row["fps_change"] == -0.1
     assert row["latency_change_ms"] == -3
     assert row["latency_change_percent"] == -7.5
     cpu, gpu, ram = data["comparison"]["resources"]
@@ -87,6 +88,19 @@ def test_comparison_recommends_latest_compatible_completed_opposite_backend(tmp_
     assert ram["difference"] == 50
 
 
+def test_comparison_keeps_recorded_precision_for_stream_changes(tmp_path):
+    write_transport(tmp_path, "01", transport_summary={
+        "/camera/color/image_raw": {"avg_fps": 25.683, "latency_avg_ms": 72.487},
+    })
+    write_transport(tmp_path, "02", gpu=True, gpu_transport_summary=[{
+        "topic": "/camera/color/image_raw", "camera_name": "camera", "stream": "color",
+        "phase": "NITROS (IPC)", "avg_fps": 29.967, "latency_ms": 32.652, "latency_basis": "frame_to_callback",
+    }])
+    row, = compare_transport_runs(tmp_path, "02")["comparison"]["rows"]
+    assert row["latency_change_ms"] == -39.835
+    assert row["fps_change"] == 4.284
+
+
 def test_comparison_reports_numeric_changes_for_a_manual_qos_mismatch(tmp_path):
     write_transport(tmp_path, "01", qos="reliable")
     write_transport(tmp_path, "02", gpu=True)
@@ -94,13 +108,38 @@ def test_comparison_reports_numeric_changes_for_a_manual_qos_mismatch(tmp_path):
     manual = compare_transport_runs(tmp_path, "01", baseline_run_id="02")["comparison"]
     assert manual["standard"]["reliability"] == "reliable"
     assert manual["gpu"]["reliability"] == "best_effort"
-    assert manual["differences"] == ["订阅 QoS不同"]
+    assert manual["differences"] == [
+        {"label": "订阅 QoS", "standard": "reliable", "gpu": "best_effort", "kind": "qos"},
+    ]
     row, = manual["rows"]
     assert row["standard"]["latency_ms"] == 40
     assert row["gpu"]["latency_ms"] == 37
     assert row["latency_change_ms"] == -3
     assert row["latency_change_percent"] == -7.5
     assert [row["difference"] for row in manual["resources"]] == [-3, 7, 50]
+
+
+def test_comparison_records_both_install_paths_and_sdk_hashes(tmp_path):
+    standard = write_transport(tmp_path, "01")
+    gpu = write_transport(tmp_path, "02", gpu=True)
+    cpu_path = "/home/jetson/ros2/driver_cpu/install/orbbec_camera/share/orbbec_camera"
+    gpu_path = "/home/jetson/ros2/driver_gpu/install/orbbec_camera/share/orbbec_camera"
+    for run, result, path, digest in (
+        ("01", standard, cpu_path, "a" * 64),
+        ("02", gpu, gpu_path, "b" * 64),
+    ):
+        env = result["environment"]
+        env["driver_share"] = path
+        env["camera"]["ob_sdk_version"] = "2.11.2"
+        env["loaded_sdk"] = [{"sha256": digest}]
+        (tmp_path / run / "result.json").write_text(json.dumps(result))
+
+    data = compare_transport_runs(tmp_path, "02", baseline_run_id="01")
+    assert data["comparison"]["differences"] == [
+        {"label": "相机驱动安装路径", "standard": cpu_path, "gpu": gpu_path, "kind": "path"},
+        {"label": "SDK 库文件不同", "standard": {"versions": ["2.11.2"], "hashes": ["a" * 64]},
+         "gpu": {"versions": ["2.11.2"], "hashes": ["b" * 64]}, "kind": "sdk"},
+    ]
 
 
 def test_comparison_keeps_process_and_device_gpu_usage_separate(tmp_path):
@@ -120,7 +159,9 @@ def test_comparison_selects_iterations_and_guards_old_latency_basis(tmp_path):
     data = compare_transport_runs(tmp_path, "02", report="iteration_01", baseline_run_id="01",
                                   baseline_report="iteration_01")
     assert data["selected"]["report"] == "iteration_01"
-    assert data["comparison"]["differences"] == ["GPU 缺少统一口径的端到端时延"]
+    assert data["comparison"]["differences"] == [
+        {"label": "端到端时延记录", "standard": "1/1 路", "gpu": None, "kind": "text"},
+    ]
     assert data["comparison"]["rows"][0]["gpu"]["latency_ms"] is None
     assert data["comparison"]["rows"][0]["latency_change_ms"] is None
     with pytest.raises(ValueError, match="基线已不可用"):

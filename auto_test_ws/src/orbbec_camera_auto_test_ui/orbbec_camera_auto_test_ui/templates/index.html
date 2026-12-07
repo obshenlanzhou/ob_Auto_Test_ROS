@@ -872,21 +872,29 @@
               <button type="button" class="ghost text-button" id="comparisonGpuReport">查看 GPU 报告</button>
             </section>
           </div>
-          <ul id="comparisonDifferences" class="transport-comparison-differences is-hidden"></ul>
+          <details id="comparisonDifferences" class="transport-comparison-differences is-hidden" open>
+            <summary id="comparisonDifferencesTitle">配置差异</summary>
+            <div class="fps-table-wrap">
+              <table class="fps-table comparison-config-table" aria-labelledby="comparisonDifferencesTitle">
+                <thead><tr><th scope="col">差异项</th><th scope="col">标准 ROS</th><th scope="col">GPU</th></tr></thead>
+                <tbody id="comparisonDifferenceRows"></tbody>
+              </table>
+            </div>
+          </details>
           <h3 id="comparisonStreamsTitle">传输延迟</h3>
           <div class="fps-table-wrap">
-            <table class="fps-table" aria-labelledby="comparisonStreamsTitle">
+            <table class="fps-table comparison-streams-table" aria-labelledby="comparisonStreamsTitle">
               <thead>
                 <tr>
                   <th id="comparisonCameraColumn" class="comparison-stream-label" rowspan="2" scope="col">相机</th>
                   <th class="comparison-stream-label" rowspan="2" scope="col">流</th>
                   <th class="comparison-stream-label" rowspan="2" scope="col">分辨率 · 格式</th>
                   <th colspan="3" scope="colgroup">平均端到端时延（ms）</th>
-                  <th colspan="2" scope="colgroup">FPS</th>
+                  <th colspan="3" scope="colgroup">FPS</th>
                 </tr>
                 <tr>
                   <th scope="col">标准 ROS</th><th scope="col">GPU</th><th scope="col">变化</th>
-                  <th scope="col">标准 ROS</th><th scope="col">GPU</th>
+                  <th scope="col">标准 ROS</th><th scope="col">GPU</th><th scope="col">变化</th>
                 </tr>
               </thead>
               <tbody id="comparisonStreams"></tbody>

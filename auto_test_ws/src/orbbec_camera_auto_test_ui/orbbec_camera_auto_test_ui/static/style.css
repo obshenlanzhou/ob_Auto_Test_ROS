@@ -2685,9 +2685,56 @@ button.danger {
 
 .transport-comparison-differences {
   margin: 12px 0;
-  padding: 10px 28px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--warn-line);
   border-radius: 11px;
+  overflow: hidden;
+}
+
+.transport-comparison-differences > summary {
+  padding: 8px 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.transport-comparison-differences > .fps-table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+.comparison-config-table {
+  table-layout: fixed;
+}
+
+.transport-comparison-dialog .comparison-config-table th,
+.transport-comparison-dialog .comparison-config-table td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.comparison-config-table th:first-child {
+  width: 24%;
+}
+
+.comparison-config-table summary {
+  cursor: pointer;
+}
+
+.comparison-config-code {
+  font-family: var(--mono);
+}
+
+.comparison-config-table pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comparison-config-table td.comparison-config-missing {
+  color: var(--muted);
 }
 
 .transport-comparison-dialog th[scope="colgroup"] {
@@ -2700,6 +2747,30 @@ button.danger {
 
 .transport-comparison-dialog .comparison-stream-label {
   text-align: left;
+}
+
+.comparison-streams-table th[scope="colgroup"],
+.comparison-streams-table thead tr:nth-child(2) :is(th:first-child, th:nth-child(4)),
+.comparison-streams-table tbody :is(td:nth-last-child(6), td:nth-last-child(3)) {
+  border-left: 1px solid var(--table-border);
+}
+
+.comparison-streams-table td.comparison-delta {
+  color: var(--muted);
+  font-weight: 750;
+}
+
+.comparison-streams-table td.comparison-delta[data-tone="better"] {
+  color: var(--ok);
+}
+
+.comparison-streams-table td.comparison-delta[data-tone="worse"] {
+  color: var(--warn);
+}
+
+.comparison-delta-percent {
+  font-size: 0.92em;
+  font-weight: 500;
 }
 
 .exit-code-dialog-header {

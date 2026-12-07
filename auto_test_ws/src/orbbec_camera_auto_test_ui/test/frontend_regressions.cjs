@@ -661,6 +661,85 @@ test('standard and GPU transport share columns and align single- and multi-camer
   }
 });
 
+test('transport comparison aligns both metric groups and marks the direction of change', () => {
+  const createElement = () => ({
+    children: [], dataset: {},
+    classList: {add() {}, toggle() {}},
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+  });
+  const elements = new Map();
+  const element = (id) => {
+    if (!elements.has(id)) elements.set(id, createElement());
+    return elements.get(id);
+  };
+  const context = vm.createContext({
+    $: element,
+    document: {createElement},
+    formatNumber: (value, digits) => Number(value).toFixed(digits),
+    formatSamplingDuration: () => '1 分钟',
+    transportBackendLabel: (backend) => backend,
+    TRANSPORT_COMMUNICATION: {},
+    TRANSPORT_RELIABILITY: {},
+  });
+  vm.runInContext(source.slice(source.indexOf('function comparisonReferenceLabel('),
+    source.indexOf('async function openTransportComparison(')), context);
+  const run = {run_id: 'run', report: 'result', backend: 'CPU', duration_seconds: 60};
+  const measurement = {resolution: '1280 × 720', format: 'MJPG'};
+  const cpuPath = '/home/jetson/ros2/driver_cpu/install/orbbec_camera/share/orbbec_camera';
+  const gpuPath = '/home/jetson/ros2/driver_gpu/install/orbbec_camera/share/orbbec_camera';
+  const cpuHash = 'a'.repeat(64);
+  const gpuHash = 'b'.repeat(64);
+  const differences = [
+    {label: '相机驱动安装路径', kind: 'path', standard: cpuPath, gpu: gpuPath},
+    {label: 'SDK 库文件不同', kind: 'sdk', standard: {versions: ['2.11.2'], hashes: [cpuHash]},
+      gpu: {versions: ['2.11.2'], hashes: [gpuHash]}},
+    {label: '固件版本', kind: 'text', standard: null, gpu: '1.0.0'},
+  ];
+  const resources = [
+    {metric: 'cpu', standard: 23.52, gpu: 7.61, difference: -15.91},
+    {metric: 'gpu', scope: 'device', standard: 20.38, gpu: 43.74, difference: 23.36,
+      samples: [{valid: 56, total: 56}, {valid: 56, total: 56}]},
+    {metric: 'ram', standard: 225.39, gpu: 550.76, difference: 325.37},
+  ];
+  context.renderTransportComparison({standard: run, gpu: run, differences, resources, rows: [
+    {stream: 'color', standard: {...measurement, fps: 25.683, latency_ms: 72.487},
+      gpu: {...measurement, fps: 29.967, latency_ms: 32.652},
+      latency_change_ms: -39.835, latency_change_percent: -55, fps_change: 4.284},
+    {stream: 'depth', standard: {...measurement, fps: 29.967, latency_ms: 22},
+      gpu: {...measurement, fps: 29.967, latency_ms: 23},
+      latency_change_ms: 1, fps_change: 0},
+    {stream: 'ir', standard: null, gpu: {...measurement, fps: 29.967, latency_ms: 23}},
+  ]});
+  const table = template.match(/aria-labelledby="comparisonStreamsTitle"[^>]*>\s*<thead>([\s\S]*?)<\/thead>/)[1];
+  assert.deepEqual([...table.matchAll(/colspan="(\d+)" scope="colgroup"/g)].map(match => match[1]), ['3', '3']);
+  const [color, depth, missing] = element('comparisonStreams').children.map(row => row.children);
+  assert.equal(color.length, 8);
+  assert.deepEqual(color.slice(2).map(cell => cell.textContent),
+    ['72.49', '32.65', '−39.84', '25.68', '29.97', '+4.28']);
+  assert.equal(color[4].children[0].textContent, ' (−55.0%)');
+  assert.equal(color[4].dataset.tone, 'better');
+  assert.equal(color[7].dataset.tone, 'better');
+  assert.equal(depth[4].dataset.tone, 'worse');
+  assert.equal(depth[7].textContent, '0.00');
+  assert.equal(depth[7].dataset.tone, 'neutral');
+  assert.equal(missing[7].textContent, '—');
+  assert.equal(missing[7].dataset.tone, 'neutral');
+  assert.equal(element('comparisonDifferencesTitle').textContent, '配置差异 · 3 项');
+  const [pathDiff, sdkDiff, missingDiff] = element('comparisonDifferenceRows').children.map(row => row.children);
+  assert.match(pathDiff[1].children[0].children[0].textContent, /driver_cpu/);
+  assert.equal(pathDiff[2].children[0].children[1].textContent, gpuPath);
+  assert.equal(sdkDiff[0].textContent, 'SDK 库文件不同');
+  assert.equal(sdkDiff[1].children[0].children[0].textContent, '2.11.2 · aaaaaaaa');
+  assert.equal(sdkDiff[2].children[0].children[1].textContent, gpuHash);
+  assert.equal(missingDiff[1].textContent, '未记录');
+  assert.deepEqual(element('comparisonResources').children.map(row => row.children.map(cell => cell.textContent)), [
+    ['CPU', '23.52%', '7.61%', '-15.91%'],
+    ['GPU（设备总量）', '20.38%', '43.74%', '+23.36%'],
+    ['内存', '225.39 MB', '550.76 MB', '+325.37 MB'],
+  ]);
+});
+
 test('transport duration restores saved units and submits them as supported duration strings', () => {
   let gpu = true;
   let multiCamera = false;
