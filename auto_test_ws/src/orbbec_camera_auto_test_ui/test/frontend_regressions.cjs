@@ -765,7 +765,8 @@ test('transport progress becomes the final result without replacing the status b
     classList: {add: value => classes.add(value), remove: value => classes.delete(value)},
   };
   const elements = {runResultSummary: panel, runResultMark: {}, runResultTitle: {},
-    runResultTiming: {}, viewCurrentReport: {dataset: {}}};
+    runResultTiming: {}, viewCurrentReport: {dataset: {}},
+    compareCurrentTransport: {classList: {toggle: (name, hidden) => { elements.compareHidden = hidden; }}}};
   let reply;
   let requests = 0;
   const context = vm.createContext({
@@ -786,6 +787,7 @@ test('transport progress becomes the final result without replacing the status b
   await context.updateResultSummary(running);
   assert.equal(classes.has('is-hidden'), false);
   assert.equal(elements.viewCurrentReport.disabled, true);
+  assert.equal(elements.compareHidden, true);
   assert.equal(elements.runResultTiming.textContent, '采样 9 秒 / 1 分钟');
 
   const passed = {...running, status: 'passed', ended_at: '2026-12-07T00:01:16Z',
@@ -794,6 +796,7 @@ test('transport progress becomes the final result without replacing the status b
   assert.equal(classes.has('is-hidden'), false);
   assert.equal(elements.runResultTitle.textContent, '测试已通过');
   assert.equal(elements.viewCurrentReport.disabled, false);
+  assert.equal(elements.compareHidden, false);
   assert.equal(elements.runResultTiming.textContent, '采样 1 分钟 · 总耗时 1 分钟 16 秒');
   reply({ui_status: {status: 'passed'}});
   await passUpdate;
@@ -802,6 +805,7 @@ test('transport progress becomes the final result without replacing the status b
   const failUpdate = context.updateResultSummary(failed);
   assert.equal(elements.viewCurrentReport.textContent, '查看日志');
   assert.equal(elements.viewCurrentReport.dataset.action, 'logs');
+  assert.equal(elements.compareHidden, true);
   reply({results: {result: {status: 'failed', error: '未收到深度帧'}}});
   await failUpdate;
   await context.updateResultSummary({...failed});

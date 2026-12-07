@@ -63,6 +63,7 @@ from .file_preview import (
     result_preview_or_default,
 )
 from .repository_update import RepositoryUpdate, UpdateError
+from .transport_comparison import compare_transport_runs
 from .run_manager import (
     AUTO_TEST_WS,
     CONFIG_PATH,
@@ -936,6 +937,14 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._send_json(MANAGER.current_snapshot(log_offset=offset))
             elif path == "/api/runs":
                 self._send_json(list_runs())
+            elif path.startswith("/api/runs/") and path.endswith("/transport-comparison"):
+                run_id = unquote(path.removeprefix("/api/runs/").removesuffix("/transport-comparison"))
+                self._send_json(compare_transport_runs(
+                    UI_RESULTS_ROOT, run_id,
+                    report=query.get("report", [""])[0],
+                    baseline_run_id=query.get("baseline_run_id", [""])[0],
+                    baseline_report=query.get("baseline_report", [""])[0],
+                ))
             elif path.startswith("/api/runs/") and path.endswith("/package-progress"):
                 run_id = unquote(path.removeprefix("/api/runs/").removesuffix("/package-progress"))
                 self._send_json(get_package_progress(run_id))

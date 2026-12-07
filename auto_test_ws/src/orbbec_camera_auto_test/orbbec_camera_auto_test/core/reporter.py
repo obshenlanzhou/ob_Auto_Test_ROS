@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
 from .gpu_benchmark import FRAME_TO_CALLBACK, gpu_latency_basis
-from .transport_config import STREAM_TOPICS
+from .transport_config import transport_topic_identity
 
 
 def ensure_dir(path: Path) -> Path:
@@ -406,12 +406,7 @@ def _standard_transport_rows(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     mode = result["transport_mode"]
     rows = []
     for topic, stats in result.get("transport_summary", {}).items():
-        topic_path = topic.strip("/")
-        stream, camera = next(
-            ((name, topic_path.removesuffix(path).rstrip("/")) for name, path in STREAM_TOPICS.items()
-             if topic_path == path or topic_path.endswith(f"/{path}")),
-            (topic, ""),
-        )
+        stream, camera = transport_topic_identity(topic)
         rows.append({
             "stream": stats.get("stream") or stream,
             "camera_name": stats.get("camera_name") or camera or result.get("camera_name"),

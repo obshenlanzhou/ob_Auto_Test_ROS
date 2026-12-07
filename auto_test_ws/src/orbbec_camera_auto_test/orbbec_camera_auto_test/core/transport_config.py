@@ -23,6 +23,15 @@ POINT_STREAMS = {"points", "colored_points"}
 ROS_NAME = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*(?:/[a-zA-Z_][a-zA-Z_0-9]*)*")
 
 
+def transport_topic_identity(topic: str) -> tuple[str, str]:
+    """Return the stream and camera namespace of a standard transport topic."""
+    path = topic.strip("/")
+    for stream, suffix in STREAM_TOPICS.items():
+        if path == suffix or path.endswith(f"/{suffix}"):
+            return stream, path.removesuffix(suffix).rstrip("/")
+    return topic, ""
+
+
 def read_transport_config(path):
     path = Path(path).expanduser().resolve()
     try:
