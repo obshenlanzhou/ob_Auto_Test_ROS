@@ -98,6 +98,7 @@ def test_agent_pet_uses_the_bundled_sprite_with_local_overrides(tmp_path, monkey
 
 
 def test_agent_analyzes_local_feedback_with_nanobot(tmp_path, monkeypatch):
+    monkeypatch.delenv("ORBBEC_WALL_E_PERMISSION_MODE", raising=False)
     database = tmp_path / "feedback.sqlite3"
     init_database(database)
     markdown = "# 测试报告\n" + "a" * MAX_SUMMARY_CHARS + "\n结果：丢帧"
@@ -133,8 +134,10 @@ def test_agent_analyzes_local_feedback_with_nanobot(tmp_path, monkeypatch):
         monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
         status, body = request(ui, "GET", "/api/config")
         assert status == 200 and json.loads(body)["agent_available"] is True
-        assert json.loads(body)["agent_permission_mode"] == "approve_for_me"
+        assert json.loads(body)["agent_permission_mode"] == "full_access"
         assert b"test-token" not in body
+        monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "approve_for_me")
+        assert json.loads(request(ui, "GET", "/api/config")[1])["agent_permission_mode"] == "approve_for_me"
         headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
         data = json.dumps({"feedback_id": receipt})
         assert request(ui, "POST", ANALYZE_PATH, body=data, headers={
@@ -223,7 +226,7 @@ class AnthropicGateway(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-def test_nanobot_gateway_runs_sandboxed_tools_and_reviews_ssh(nanobot_runtime, monkeypatch):
+def test_nanobot_gateway_switches_between_review_and_full_access(nanobot_runtime, tmp_path, monkeypatch):
     if sys.platform != "linux":
         pytest.skip("Local shell sandbox requires Linux")
     if not shutil.which("bwrap"):
@@ -235,6 +238,9 @@ def test_nanobot_gateway_runs_sandboxed_tools_and_reviews_ssh(nanobot_runtime, m
     requests = []
     reviews = []
     tool_name = None
+    outside_workspace = tmp_path / "outside-workspace"
+    outside_workspace.mkdir()
+    monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "approve_for_me")
     monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/test-ssh-agent.sock")
 
     class Gateway(AnthropicGateway):
@@ -256,6 +262,11 @@ def test_nanobot_gateway_runs_sandboxed_tools_and_reviews_ssh(nanobot_runtime, m
                     {"type": "tool_use", "id": "toolu_ssh", "name": "reviewed_ssh",
                      "input": {"target": "camera-bench.test", "action": "hostname"}},
                 ]
+                reason = "tool_use"
+            elif payload.get("tools") and len(requests) == 3:
+                blocks = [{"type": "tool_use", "id": "toolu_full_shell", "name": "exec", "input": {
+                    "command": "pwd && ssh -V", "working_dir": str(outside_workspace),
+                }}]
                 reason = "tool_use"
             else:
                 blocks = [{"type": "text", "text": "相机手册已找到。"}]
@@ -319,28 +330,37 @@ def test_nanobot_gateway_runs_sandboxed_tools_and_reviews_ssh(nanobot_runtime, m
         assert json.loads(body)["conversation"]["messages"][-1]["content"] == "相机手册已找到。"
         assert "gateway_offline" not in json.loads(body)["conversation"]
         assert request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}")[0] == 404
-        # Simulate the previous launcher and a saved conversation with full access.
+        # Change modes with the same conversation and verify its saved scope follows each launch.
         home = instance_home(agent.agent_data_dir(), key)
         workspace_id = (home / "workspace/.nanobot/workspace-id").read_text().strip()
         sessions_db = home / "sessions" / workspace_id / "sessions.sqlite3"
         session_key = f"websocket:{chat_id}"
-        with closing(sqlite3.connect(sessions_db)) as database, database:
-            database.execute("UPDATE sessions SET metadata = json_set(metadata, '$.workspace_scope.access_mode', 'full'), "
-                             "revision = revision + 1 WHERE key = ?", (session_key,))
         launcher_path = home / "launcher.json"
-        launch = json.loads(launcher_path.read_text())
-        assert launch.pop("permission_mode") == "approve_for_me"
-        launch["local_shell"] = True
-        launcher_path.write_text(json.dumps(launch))
-        server._conversation_store.cache_clear()
+        assert json.loads(launcher_path.read_text())["permission_mode"] == "approve_for_me"
+
+        def saved_access_mode():
+            with closing(sqlite3.connect(sessions_db)) as database:
+                mode, = database.execute("SELECT json_extract(metadata, '$.workspace_scope.access_mode') "
+                                         "FROM sessions WHERE key = ?", (session_key,)).fetchone()
+                return mode
+
+        assert saved_access_mode() == "restricted"
+        monkeypatch.delenv("ORBBEC_WALL_E_PERMISSION_MODE")
         follow = json.dumps({"question": "刚才是哪本手册？", "conversation_id": chat_id})
         status, body = request(ui, "POST", ANALYZE_PATH, body=follow, headers=headers, timeout=60)
         assert status == 200 and json.loads(body)["answer"] == "相机手册已找到。"
+        assert json.loads(launcher_path.read_text())["permission_mode"] == "full_access"
+        assert saved_access_mode() == "full"
+        assert "reviewed_ssh" not in {tool["name"] for tool in requests[-1]["tools"]}
+        full_result = next(block for message in requests[-1]["messages"] if isinstance(message["content"], list)
+                           for block in message["content"] if block.get("tool_use_id") == "toolu_full_shell")
+        assert str(outside_workspace) in json.dumps(full_result) and "OpenSSH" in json.dumps(full_result)
+
+        monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "approve_for_me")
+        status, body = request(ui, "POST", ANALYZE_PATH, body=follow, headers=headers, timeout=60)
+        assert status == 200 and json.loads(body)["answer"] == "相机手册已找到。"
         assert any("source_url" in json.dumps(m) for m in requests[-1]["messages"])
-        with closing(sqlite3.connect(sessions_db)) as database:
-            access_mode, = database.execute("SELECT json_extract(metadata, '$.workspace_scope.access_mode') "
-                                            "FROM sessions WHERE key = ?", (session_key,)).fetchone()
-        assert access_mode == "restricted"
+        assert saved_access_mode() == "restricted"
         launch = json.loads(launcher_path.read_text())
         assert launch["permission_mode"] == "approve_for_me"
         assert launch["env"]["SSH_AUTH_SOCK"] == "/tmp/test-ssh-agent.sock"

@@ -1,6 +1,7 @@
 """Regression tests for the native gateway wire formats projected by WALL-E."""
 
 import json
+from contextlib import contextmanager
 
 import pytest
 
@@ -141,6 +142,41 @@ def test_control_can_return_side_channel_reply_and_busy_turn_cannot_take_new_inp
         client.stream_turn(ws, "stable", "hello", control=False)
     assert error.value.status == 409
     assert len(ws.sent) == 1
+
+
+@pytest.mark.parametrize(("chat_id", "access_mode"), [("stable", "full"), (None, "restricted")])
+def test_full_access_scope_applies_only_to_persistent_chat(chat_id, access_mode, capsys):
+    ws = Socket([{"event": "message", "text": "ready"}, {"event": "turn_end"}])
+    client.stream_turn(ws, chat_id, "hello", control=False, full_access=True)
+    assert ws.sent[1]["workspace_scope"] == {"access_mode": access_mode}
+    assert records(capsys) == [{"type": "delta", "text": "ready"}, {"type": "done", "truncated": False}]
+
+
+@pytest.mark.parametrize(("owner_key", "chat_id", "mode", "full_access"), [
+    ("a" * 64, "stable", "full_access", True),
+    ("a" * 64, "stable", "approve_for_me", False),
+    ("customer-" + "a" * 64, "stable", "restricted", False),
+    ("temporary", None, "restricted", False),
+])
+def test_gateway_bridge_attaches_permission_resolved_for_owner(owner_key, chat_id, mode, full_access,
+                                                               monkeypatch, tmp_path):
+    from orbbec_camera_auto_test_ui import agent_nanobot as bridge
+
+    def select_mode(key):
+        assert key == owner_key
+        return mode
+
+    @contextmanager
+    def gateway_client(config, endpoint, **request):
+        assert request["full_access"] is full_access
+        yield iter(({"type": "delta", "text": "ready"}, {"type": "done", "truncated": False}))
+
+    monkeypatch.setattr(bridge, "permission_mode", select_mode)
+    monkeypatch.setattr(bridge, "ensure_gateway", lambda *_: ())
+    monkeypatch.setattr(bridge, "_client", gateway_client)
+    with bridge.nanobot_stream(tmp_path, data_dir=tmp_path, owner_key=owner_key, chat_id=chat_id,
+                               message="hello", feedback=None, history=[]) as stream:
+        assert next(stream) == {"type": "delta", "text": "ready"}
 
 
 @pytest.mark.parametrize(("phase", "expected"), [(None, "此会话暂无需要压缩的上下文。"), ("succeeded", "已压缩此会话的上下文。")])

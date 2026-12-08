@@ -267,13 +267,14 @@ def connect_chat(ws, chat_id, control):
         return event["chat_id"]
 
 
-def stream_turn(ws, chat_id, content, *, control, legacy_context_sent=False):
+def stream_turn(ws, chat_id, content, *, control, legacy_context_sent=False, full_access=False):
+    access_mode = "full" if chat_id and full_access else "restricted"
     chat_id = connect_chat(ws, chat_id, control)
     turn = uuid4().hex
-    # Resume conversations saved under a previous full-access profile in the current restricted workspace.
+    # Explicitly replace any workspace scope saved by a previous permission profile.
     ws.send(encode({
         "type": "message", "webui": True, "chat_id": chat_id, "content": content, "turn_id": turn,
-        "workspace_scope": {"access_mode": "restricted"},
+        "workspace_scope": {"access_mode": access_mode},
     }))
     answer = Answer(compact=content.lower() == "/compact")
     while True:
@@ -336,7 +337,8 @@ def run(request):
         with unix_connect(socket_path, uri=uri, open_timeout=10, close_timeout=1, proxy=None) as ws:
             if receive(ws).get("event") != "ready":
                 raise GatewayError(502, "nanobot 网关握手失败。")
-            stream_turn(ws, chat_id, message, control=control, legacy_context_sent=legacy_context_sent)
+            stream_turn(ws, chat_id, message, control=control, legacy_context_sent=legacy_context_sent,
+                        full_access=request.get("full_access") is True)
 
 
 if __name__ == "__main__":

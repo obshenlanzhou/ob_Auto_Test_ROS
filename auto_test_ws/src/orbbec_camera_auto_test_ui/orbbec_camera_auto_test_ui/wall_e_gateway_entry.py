@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import sys
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 
@@ -33,7 +34,7 @@ def main():
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from orbbec_camera_auto_test_ui.wall_e_approval import ReviewedSSHTool
-    from orbbec_camera_auto_test_ui.wall_e_config import OWNER_PERMISSION_MODE, SKILL_NAME
+    from orbbec_camera_auto_test_ui.wall_e_config import APPROVE_FOR_ME, SKILL_NAME
     from orbbec_camera_auto_test_ui.wall_e_gateway import _private_directory
     from orbbec_camera_auto_test_ui.wall_e_sandbox import configure_shell_sandbox
     from orbbec_camera_auto_test_ui.wall_e_tools import (
@@ -47,18 +48,19 @@ def main():
     _private_directory(Path(socket_path).parent)
     configure_tool_loading()
     agent_loop.WorkspaceScopeResolver = WallEWorkspaceResolver
-    if config.tools.exec.enable:
+    if config.tools.exec.enable and config.tools.exec.sandbox == "bwrap":
         configure_shell_sandbox()
     gateway_runtime.ToolRegistry = partial(
         WallEToolRegistry, temporary=home.name == "temporary", exec_enabled=config.tools.exec.enable,
         mcp_servers=set(config.tools.mcp_servers),
-        reviewed_ssh=ReviewedSSHTool(config) if launch.get("permission_mode") == OWNER_PERMISSION_MODE else None,
+        reviewed_ssh=ReviewedSSHTool(config) if launch.get("permission_mode") == APPROVE_FOR_ME else None,
     )
     workspace = config.workspace_path
-    with exclude_file_paths(
+    file_guard = exclude_file_paths(
         workspace / ".git", workspace / ".nanobot", workspace / "cron", workspace / "triggers",
         workspace / "plugins", workspace / "skills" / SKILL_NAME, writes_only=True,
-    ), socket.socket() as probe:
+    ) if config.tools.restrict_to_workspace else nullcontext()
+    with file_guard, socket.socket() as probe:
         # v0.4.2 preflights a TCP port even for Unix listeners. Reserve an unused
         # loopback port without listening; all application traffic stays on the UDS.
         probe.bind(("127.0.0.1", 0))

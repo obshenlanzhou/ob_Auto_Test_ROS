@@ -21,6 +21,7 @@ def load(path):
 
 @pytest.fixture
 def native_profile(tmp_path, monkeypatch):
+    monkeypatch.delenv("ORBBEC_WALL_E_PERMISSION_MODE", raising=False)
     monkeypatch.setenv("TEST_WALL_E_API_KEY", "test-only")
     config = tmp_path / "config"
     config.mkdir()
@@ -53,9 +54,8 @@ def test_native_profile_precedence_and_private_owner_state(native_profile, tmp_p
     assert ws["unixSocketPath"] == str(socket) and ws["allowFrom"] == ["wall-e"]
     assert profile["providers"]["custom"]["apiKey"] == "test-only" and "anthropic" not in profile["providers"]
     assert stat.S_IMODE(profile_path.stat().st_mode) == 0o600
-    expected_exec = {"enable": True, "sandbox": "bwrap"} if sys.platform == "linux" else {"enable": False}
-    assert profile["tools"]["exec"] == expected_exec
-    assert profile["tools"]["restrictToWorkspace"]
+    assert profile["tools"]["exec"] == {"enable": True, "allowedEnvKeys": ["SSH_AUTH_SOCK"]}
+    assert not profile["tools"]["restrictToWorkspace"]
     assert set(profile["tools"]["mcpServers"]) == {"trusted", "orbbec-camera-docs"}
     workspace = Path(profile["agents"]["defaults"]["workspace"])
     assert "WALL-E" in (workspace / "SOUL.md").read_text()
@@ -244,7 +244,8 @@ asyncio.run(verify())
                    check=True, timeout=50)
 
 
-def test_launcher_uses_private_runtime_paths_and_environment(native_profile, tmp_path, gateway_python):
+def test_launcher_uses_private_runtime_paths_and_environment(native_profile, tmp_path, gateway_python, monkeypatch):
+    monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "approve_for_me")
     home = tmp_path / "owner"
     provision_instance(native_profile, home, home / "bridge.sock", gateway_python)
     (home / "launcher.json").write_text(json.dumps({"python": str(gateway_python), "env": {}}))

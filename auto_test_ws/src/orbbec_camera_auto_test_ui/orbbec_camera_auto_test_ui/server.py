@@ -45,7 +45,7 @@ from .agent_http import (
     conversation_store as _conversation_store, send_agent_stream,
 )
 from .agent_portal_relay import PORTAL_API_PREFIX, configured_portal, serve_portal_request
-from .wall_e_config import OWNER_PERMISSION_MODE, model_configured
+from .wall_e_config import model_configured, owner_permission_mode
 from .wall_e_gateway import INSTALL_HINT, runtime_available
 from .device_info import DeviceQueryError, query_camera_devices
 from .feedback import (
@@ -920,7 +920,7 @@ class UiHandler(BaseHTTPRequestHandler):
                         "setup_defaults": setup_defaults(),
                         "feedback_inbox_available": self._local_client() and default_database().is_file(),
                         "agent_available": agent_available,
-                        "agent_permission_mode": OWNER_PERMISSION_MODE if agent_available else None,
+                        "agent_permission_mode": owner_permission_mode() if agent_available else None,
                         "agent_device_control_available": self._device_control_local(),
                         "agent_portal_available": self._device_control_local() and configured_portal() is not None,
                         "agent_portal_url": customer_portal_url(),

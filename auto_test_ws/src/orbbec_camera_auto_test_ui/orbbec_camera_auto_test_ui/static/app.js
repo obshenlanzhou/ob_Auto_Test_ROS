@@ -4096,7 +4096,12 @@ function updateAgentControls(config) {
   agentApiPath = agentHosted ? `${agentPortalUrl.origin}${AGENT_PANEL_PATH}` : AGENT_API_PATH;
   agentConversationStorageKey = agentHosted
     ? `${AGENT_CONVERSATION_STORAGE_KEY}:panel:${agentPortalUrl.origin}` : AGENT_CONVERSATION_STORAGE_KEY;
-  $("agentPermissionMode").hidden = !config.agent_available || config.agent_permission_mode !== "approve_for_me";
+  const permission = $("agentPermissionMode");
+  const fullAccess = config.agent_permission_mode === "full_access";
+  permission.hidden = !config.agent_available || !(fullAccess || config.agent_permission_mode === "approve_for_me");
+  permission.textContent = fullAccess ? "完全访问（Full access）" : "自动审查";
+  permission.title = fullAccess ? "命令以 Web UI 的系统账号运行，可访问该账号有权访问的文件和网络"
+    : "符合条件的额外权限请求由审查代理处理";
   agentPet.configure(config.agent_pet_available);
   updateAgentConversationControls();
   setAgentStatus(agentAvailable ? "" : config.agent_setup_hint || "请在已配置测试助手的电脑上打开本机页面。");

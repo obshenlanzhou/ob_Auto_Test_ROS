@@ -16,7 +16,7 @@ from itertools import chain
 from pathlib import Path
 
 from .feedback import FeedbackError
-from .wall_e_gateway import ensure_gateway, gateway_endpoint, runtime_python
+from .wall_e_gateway import ensure_gateway, gateway_endpoint, permission_mode, runtime_python
 
 
 RUN_TIMEOUT = 180
@@ -131,12 +131,14 @@ def nanobot_stream(
 ) -> Iterator[Iterator[dict]]:
     try:
         endpoint = ensure_gateway(config_dir, data_dir, owner_key)
+        full_access = bool(chat_id) and permission_mode(owner_key) == "full_access"
     except FeedbackError:
         raise
     except (OSError, RuntimeError, ValueError) as exc:
         raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "WALL-E Gateway 未就绪，请检查模型配置和服务日志。") from exc
     with _client(config_dir, endpoint, operation="chat", chat_id=chat_id, message=message,
-                 history=history, feedback=feedback, control_context=control_context) as records:
+                 history=history, feedback=feedback, control_context=control_context,
+                 full_access=full_access) as records:
         events = _events(records)
         first = next(events)
         yield chain((first,), events)
