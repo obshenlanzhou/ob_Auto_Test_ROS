@@ -500,49 +500,89 @@
           </div>
         </form>
 
-        <aside class="panel transport-help is-hidden" id="transportTestHelp" aria-labelledby="transportTestHelpTitle">
-          <header class="exit-code-dialog-header">
-            <h2 id="transportTestHelpTitle" tabindex="-1">传输延迟测试说明</h2>
-            <button type="button" class="exit-code-dialog-close" id="closeTransportTestHelp" aria-label="关闭测试说明">×</button>
-          </header>
-          <div class="grid transport-help-content">
-            <p>相机启动并预热后，工具按设定时长统计每路流的接收 FPS 和平均端到端时延。时延从帧时间戳算到订阅回调开始。</p>
-            <section>
-              <h3>驱动环境</h3>
-              <p>展开「驱动环境」，选择 ROS 2，确认「ROS Setup」和「Camera ROS Setup」指向要测试的 ROS 和相机驱动环境。</p>
-            </section>
-            <section>
-              <h3>单相机</h3>
-              <ol>
-                <li>在「相机配置」选择型号对应的 Launch。需要指定设备时，打开「相机参数」，填写序列号或 USB 端口。</li>
-                <li>在「流配置」开启要测的流，例如彩色、深度或点云。图像流可按需设置分辨率、FPS 和格式。</li>
-                <li>需要配置界面未提供的驱动选项时，在「高级设置 → 额外 Launch 参数」填写当前 Launch 支持的参数，每行一个 <code>参数名=值</code>。</li>
-              </ol>
-            </section>
-            <section>
-              <h3>多相机</h3>
-              <ol>
-                <li>在「相机配置」点「多相机」→「配置相机」，选择启动方式。
-                  <ul>
-                    <li><strong>逐台配置相机</strong>时，可共用一个 Launch，也可逐台指定。可点「发现设备」，按序列号或 USB 端口选定每台设备，按需设置图像规格。额外参数在各相机的「相机高级参数」中填写。</li>
-                    <li><strong>使用已有的多相机 Launch</strong>时，按 Launch 中实际配置的命名空间填写每台相机，并从已开启的流中勾选「必测流」。启动参数在「总 Launch 参数」中填写，使用该 Launch 声明的参数名。</li>
-                  </ul>
-                </li>
-                <li>至少配置两台相机，命名空间各不相同，每台至少勾选一路「必测流」。需要统一流配置时，在已配置的相机上点「同步流到其他相机」。最后点「保存配置」。</li>
-              </ol>
-            </section>
-            <section>
-              <h3>运行与对比</h3>
-              <ol>
-                <li>选择「接收方式」。「标准 ROS」可选跨进程或同进程 IPC，并设置 QoS。「GPU 测试」只测 GPU 发布，需驱动和 Launch 支持。NITROS 使用同进程 IPC，CUDA Buffer 跨进程共享 GPU 缓冲。</li>
-                <li>设定「采样时长」，按需在「高级设置」调整每路预热帧数，然后点「开始测试」。多相机结果按相机和流显示。</li>
-                <li>对比时，两种接收方式各测一次，尽量保持驱动、相机、流配置和采样时长一致。标准 ROS 可选 Best Effort，与 GPU 测试的 QoS 一致。测试通过后点「对比数据」。</li>
-              </ol>
-            </section>
-          </div>
-        </aside>
+        <div class="transport-help-slot" id="transportTestHelpSlot">
+          <aside class="panel transport-help is-hidden" id="transportTestHelp" aria-labelledby="transportTestHelpTitle">
+            <header class="exit-code-dialog-header">
+              <h2 id="transportTestHelpTitle" tabindex="-1">传输延迟测试说明</h2>
+              <button type="button" class="exit-code-dialog-close" id="closeTransportTestHelp" aria-label="关闭测试说明">×</button>
+            </header>
+            <div class="grid transport-help-content" tabindex="0">
+              <div class="transport-help-metrics" role="group" aria-label="测量口径">
+                <dl>
+                  <div><dt>平均端到端时延</dt><dd>帧时间戳 → 订阅回调开始</dd></div>
+                  <div><dt>接收 FPS</dt><dd>按预热后的采样窗口统计</dd></div>
+                </dl>
+                <dl>
+                  <div><dt>CPU 占用率</dt><dd>测试进程的采样均值</dd></div>
+                  <div><dt>GPU 占用率</dt><dd>进程优先，Jetson 可显示设备总量</dd></div>
+                </dl>
+              </div>
 
-        <section class="panel monitor" id="runMonitor">
+              <section class="transport-help-section">
+                <h3>驱动环境</h3>
+                <p>在「驱动环境」选择 ROS 2。<strong>ROS Setup</strong> 指向 ROS 环境，<strong>Camera ROS Setup</strong> 指向本轮测试的相机驱动。</p>
+              </section>
+
+              <section class="transport-help-section transport-help-camera-section">
+                <div class="transport-help-camera-heading">
+                  <h3>配置相机</h3>
+                  <fieldset class="receiver-choices transport-help-camera-switch" aria-label="查看相机配置说明">
+                    <label><input type="radio" id="transportHelpSingleCamera" name="transport_help_camera" aria-controls="transportHelpSingleSteps" checked /><span>单相机</span></label>
+                    <label><input type="radio" id="transportHelpMultiCamera" name="transport_help_camera" aria-controls="transportHelpMultiSteps" /><span>多相机</span></label>
+                  </fieldset>
+                </div>
+                <div class="transport-help-card" id="transportHelpSingleSteps">
+                  <dl class="transport-help-camera-steps">
+                    <div><dt>选择设备</dt><dd>按型号选择 Launch，在「相机参数」按需填写序列号或 USB 端口。</dd></div>
+                    <div><dt>设置流</dt><dd>在「流配置」开启图像或点云，按需设置分辨率、FPS 和格式。</dd></div>
+                    <div><dt>启动选项</dt><dd>在「高级设置 → 额外 Launch 参数」填写 Launch 支持的选项，每行一个 <code>参数名=值</code>。</dd></div>
+                  </dl>
+                </div>
+                <div class="transport-help-card" id="transportHelpMultiSteps">
+                  <p>打开<strong>「相机配置 → 多相机 → 配置相机」</strong>，选择启动方式。</p>
+                  <dl class="transport-help-pair transport-help-camera-methods">
+                    <div>
+                      <dt>逐台配置相机</dt>
+                      <dd>共用或逐台指定 Launch。用「发现设备」查看序列号或 USB 端口，再逐台设置设备、图像规格和高级参数。</dd>
+                    </div>
+                    <div>
+                      <dt>使用已有的多相机 Launch</dt>
+                      <dd>填写 Launch 中的命名空间，从已开启的流中选必测流。「总 Launch 参数」可传入该 Launch 声明的选项。</dd>
+                    </div>
+                  </dl>
+                  <p class="transport-help-note">至少配置两台，每台使用独立的命名空间并勾选至少一路必测流。可用「同步流到其他相机」复制流配置，确认后点「保存配置」。</p>
+                </div>
+              </section>
+
+              <section class="transport-help-section">
+                <h3>运行测试</h3>
+                <dl class="transport-help-pair transport-help-modes" aria-label="接收方式">
+                  <div><dt>标准 ROS</dt><dd>可选跨进程或同进程 IPC，并设置 QoS。</dd></div>
+                  <div><dt>GPU 测试</dt><dd>NITROS 走同进程 IPC，CUDA Buffer 跨进程共享 GPU 缓冲。</dd></div>
+                </dl>
+                <p>设定「采样时长」，按需在「高级设置」调整每路预热帧数，再点「开始测试」。多相机结果按相机和流显示。</p>
+              </section>
+
+              <section class="transport-help-section">
+                <h3>对比结果</h3>
+                <div class="transport-help-pair">
+                  <section class="transport-help-card">
+                    <h4>标准 ROS 与 GPU</h4>
+                    <p>同一驱动下，两种接收方式各测一轮，尽量使用相同的相机、流配置和采样时长。标准 ROS 可选 Best Effort，与 GPU 测试的 QoS 一致。</p>
+                    <p class="transport-help-note">测试通过后点<strong>「对比数据」</strong>。</p>
+                  </section>
+                  <section class="transport-help-card">
+                    <h4>不同驱动版本</h4>
+                    <p><strong>只切换 Camera ROS Setup</strong>。选择另一版本的 <code>install/setup.bash</code>，保持相机、Launch、流配置、接收与通信方式、QoS、预热和采样时长一致，再测一轮。</p>
+                    <p class="transport-help-note">在<strong>「运行档案」</strong>打开两份报告，逐流对照平均端到端时延和 FPS。</p>
+                  </section>
+                </div>
+              </section>
+            </div>
+          </aside>
+        </div>
+
+        <section class="panel monitor">
           <div class="panel-header monitor-header">
             <div>
               <span class="panel-kicker">LIVE TELEMETRY</span>

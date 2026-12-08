@@ -2576,7 +2576,10 @@ async function openTransportCameraPlan() {
   $("transportCameraLaunches").replaceChildren(...[...$("launchFile").options].map(({ value }) => new Option(value, value)));
   showTransportCameraPlanError();
   const help = $("transportTestHelp");
-  if (!help.classList.contains("is-hidden")) dialog.append(help);
+  if (!help.classList.contains("is-hidden")) {
+    showCurrentTransportCameraHelp();
+    dialog.append(help);
+  }
   dialog.showModal();
   let config = state.transportCameraPlan;
   if (path && !config) {
@@ -2926,9 +2929,25 @@ function updateRosVersionControls({ fillBlank = false } = {}) {
   updateModeControls();
 }
 
+function updateTransportTestHelpHeight() {
+  const help = $("transportTestHelp");
+  const slot = $("transportTestHelpSlot");
+  if (help.classList.contains("is-hidden") || help.parentElement !== slot) return;
+  const top = Math.ceil(slot.getBoundingClientRect().top + window.scrollY);
+  help.style.setProperty("--transport-help-top", `${top}px`);
+}
+
+function showCurrentTransportCameraHelp() {
+  $(isMultiCameraTransport() ? "transportHelpMultiCamera" : "transportHelpSingleCamera").checked = true;
+}
+
 function setTransportTestHelpOpen(open) {
   $("transportTestHelp").classList.toggle("is-hidden", !open);
   $("showTransportTestHelp").setAttribute("aria-expanded", String(open));
+  if (open) {
+    showCurrentTransportCameraHelp();
+    updateTransportTestHelpHeight();
+  }
 }
 
 function closeTransportTestHelp() {
@@ -4914,6 +4933,7 @@ async function init() {
     setTransportTestHelpOpen(open);
     if (open) $("transportTestHelpTitle").focus();
   });
+  window.addEventListener("resize", updateTransportTestHelpHeight);
   $("closeTransportTestHelp").addEventListener("click", closeTransportTestHelp);
   $("transportTestHelp").addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
@@ -4962,13 +4982,17 @@ async function init() {
     if (dialog.open) return;
     state.transportCameraDialogRequest?.abort();
     const help = $("transportTestHelp");
-    if (help.parentElement === dialog) $("runMonitor").before(help);
+    if (help.parentElement === dialog) {
+      $("transportTestHelpSlot").append(help);
+      updateTransportTestHelpHeight();
+    }
   });
   for (const button of $("transportCameraDialog").querySelectorAll("[data-close-camera-plan]")) {
     button.addEventListener("click", () => $("transportCameraDialog").close());
   }
   $("toggleTransportCameraMode").addEventListener("click", () => {
     state.transportMultiCamera = !state.transportMultiCamera;
+    showCurrentTransportCameraHelp();
     clearValidation("runForm", "frameworkValidation");
     updateModeControls();
     refreshTransportLaunchArguments({ force: true });
