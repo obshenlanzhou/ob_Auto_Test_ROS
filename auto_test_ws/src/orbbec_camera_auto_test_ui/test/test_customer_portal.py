@@ -77,6 +77,7 @@ def open_session(port, previous=""):
 def test_customer_surface_is_opt_in_and_only_serves_chat_assets(portal, tmp_path):
     pet_stylesheet = "/static/agent-pet.css"
     pet_script = "/static/agent-pet.js"
+    receipt_script = "/static/feedback-receipts.js"
     with listener(tmp_path, enabled=False) as feedback:
         assert request(feedback, "GET", "/health")[0] == 200
         for path in ("/wall-e", pet_stylesheet, pet_script, PET_SPRITE_PATH):
@@ -88,8 +89,10 @@ def test_customer_surface_is_opt_in_and_only_serves_chat_assets(portal, tmp_path
     status, page, _ = request(portal, "GET", "/wall-e")
     assert status == 200 and pet_stylesheet.encode() in page and pet_script.encode() in page
     assert b"/static/assets/agent-avatar.webp" not in page
-    assert b"http://127.0.0.1:8000/?wall-e-control=1" in page
-    for path in (pet_stylesheet, pet_script):
+    assert b'id="open-local-ssh"' in page and receipt_script.encode() in page
+    status, script, _ = request(portal, "GET", "/static/customer-agent.js")
+    assert status == 200 and b"http://127.0.0.1:8000" in script and b"/?wall-e-ssh=1" in script
+    for path in (pet_stylesheet, pet_script, receipt_script):
         assert request(portal, "GET", path)[0] == 200
     config_dir = agent.agent_config_dir()
     config_dir.mkdir()

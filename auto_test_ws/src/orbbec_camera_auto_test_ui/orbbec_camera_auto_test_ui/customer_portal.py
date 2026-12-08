@@ -17,6 +17,7 @@ from .agent_conversations import agent_data_dir
 from .agent_http import agent_conversation_id, conversation_response, conversation_store, send_agent_stream
 from .customer_access import SESSION_SECONDS, browser_owner, open_browser_session, open_panel_session, panel_owner
 from .feedback import FeedbackError, read_field, read_json_object
+from .issue_http import feedback_from_receipt
 from .wall_e_config import configured_model_presets, model_configured
 from .wall_e_control_protocol import CONTROL_PATH, clean_control_reply, control_prompt, control_reply
 
@@ -240,14 +241,23 @@ def _serve_chat(request, owner: str, control, *, stream: bool, detail: str | Non
     store = conversation_store(agent_data_dir() / "customers")
     if stream:
         payload = _payload(request, 48_000)
-        if panel and payload.keys() != {"conversation_id", "question"}:
+        required = {"conversation_id", "question"}
+        if panel and not required <= payload.keys() <= required | {"feedback_receipt", "device_control"}:
             raise FeedbackError(HTTPStatus.BAD_REQUEST, "本机测试助手对话请求格式无效。")
+        if "device_control" in payload and payload["device_control"] is not False:
+            raise FeedbackError(HTTPStatus.BAD_REQUEST, "设备控制选项无效。")
         conversation_id = agent_conversation_id(payload.get("conversation_id"))
         question = _customer_question(payload, agent_config_dir())
+        feedback = None
+        if "feedback_receipt" in payload:
+            if question.startswith("/") and question.split(maxsplit=1)[0] != "/orbbec-camera-use":
+                raise FeedbackError(HTTPStatus.BAD_REQUEST, "该快捷指令无法关联反馈，请使用普通提问。")
+            feedback = feedback_from_receipt(request.database, payload["feedback_receipt"])
         if not model_configured(agent_config_dir()):
             raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "模型服务暂不可用，请联系服务管理员。")
-        access = control.access(owner) if control is not None and not question.startswith("/") else None
-        reply = stream_conversation(store, owner, conversation_id, question, None,
+        access = (control.access(owner) if control is not None and "device_control" not in payload
+                  and not question.startswith("/") else None)
+        reply = stream_conversation(store, owner, conversation_id, question, feedback,
                                     control_context=control_prompt(access.actions) if access is not None else "")
         if access is not None:
             reply = control_reply(reply, lambda action: control.propose(access, conversation_id, action))

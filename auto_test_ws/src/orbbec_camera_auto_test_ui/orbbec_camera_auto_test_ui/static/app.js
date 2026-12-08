@@ -3104,17 +3104,12 @@ async function loadConfig() {
   state.config = config;
   $("feedbackViews").hidden = !config.feedback_inbox_available;
   updateAgentControls(config);
-  $("agentDeviceControl").hidden = !config.agent_device_control_available;
+  $("agentSshShare").hidden = !agentAvailable || !agentLoopbackHost(location.hostname)
+    || config.agent_device_control_available === false;
   agentPet.positionOverlays();
-  if (config.agent_device_control_available) {
-    const openAuthorization = agentDeviceControlRequested;
-    agentDeviceControlRequested = false;
-    syncAgentDeviceControl().then(() => {
-      if (!openAuthorization) return;
-      showAgent(true);
-      if (agentDeviceControlEnabled === false) showAgentDeviceControlDialog();
-      else $("toggleAgentDeviceControl").focus({ preventScroll: true });
-    });
+  if (agentSshRequestedFromPortal && !$("agentSshShare").hidden) {
+    showAgent(true);
+    $("shareAgentSshInfo").focus({ preventScroll: true });
   }
   state.setupDefaults = config.setup_defaults || {};
   state.modeConfigs = config.mode_configs || {};
@@ -3960,192 +3955,35 @@ function showFeedbackView(showInbox) {
   }
 }
 
-const AGENT_DEVICE_CONTROL_PATH = "/api/agent/device-control";
-const agentDeviceControlFromChat = (() => {
+const agentSshRequestedFromPortal = (() => {
   const url = new URL(location.href);
-  if (url.searchParams.get("wall-e-control") !== "1") return false;
-  url.searchParams.delete("wall-e-control");
+  if (url.searchParams.get("wall-e-ssh") !== "1") return false;
+  url.searchParams.delete("wall-e-ssh");
   history.replaceState(history.state, "", url);
   return true;
 })();
-let agentDeviceControlRequested = agentDeviceControlFromChat;
-let agentDeviceControlEnabled = null;
-let agentDeviceControlBusy = false;
-let agentDeviceControlRevision = 0;
-let agentDeviceControlDefaultAddress = "";
-let agentDeviceControlAddressRequest;
 
-function setAgentDeviceControlStatus(message, error = false) {
-  const status = $("agentDeviceControlStatus");
-  status.textContent = message;
-  status.dataset.error = String(error);
-}
-
-function setAgentDeviceControlDialogStatus(message, error = false) {
-  const status = $("agentDeviceControlDialogStatus");
-  status.textContent = message;
-  status.dataset.error = String(error);
-}
-
-function cancelAgentDeviceControlAddressLookup() {
-  if (!agentDeviceControlAddressRequest) return;
-  agentDeviceControlAddressRequest.abort();
-  agentDeviceControlAddressRequest = undefined;
-  $("detectAgentDeviceControlAddress").disabled = false;
-  setAgentDeviceControlDialogStatus("");
-}
-
-async function detectAgentDeviceControlAddress() {
-  const dialog = $("agentDeviceControlDialog");
-  if (!dialog.open || agentDeviceControlBusy || agentDeviceControlAddressRequest) return;
-  const button = $("detectAgentDeviceControlAddress");
-  const field = $("agentDeviceControlAddress");
-  const originalAddress = field.value;
-  const controller = new AbortController();
-  agentDeviceControlAddressRequest = controller;
+async function shareAgentSshInfo() {
+  const button = $("shareAgentSshInfo");
+  const status = $("agentSshStatus");
   button.disabled = true;
-  setAgentDeviceControlDialogStatus("正在获取 SSH 地址…");
+  status.textContent = "";
+  status.dataset.error = "false";
   try {
-    const { address } = await api(`${AGENT_DEVICE_CONTROL_PATH}/address`, { cache: "no-store", signal: controller.signal });
-    if (!dialog.open || controller.signal.aborted) return;
-    if (field.value !== originalAddress) {
-      setAgentDeviceControlDialogStatus("");
-      return;
-    }
-    if (typeof address !== "string" || !address.trim()) throw new Error("SSH 地址为空。");
-    field.value = address.trim();
-    setAgentDeviceControlDialogStatus("已获取 SSH 地址。");
-  } catch (_) {
-    if (dialog.open && !controller.signal.aborted) {
-      setAgentDeviceControlDialogStatus("无法自动获取 SSH 地址，请手动输入。", true);
-    }
-  } finally {
-    if (agentDeviceControlAddressRequest === controller) {
-      agentDeviceControlAddressRequest = undefined;
-      button.disabled = false;
-    }
-  }
-}
-
-function showAgentDeviceControlDialog() {
-  const dialog = $("agentDeviceControlDialog");
-  if (dialog.open) return;
-  cancelAgentDeviceControlAddressLookup();
-  const address = $("agentDeviceControlAddress");
-  const password = $("agentDeviceControlPassword");
-  address.value = agentDeviceControlDefaultAddress;
-  password.value = "";
-  setAgentDeviceControlDialogStatus("");
-  dialog.showModal();
-  (address.value ? password : address).focus();
-}
-
-function closeAgentDeviceControlDialog() {
-  cancelAgentDeviceControlAddressLookup();
-  $("agentDeviceControlPassword").value = "";
-  $("agentDeviceControlDialog").close();
-}
-
-function clearAgentDeviceControlLink() {
-  const link = $("openAgentDeviceControlChat");
-  link.hidden = true;
-  link.removeAttribute("href");
-}
-
-function readAgentDeviceControlHandoff(value) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch (_) {
-    return null;
-  }
-  const code = /^#wall-e-control=([A-Za-z0-9_-]{43})$/.exec(url.hash)?.[1];
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/wall-e" || url.search || !code) return null;
-  return { url, code };
-}
-
-function showAgentDeviceControlLink({ url, code }) {
-  const link = $("openAgentDeviceControlChat");
-  link.href = url.href;
-  link.hidden = false;
-  if (agentDeviceControlFromChat && window.opener) {
-    window.opener.postMessage({ type: "orbbec-wall-e-control-authorized", code }, url.origin);
-  }
-}
-
-async function syncAgentDeviceControl(payload) {
-  if (agentDeviceControlBusy) return;
-  cancelAgentDeviceControlAddressLookup();
-  agentDeviceControlBusy = true;
-  const button = $("toggleAgentDeviceControl");
-  const dialog = $("agentDeviceControlDialog");
-  const inputs = [$("agentDeviceControlAddress"), $("agentDeviceControlPassword"), $("submitAgentDeviceControl"),
-    $("detectAgentDeviceControlAddress")];
-  const changing = payload !== undefined;
-  const authorizing = Boolean(payload?.enabled);
-  button.disabled = true;
-  for (const input of inputs) input.disabled = true;
-  if (changing) {
-    agentDeviceControlRevision += 1;
-    agentPanelControl.clear();
-    clearAgentDeviceControlLink();
-  }
-  if (authorizing) setAgentDeviceControlDialogStatus("正在验证 SSH 登录…");
-  setAgentDeviceControlStatus(changing ? (authorizing ? "正在开启授权…" : "正在停止控制…") : "正在读取授权状态…");
-  try {
-    const options = changing ? { method: "POST", body: JSON.stringify(payload) } : { cache: "no-store" };
-    const result = await api(AGENT_DEVICE_CONTROL_PATH, options);
-    if (typeof result.enabled !== "boolean") throw new Error("无法确认本机控制状态。");
-    agentDeviceControlEnabled = result.enabled;
-    if (!changing) agentDeviceControlDefaultAddress = typeof result.address === "string" ? result.address : "";
-    if (authorizing && !result.enabled) throw new Error("服务器未开启本机控制。");
-    if (authorizing) {
-      closeAgentDeviceControlDialog();
-      const handoff = readAgentDeviceControlHandoff(result.chat_url);
-      if (!handoff) {
-        setAgentDeviceControlStatus("本机已授权，暂时未获得有效的 HTTPS 对话链接。", true);
-        return;
-      }
-      if (agentHosted && !agentDeviceControlFromChat) {
-        setAgentDeviceControlStatus("正在将本机授权关联到对话…");
-        try {
-          await openAgentPortalSession();
-          const { device } = await agentApi("/control/bind", {
-            method: "POST", body: JSON.stringify({ code: handoff.code }),
-          });
-          if (typeof device?.label !== "string" || !device.label) throw new Error("缺少设备信息。");
-          clearAgentDeviceControlLink();
-          setAgentDeviceControlStatus(`已关联测试电脑 ${device.label}。`);
-        } catch (_) {
-          showAgentDeviceControlLink(handoff);
-          setAgentDeviceControlStatus("本机已授权，无法关联当前对话。可打开授权对话继续。", true);
-        }
-        return;
-      }
-      showAgentDeviceControlLink(handoff);
-    }
-    if (!result.enabled) agentPanelControl.clear();
-    setAgentDeviceControlStatus(result.enabled ? "本机控制已授权。" : changing ? "已停止本机控制。" : "");
-  } catch (error) {
-    agentDeviceControlEnabled = null;
-    const message = error.message && !(payload?.password && error.message.includes(payload.password)) ? error.message
-      : "无法更新本机控制状态。";
-    if (authorizing && dialog.open) {
-      setAgentDeviceControlStatus("");
-      setAgentDeviceControlDialogStatus(message, true);
+    const { host, port, username } = await api("/api/feedback/ssh", { cache: "no-store" });
+    const ssh = { host, port, username };
+    if (agentSshRequestedFromPortal && window.opener && agentPortalUrl) {
+      agentSshInfoText(ssh);
+      window.opener.postMessage({ type: "orbbec-wall-e-ssh-info", ssh }, agentPortalUrl.origin);
+      status.textContent = "已发送 SSH 信息，回到 WALL-E 网页查看草稿。";
     } else {
-      setAgentDeviceControlStatus(message, true);
+      addAgentSshInfoToDraft($("agentQuestion"), ssh);
     }
+  } catch (error) {
+    status.textContent = error.message || "无法读取本机 SSH 信息。";
+    status.dataset.error = "true";
   } finally {
-    agentDeviceControlBusy = false;
-    for (const input of inputs) input.disabled = false;
-    button.textContent = agentDeviceControlEnabled === null ? "检查控制状态"
-      : agentDeviceControlEnabled ? "停止控制" : "授权本机控制";
-    button.dataset.active = String(agentDeviceControlEnabled === true);
-    if (agentDeviceControlEnabled === false) button.setAttribute("aria-haspopup", "dialog");
-    else button.removeAttribute("aria-haspopup");
     button.disabled = false;
-    if (authorizing && dialog.open) $("agentDeviceControlPassword").focus();
   }
 }
 
@@ -4158,7 +3996,6 @@ const AGENT_REPLY_POLL_LIMIT = 4 * 60 * 1000;
 const AGENT_SCROLL_THRESHOLD = 48;
 const AGENT_RENDER_INTERVAL = 80;
 let agentPet;
-let agentPanelControl;
 let agentAvailable = false;
 let agentHosted = false;
 let agentPortalUrl = null;
@@ -4166,6 +4003,7 @@ let agentApiPath = AGENT_API_PATH;
 let agentConversationStorageKey = AGENT_CONVERSATION_STORAGE_KEY;
 let agentPortalSession;
 let agentPortalToken = "";
+let agentFeedbackReceipts = [];
 let agentConversationId = "";
 let agentConversationsReady = false;
 let agentLoadingConversation = false;
@@ -4262,7 +4100,8 @@ function updateAgentControls(config) {
   updateAgentConversationControls();
   setAgentStatus(agentAvailable ? "" : config.agent_setup_hint || "请在已配置测试助手的电脑上打开本机页面。");
   if (!agentAvailable && agentPortalUrl) appendAgentPortalLink();
-  $("agentContext").hidden = !config.agent_available || !config.feedback_inbox_available;
+  $("agentContext").hidden = !agentHosted && (!config.agent_available || !config.feedback_inbox_available);
+  $("agentFeedbackImport").hidden = !agentHosted;
   if (!$("agentPanel").hidden) {
     if (!$("agentContext").hidden) loadAgentFeedback();
     if (!agentConversationsReady) loadAgentConversations();
@@ -4324,23 +4163,41 @@ async function loadAgentFeedback() {
   if (refresh.disabled) return;
   refresh.disabled = true;
   try {
-    const { entries } = await api("/api/feedback/inbox");
+    const entries = agentHosted ? wallEFeedbackReceipts.list(agentPortalUrl.origin) : (await api("/api/feedback/inbox")).entries;
+    agentFeedbackReceipts = agentHosted ? entries : [];
     const previous = select.value;
     select.replaceChildren(new Option("不关联反馈", ""));
     for (const entry of entries) {
-      select.add(new Option(`#${entry.id} · ${entry.title}`, entry.id));
+      select.add(new Option(entry.title ? `#${entry.id} · ${entry.title}` : `反馈 #${entry.id}`, entry.id));
     }
     select.value = entries.some(entry => String(entry.id) === previous) ? previous : "";
     updateAgentFeedbackSelection();
     select.disabled = entries.length === 0;
-    note.textContent = entries.length
-      ? "所选反馈的描述、任务和报告将随问题发送给模型服务。"
-      : "暂无反馈可供关联。";
+    if (entries.length) note.textContent = "所选反馈的描述、任务和报告将随问题发送给模型服务。";
+    else note.textContent = agentHosted ? "提交反馈后可在这里选择，也可以导入已有回执。" : "暂无反馈可供关联。";
   } catch (error) {
     note.textContent = error.message || "读取反馈列表失败。";
   } finally {
     refresh.disabled = false;
   }
+}
+
+async function importAgentFeedbackReceipt() {
+  const field = $("agentFeedbackReceiptLink");
+  let link;
+  try {
+    link = new URL(field.value.trim());
+  } catch (_) {}
+  const receipt = link && link.origin === agentPortalUrl?.origin && wallEFeedbackReceipts.remember(link.href);
+  if (!receipt) {
+    $("agentFeedbackNote").textContent = "请输入当前反馈服务生成的完整反馈回执链接。";
+    field.focus();
+    return;
+  }
+  field.value = "";
+  await loadAgentFeedback();
+  $("agentFeedback").value = String(receipt.id);
+  updateAgentFeedbackSelection();
 }
 
 function isAgentNearLatest() {
@@ -4378,7 +4235,6 @@ function setAgentStatus(message, error = false) {
 }
 
 function rememberAgentConversation(id) {
-  if (id !== agentConversationId) agentPanelControl.clear();
   agentConversationId = id;
   try {
     localStorage.setItem(agentConversationStorageKey, id);
@@ -4519,7 +4375,6 @@ function clearAgentComposer() {
 
 async function openAgentConversation(id) {
   if (agentLoadingConversation || agentSendingMessage) return;
-  if (id !== agentConversationId) agentPanelControl.clear();
   agentLoadingConversation = true;
   updateAgentConversationControls();
   $("agentHistoryStatus").textContent = "正在打开对话…";
@@ -4656,13 +4511,17 @@ function resetAgentConversation() {
 async function submitAgentAnalysis(event) {
   event.preventDefault();
   if ($("submitAgent").disabled) return;
-  const controlRevision = agentDeviceControlRevision;
   const input = $("agentQuestion");
   const select = $("agentFeedback");
   const draft = input.value;
   const question = draft.trim();
   const feedbackId = $("agentContext").hidden ? "" : select.value;
+  const receipt = agentHosted && feedbackId ? agentFeedbackReceipts.find(entry => String(entry.id) === feedbackId) : null;
   $("agentContextPicker").open = false;
+  if (agentHosted && feedbackId && !receipt) {
+    setAgentStatus("请重新导入这条反馈的回执链接。", true);
+    return;
+  }
   if (!question && !feedbackId) {
     setAgentStatus("请输入问题或选择一条反馈。", true);
     input.focus({ preventScroll: true });
@@ -4678,7 +4537,6 @@ async function submitAgentAnalysis(event) {
   typing.hidden = false;
   input.value = "";
   input.focus({ preventScroll: true });
-  agentPanelControl.clear();
   agentSendingMessage = true;
   updateAgentConversationControls();
   showAgentHistory(false);
@@ -4713,24 +4571,23 @@ async function submitAgentAnalysis(event) {
       rememberAgentConversation(conversation.id);
     }
     const request = { question: message, conversation_id: agentConversationId };
-    if (!agentHosted) request.feedback_id = feedbackId ? Number(feedbackId) : null;
-    let proposal;
+    if (agentHosted) {
+      request.device_control = false;
+      if (receipt) request.feedback_receipt = { id: receipt.id, key: receipt.key };
+    } else {
+      request.feedback_id = feedbackId ? Number(feedbackId) : null;
+    }
     const truncated = await streamAgentReply(request, (delta) => {
       answerText += delta;
       if (!answer.isConnected) renderAnswer();
       else if (renderTimer === null) renderTimer = setTimeout(renderAnswer, AGENT_RENDER_INTERVAL);
-    }, action => { proposal = action; }, `${agentApiPath}/analyze/stream`, agentRequestOptions());
+    }, `${agentApiPath}/analyze/stream`, agentRequestOptions());
     answerText = answerText.trim();
     if (!answerText) throw new Error("没有收到可显示的回复，请重新发送。");
     clearTimeout(renderTimer);
     renderAnswer();
     answer.removeAttribute("aria-busy");
     agentPet.setReplyState("review");
-    if (agentHosted && agentDeviceControlEnabled && !agentDeviceControlBusy
-        && controlRevision === agentDeviceControlRevision && proposal) {
-      agentPanelControl.show(proposal, agentConversationId);
-      if (!$("agentPanel").hidden) scrollAgentMessages();
-    }
     if (truncated) setAgentStatus("回答达到长度上限，可以发送消息请助手继续。");
   } catch (error) {
     checkAgentPortalError(error);
@@ -4764,58 +4621,13 @@ async function submitAgentAnalysis(event) {
 async function init() {
   initTheme();
   agentPet = mountAgentPet();
-  agentPanelControl = mountAgentPanelControl({
-    decide: (approve, conversationId, proposalId) => agentApi(`/control/${approve ? "approve" : "dismiss"}`, {
-      method: "POST", body: JSON.stringify({ conversation_id: conversationId, proposal_id: proposalId }),
-    }),
-    onLayout: () => {
-      agentPet.positionOverlays();
-      updateAgentJumpButton();
-    },
-  });
   setStatus("idle");
   const initialWorkspace =
     new URLSearchParams(window.location.search).get("workspace") === "standalone"
       ? "standalone"
       : "framework";
   switchWorkspace(initialWorkspace, false);
-  $("toggleAgentDeviceControl").addEventListener("click", () => {
-    if (agentDeviceControlBusy) return;
-    if (agentDeviceControlEnabled === false) showAgentDeviceControlDialog();
-    else syncAgentDeviceControl(agentDeviceControlEnabled ? { enabled: false } : undefined);
-  });
-  $("detectAgentDeviceControlAddress").addEventListener("click", detectAgentDeviceControlAddress);
-  $("agentDeviceControlAddress").addEventListener("input", cancelAgentDeviceControlAddressLookup);
-  $("agentDeviceControlForm").addEventListener("submit", event => {
-    event.preventDefault();
-    if (agentDeviceControlBusy) return;
-    const addressInput = $("agentDeviceControlAddress");
-    const passwordInput = $("agentDeviceControlPassword");
-    const payload = { enabled: true, address: addressInput.value.trim(), password: passwordInput.value };
-    passwordInput.value = "";
-    if (!payload.address) {
-      setAgentDeviceControlDialogStatus("请输入 SSH 地址。", true);
-      addressInput.focus();
-    } else if (payload.password) {
-      syncAgentDeviceControl(payload);
-    }
-  });
-  $("closeAgentDeviceControl").addEventListener("click", closeAgentDeviceControlDialog);
-  $("agentDeviceControlDialog").addEventListener("cancel", () => {
-    cancelAgentDeviceControlAddressLookup();
-    $("agentDeviceControlPassword").value = "";
-  });
-  $("agentDeviceControlDialog").addEventListener("close", () => {
-    if (!$("agentDeviceControlDialog").open) {
-      cancelAgentDeviceControlAddressLookup();
-      $("agentDeviceControlForm").reset();
-    }
-  });
-  for (const event of ["click", "auxclick"]) {
-    $("openAgentDeviceControlChat").addEventListener(event, click => {
-      if (click.button <= 1) setTimeout(clearAgentDeviceControlLink, 0);
-    });
-  }
+  $("shareAgentSshInfo").addEventListener("click", shareAgentSshInfo);
   $("openAgent").addEventListener("click", (event) => {
     if (agentPet.acceptClick(event)) showAgent($("agentPanel").hidden);
   });
@@ -4831,7 +4643,7 @@ async function init() {
         && !$("toggleAgentHistory").contains(event.target)) showAgentHistory(false);
   });
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden || $("agentDeviceControlDialog").open) return;
+    if (event.key !== "Escape" || event.defaultPrevented || $("agentPanel").hidden) return;
     if (!isAgentFullscreen() && !$("agentWidget").contains(event.target)) return;
     event.preventDefault();
     if (!$("agentHistoryPanel").hidden) {
@@ -4861,6 +4673,13 @@ async function init() {
     $("agentContextSummary").focus({ preventScroll: true });
   });
   $("refreshAgentFeedback").addEventListener("click", loadAgentFeedback);
+  $("importAgentFeedbackReceipt").addEventListener("click", importAgentFeedbackReceipt);
+  $("agentFeedbackReceiptLink").addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      importAgentFeedbackReceipt();
+    }
+  });
   $("agentJumpLatest").addEventListener("click", () => {
     scrollAgentMessages();
     $("agentMessages").focus({ preventScroll: true });

@@ -43,14 +43,44 @@ def bind_receipt(db, receipt: int, key: str, *, created: bool) -> None:
             raise FeedbackError(HTTPStatus.CONFLICT, "回执与原提交不一致，请重新提交。")
 
 
-def _authorize(path: Path, receipt: int, key: object) -> None:
-    denied = FeedbackError(HTTPStatus.NOT_FOUND, "问题回执无效。请使用提交成功时生成的完整链接。")
+def _invalid_receipt() -> FeedbackError:
+    return FeedbackError(HTTPStatus.NOT_FOUND, "问题回执无效。请使用提交成功时生成的完整链接。")
+
+
+def _authorize_key(db: sqlite3.Connection, receipt: int, key: object) -> None:
     if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key):
-        raise denied
-    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
-        row = db.execute("SELECT digest FROM issue_receipts WHERE feedback_id = ?", (receipt,)).fetchone()
+        raise _invalid_receipt()
+    row = db.execute("SELECT digest FROM issue_receipts WHERE feedback_id = ?", (receipt,)).fetchone()
     if not row or not secrets.compare_digest(row[0], _digest(key)):
-        raise denied
+        raise _invalid_receipt()
+
+
+def _authorize(path: Path, receipt: int, key: object) -> None:
+    if not path.is_file():
+        raise _invalid_receipt()
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+        _authorize_key(db, receipt, key)
+
+
+def feedback_from_receipt(path: Path, value: object) -> dict:
+    """Read the original submission only after validating its reporter capability."""
+    if not isinstance(value, dict) or value.keys() != {"id", "key"} or not path.is_file():
+        raise _invalid_receipt()
+    try:
+        receipt = _number(value["id"])
+    except FeedbackError:
+        raise _invalid_receipt() from None
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        _authorize_key(db, receipt, value["key"])
+        row = db.execute("SELECT id, category, title, suggestion, diagnostics FROM feedback WHERE id = ?", (receipt,)).fetchone()
+    if row is None:
+        raise _invalid_receipt()
+    try:
+        return {**dict(row), "diagnostics": json.loads(row["diagnostics"]) if row["diagnostics"] is not None else None}
+    except json.JSONDecodeError:
+        raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "暂时无法读取所选反馈。") from None
 
 
 def _same_origin(request, *, write: bool) -> None:

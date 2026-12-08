@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/static/customer-agent.css">
     <script defer src="/static/markdown.js"></script>
     <script defer src="/static/agent-stream.js"></script>
+    <script defer src="/static/feedback-receipts.js"></script>
     <script defer src="/static/agent-pet.js"></script>
     <script defer src="/static/customer-agent.js"></script>
   </head>
@@ -45,10 +46,6 @@
           <select id="history-list" disabled></select>
           <button id="new-chat" type="button" disabled>新对话</button>
         </nav>
-        <section id="device-control" class="device-control" aria-label="测试电脑控制" hidden>
-          <p id="control-device" role="status" hidden></p>
-          <p id="control-notice" role="status" hidden></p>
-        </section>
         <div id="scroll-area" tabindex="0" aria-label="对话内容">
           <div id="welcome" class="welcome">
             <div class="welcome-character">
@@ -58,34 +55,35 @@
             <p>可以询问相机型号、SDK 接口或 ROS 测试问题。</p>
           </div>
           <div id="transcript" role="log" aria-label="消息"></div>
-          <div id="control-action" hidden></div>
         </div>
         <form id="composer" class="composer">
           <div class="composer-tools">
             <label for="question">给 WALL-E 发消息</label>
-            <a id="open-local-control" href="http://127.0.0.1:8000/?wall-e-control=1" target="_blank" rel="noopener noreferrer">允许 WALL-E 控制本机</a>
+            <div class="composer-actions">
+              <button type="button" id="open-feedback-picker" aria-haspopup="dialog" aria-controls="feedback-picker" disabled>关联反馈</button>
+              <button type="button" id="open-local-ssh" disabled>共享 SSH 信息</button>
+            </div>
           </div>
-          <textarea id="question" rows="2" maxlength="4000" placeholder="输入问题…" required></textarea>
+          <textarea id="question" rows="2" maxlength="4000" placeholder="输入问题…"></textarea>
           <button class="primary" id="send" type="submit" disabled>发送</button>
         </form>
       </section>
       <div class="connection"><p id="notice" role="status">正在连接 WALL-E…</p><button id="retry" type="button" hidden>重新连接</button></div>
     </main>
-    <template id="control-proposal">
-      <section class="control-proposal" aria-label="远程操作确认">
-        <h2>远程操作确认</h2>
-        <dl>
-          <dt>设备</dt><dd data-control-device></dd>
-          <dt>操作</dt><dd data-control-label></dd>
-        </dl>
-        <div class="control-decisions">
-          <button type="button" class="primary" data-control-approve disabled>批准执行</button>
-          <button type="button" data-control-dismiss disabled>拒绝</button>
+    <dialog id="feedback-picker" class="receipt-picker" aria-labelledby="receipt-title">
+      <form id="feedback-picker-form" method="dialog">
+        <h2 id="receipt-title">关联反馈</h2>
+        <label for="feedback-receipt">我的反馈</label>
+        <select id="feedback-receipt"></select>
+        <label for="feedback-progress-link">导入已有回执</label>
+        <input id="feedback-progress-link" type="url" maxlength="2048" autocomplete="off" spellcheck="false"
+               placeholder="粘贴完整的反馈回执链接">
+        <p id="receipt-notice" role="status"></p>
+        <div class="receipt-actions">
+          <button type="submit">导入并关联</button>
+          <button id="finish-feedback-picker" type="button" class="primary">完成</button>
         </div>
-        <p data-control-notice role="status" hidden></p>
-        <pre class="control-output" data-control-output tabindex="0" aria-label="操作输出" hidden></pre>
-        <button type="button" data-control-copy hidden>将输出放入输入框</button>
-      </section>
-    </template>
+      </form>
+    </dialog>
   </body>
 </html>

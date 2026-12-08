@@ -704,7 +704,7 @@ h3 {
 
 .agent-header-actions button,
 .agent-context-clear,
-.agent-device-control-button {
+.agent-ssh-share-button {
   min-height: 34px;
   border-color: transparent;
   border-radius: 8px;
@@ -717,7 +717,7 @@ h3 {
 
 .agent-header-actions button:not(:disabled):hover,
 .agent-context-clear:hover,
-.agent-device-control-button:not(:disabled):hover {
+.agent-ssh-share-button:not(:disabled):hover {
   border-color: transparent;
   background: var(--surface-hover);
   color: var(--text);
@@ -925,31 +925,6 @@ h3 {
   white-space: pre-wrap;
 }
 
-.agent-panel-control { margin-top: 14px; }
-.agent-panel-control dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 10px;
-  margin: 8px 0 10px;
-}
-.agent-panel-control dt { color: var(--muted); }
-.agent-panel-control dd { margin: 0; }
-.agent-panel-control-decisions { display: flex; flex-wrap: wrap; gap: 6px; }
-.agent-panel-control button { min-height: 32px; padding: 0 10px; font-size: 12px; }
-.agent-panel-control .field-note { margin: 7px 0 0; }
-.agent-panel-control-output {
-  max-width: 100%;
-  max-height: min(180px, 36dvh);
-  margin: 8px 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px;
-  overflow: auto;
-  background: var(--surface-soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .agent-typing:not([hidden]) {
   display: flex;
   width: fit-content;
@@ -1017,29 +992,20 @@ h3 {
   gap: 4px 8px;
 }
 
-.agent-device-control:not([hidden]) { display: contents; }
+.agent-ssh-share:not([hidden]) { display: contents; }
 
-.agent-device-control-button {
+.agent-ssh-share-button {
   grid-area: 1 / 2;
   justify-self: end;
 }
 
-.agent-device-control-button[data-active="true"] { color: var(--danger); }
-
-.agent-device-control-details:has(a:not([hidden]), .field-note:not(:empty)) {
-  display: flex;
+.agent-ssh-status {
   grid-column: 1 / -1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 4px 8px;
   overflow-wrap: anywhere;
   text-align: end;
 }
 
-.agent-device-control-details:not(:has(a:not([hidden]), .field-note:not(:empty))) { display: none; }
-.agent-device-control-details a { color: var(--primary-dark); font-size: 11px; text-decoration: underline; }
-.agent-device-control-details .field-note[data-error="true"] { color: var(--danger); }
+.agent-ssh-status[data-error="true"] { color: var(--danger); }
 
 .agent-context:not([hidden]) {
   display: flex;
@@ -1116,6 +1082,7 @@ h3 {
 }
 
 .agent-feedback-picker,
+.agent-feedback-import:not([hidden]),
 .agent-composer {
   display: flex;
   align-items: flex-end;
@@ -1123,9 +1090,13 @@ h3 {
 }
 
 .agent-feedback-picker select,
+.agent-feedback-import input,
 .agent-composer textarea {
   min-width: 0;
 }
+
+.agent-feedback-import input { min-height: 34px; font-size: 12px; }
+.agent-feedback-import button { min-height: 34px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
 
 .agent-feedback-picker .icon-button {
   width: 36px;
@@ -1251,7 +1222,7 @@ html:has(.agent-widget.is-chat-fullscreen) {
   .agent-header { padding-block: 6px; }
   .agent-form { gap: 6px; padding-block: 7px; }
   .agent-context { position: relative; }
-  .agent-context-picker summary, .agent-context-clear, .agent-device-control-button { min-height: 30px; }
+  .agent-context-picker summary, .agent-context-clear, .agent-ssh-share-button { min-height: 30px; }
 
   .agent-context-controls {
     position: absolute;
@@ -3026,15 +2997,6 @@ button.danger {
   font-size: 11px;
   line-height: 1.6;
 }
-
-.exit-code-dialog.agent-device-control-dialog { width: min(460px, calc(100vw - 32px)); }
-.agent-device-control-fields { display: grid; gap: 6px; }
-.agent-device-control-address-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-device-control-fields label { font-weight: 650; }
-.agent-device-control-fields input + label { margin-top: 4px; }
-#agentDeviceControlDialogStatus { margin: 10px 0 0; }
-#agentDeviceControlDialogStatus:empty { display: none; }
-#agentDeviceControlDialogStatus[data-error="true"] { color: var(--danger); }
 
 .exit-code-table-wrap {
   overflow: auto;

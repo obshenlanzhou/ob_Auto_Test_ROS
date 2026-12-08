@@ -2,7 +2,31 @@
 
 const AGENT_STREAM_LIMIT = 2 * 1024 * 1024;
 
-async function streamAgentReply(request, receiveText, receiveProposal, path = "/api/agent/analyze/stream", options = {}) {
+function agentSshInfoText(info) {
+  const { host, port, username } = info || {};
+  if (typeof host !== "string" || !/^[A-Za-z0-9_.:-]{1,253}$/.test(host)
+      || !Number.isInteger(port) || port < 1 || port > 65535
+      || typeof username !== "string" || !/^[A-Za-z0-9_.-]{1,64}$/.test(username)) {
+    throw new Error("无法识别本机 SSH 信息。");
+  }
+  return `本机 SSH 地址 ${host}，端口 ${port}，用户名 ${username}。`;
+}
+
+function addAgentSshInfoToDraft(input, info) {
+  const text = agentSshInfoText(info);
+  const draft = input.value.trimEnd();
+  if (draft.split("\n").includes(text)) {
+    input.focus({ preventScroll: true });
+    return;
+  }
+  const value = draft ? `${draft}\n\n${text}` : text;
+  if (value.length > input.maxLength) throw new Error("输入框空间不足，请缩短草稿后重试。");
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus({ preventScroll: true });
+}
+
+async function streamAgentReply(request, receiveText, path = "/api/agent/analyze/stream", options = {}) {
   const interrupted = Object.assign(new Error("回复连接中断，请重新发送。"), { mayHaveSaved: true });
   const invalidResponse = "收到的回复格式无效，请重新发送。";
   const response = await fetch(path, {
@@ -51,7 +75,6 @@ async function streamAgentReply(request, receiveText, receiveProposal, path = "/
           if (event?.type === "delta" && typeof event.text === "string") {
             if (event.text) receiveText(event.text);
           } else if (event?.type === "done" && typeof event.truncated === "boolean") {
-            if (event.ssh_proposal) receiveProposal?.(event.ssh_proposal);
             return event.truncated;
           } else if (event?.type === "error") {
             throw new Error(event.error || interrupted.message);

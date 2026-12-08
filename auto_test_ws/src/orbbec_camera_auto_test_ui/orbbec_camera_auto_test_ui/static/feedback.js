@@ -1,3 +1,5 @@
+import "./feedback-receipts.js";
+
 const form = document.getElementById("feedback");
 const status = document.getElementById("status");
 const button = document.getElementById("submit");
@@ -288,14 +290,24 @@ form.addEventListener("submit", async (event) => {
       updatePrompt();
       updateLength();
     }
-    progressLink.hidden = !result.progress_url;
-    if (result.progress_url) {
-      const link = new URL(result.progress_url, location.href);
-      if (["http:", "https:"].includes(link.protocol)) {
-        link.hash = result.id + "." + key;
-        progressLink.href = link.href;
-        progressLink.textContent = `查看 #${result.id} 的 Agent 处理进度`;
+    let receipt = null;
+    if (typeof result.progress_url === "string" && result.progress_url) {
+      try {
+        const link = new URL(result.progress_url, location.href);
+        if (!link.hash) {
+          link.hash = result.id + "." + key;
+          receipt = globalThis.wallEFeedbackReceipts.remember(link.href, data.title);
+        }
+      } catch (_) {
+        // A malformed progress link does not invalidate the saved feedback.
       }
+    }
+    progressLink.hidden = !receipt;
+    if (receipt) {
+      progressLink.href = receipt.href;
+      progressLink.textContent = `查看 #${receipt.id} 的 Agent 处理进度`;
+    } else {
+      progressLink.removeAttribute("href");
     }
     attempt = undefined;
     let notice = "";

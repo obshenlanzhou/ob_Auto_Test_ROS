@@ -769,7 +769,6 @@
                 <p>可以询问相机、ROS 或测试报告，也可以关联反馈。</p>
               </div>
               <div class="agent-transcript" id="agentTranscript" role="log" aria-label="对话记录"></div>
-              <div id="agentPanelControlAction" hidden></div>
               <div class="agent-typing" id="agentTyping" role="status" hidden>
                 <span class="agent-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 正在分析
@@ -793,17 +792,18 @@
                       </select>
                       <button type="button" class="icon-button" id="refreshAgentFeedback" title="刷新反馈列表" aria-label="刷新反馈列表">↻</button>
                     </div>
+                    <div class="agent-feedback-import" id="agentFeedbackImport" hidden>
+                      <input type="text" id="agentFeedbackReceiptLink" maxlength="512" autocomplete="off" spellcheck="false" aria-label="反馈回执链接" placeholder="粘贴反馈回执链接">
+                      <button type="button" id="importAgentFeedbackReceipt">导入</button>
+                    </div>
                     <p class="field-note" id="agentFeedbackNote"></p>
                   </div>
                 </details>
                 <button type="button" class="agent-context-clear" id="clearAgentFeedback" aria-label="移除关联反馈" hidden>×</button>
               </div>
-              <div id="agentDeviceControl" class="agent-device-control" hidden>
-                <button type="button" class="agent-device-control-button" id="toggleAgentDeviceControl" disabled>授权本机控制</button>
-                <div class="agent-device-control-details">
-                  <span class="field-note" id="agentDeviceControlStatus" role="status"></span>
-                  <a id="openAgentDeviceControlChat" target="_blank" rel="noopener noreferrer" hidden>打开 WALL-E 授权对话</a>
-                </div>
+              <div id="agentSshShare" class="agent-ssh-share" hidden>
+                <button type="button" class="agent-ssh-share-button" id="shareAgentSshInfo">共享 SSH 信息</button>
+                <p class="field-note agent-ssh-status" id="agentSshStatus" role="status"></p>
               </div>
             </div>
             <div class="agent-composer">
@@ -830,47 +830,6 @@
         </section>
       </aside>
     </main>
-
-    <template id="agentPanelControlProposal">
-      <section class="agent-message-answer agent-panel-control" aria-label="远程操作确认">
-        <strong>远程操作确认</strong>
-        <dl>
-          <dt>设备</dt><dd data-panel-control-device></dd>
-          <dt>操作</dt><dd data-panel-control-label></dd>
-        </dl>
-        <div class="agent-panel-control-decisions">
-          <button type="button" class="primary" data-panel-control-approve>批准执行</button>
-          <button type="button" data-panel-control-dismiss>拒绝</button>
-        </div>
-        <p class="field-note agent-status" data-panel-control-status role="status" tabindex="-1" hidden></p>
-        <pre class="agent-panel-control-output" data-panel-control-output tabindex="0" aria-label="操作输出" hidden></pre>
-        <button type="button" data-panel-control-copy hidden>将输出放入输入框</button>
-        <p class="field-note agent-status" data-panel-control-copy-status role="status" data-error="true" hidden></p>
-      </section>
-    </template>
-
-    <dialog class="exit-code-dialog agent-device-control-dialog" id="agentDeviceControlDialog" aria-labelledby="agentDeviceControlTitle">
-      <form id="agentDeviceControlForm" method="dialog" autocomplete="off">
-        <div class="exit-code-dialog-header">
-          <h2 id="agentDeviceControlTitle">允许 WALL-E 控制本机</h2>
-          <button type="button" class="exit-code-dialog-close" id="closeAgentDeviceControl" aria-label="关闭授权">×</button>
-        </div>
-        <p class="exit-code-dialog-description">SSH 使用运行测试 Web UI 的本机 Linux 用户。授权后，每项操作仍需在 WALL-E 对话中确认。</p>
-        <div class="agent-device-control-fields">
-          <div class="agent-device-control-address-row">
-            <label for="agentDeviceControlAddress">SSH 地址</label>
-            <button type="button" class="ghost text-button" id="detectAgentDeviceControlAddress">自动获取</button>
-          </div>
-          <input id="agentDeviceControlAddress" type="text" maxlength="96" placeholder="192.0.2.10 或 [2001:db8::1]:22" autocomplete="off" spellcheck="false" required>
-          <label for="agentDeviceControlPassword">SSH 登录密码</label>
-          <input id="agentDeviceControlPassword" type="password" maxlength="1024" autocomplete="off" required>
-        </div>
-        <p class="field-note" id="agentDeviceControlDialogStatus" role="status"></p>
-        <div class="exit-code-dialog-footer">
-          <button type="submit" class="primary" id="submitAgentDeviceControl">授权</button>
-        </div>
-      </form>
-    </dialog>
 
     <dialog class="exit-code-dialog camera-plan-dialog" id="transportCameraDialog" aria-labelledby="transportCameraDialogTitle">
       <form id="transportCameraPlanForm">
@@ -1133,7 +1092,7 @@
     <script src="/static/agent-pet.js"></script>
     <script src="/static/markdown.js"></script>
     <script src="/static/agent-stream.js"></script>
-    <script src="/static/agent-panel-control.js"></script>
+    <script src="/static/feedback-receipts.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

@@ -33,6 +33,7 @@ PUBLIC_FILES = {
     "/feedback": ("templates/feedback.html", "text/html; charset=utf-8"),
     "/static/feedback.css": ("static/feedback.css", "text/css; charset=utf-8"),
     "/static/feedback.js": ("static/feedback.js", "text/javascript; charset=utf-8"),
+    "/static/feedback-receipts.js": ("static/feedback-receipts.js", "text/javascript; charset=utf-8"),
     "/feedback/progress": ("templates/issue_progress.html", "text/html; charset=utf-8"),
     "/static/issue-progress.js": ("static/issue-progress.js", "text/javascript; charset=utf-8"),
     "/static/issue-workspace.js": ("static/issue-workspace.js", "text/javascript; charset=utf-8"),

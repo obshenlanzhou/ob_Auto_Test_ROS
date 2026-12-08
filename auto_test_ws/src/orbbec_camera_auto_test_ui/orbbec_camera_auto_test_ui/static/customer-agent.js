@@ -1,22 +1,10 @@
 "use strict";
 
-const controlCodePattern = /^[A-Za-z0-9_-]{43}$/;
-const localControlOrigin = "http://127.0.0.1:8000";
-
-function readControlFragment() {
-  const fragment = location.hash;
-  if (fragment) history.replaceState(null, "", location.pathname + location.search);
-  const prefix = "#wall-e-control=";
-  if (!fragment.startsWith(prefix)) return {};
-  const code = fragment.slice(prefix.length);
-  return controlCodePattern.test(code) ? { code } : { invalid: true };
-}
-
-let { code: pendingControlCode, invalid: invalidControlFragment } = readControlFragment();
+const localSshOrigin = "http://127.0.0.1:8000";
+const sshShareWindowName = `orbbec-wall-e-ssh-${Math.random().toString(36).slice(2)}`;
 
 const byId = id => document.getElementById(id);
 const conversationsPath = "/api/agent/conversations";
-const controlPath = "/api/agent/control";
 const selectedKey = "wall-e-customer-conversation";
 const agentPet = mountAgentPet({ storageKey: "orbbec-customer-pet-position" });
 let selectedId = "";
@@ -27,12 +15,9 @@ let gatewayBusy = false;
 let pollTimer;
 let visibleRows = 0;
 let showingCache = false;
-let controlDevice = "";
-let controlRevision = 0;
-let controlAction = null;
-let controlBinding = false;
-let controlAuthorizationPopup = null;
-const controlAuthorizationWindowName = `orbbec-wall-e-control-${Math.random().toString(36).slice(2)}`;
+let sshSharePopup = null;
+let selectedFeedback = null;
+let receiptOptions = [];
 
 function notice(message = "", error = false) {
   byId("notice").textContent = message;
@@ -40,10 +25,11 @@ function notice(message = "", error = false) {
 }
 
 function controls() {
-  byId("send").disabled = !ready || changing || gatewayBusy || !byId("question").value.trim();
+  byId("send").disabled = !ready || changing || gatewayBusy || (!byId("question").value.trim() && !selectedFeedback);
   byId("new-chat").disabled = !ready || changing || !selectedId;
   byId("history-list").disabled = !ready || changing || byId("history-list").options.length <= 1;
-  updateControlButtons();
+  byId("open-local-ssh").disabled = !ready || changing;
+  byId("open-feedback-picker").disabled = !ready || changing;
 }
 
 async function request(path, method = "GET", payload = {}, signal) {
@@ -60,199 +46,98 @@ async function request(path, method = "GET", payload = {}, signal) {
   return response.json();
 }
 
-function updateControlBanner() {
-  byId("device-control").hidden = byId("control-device").hidden && byId("control-notice").hidden;
-}
-
-function setControlNotice(message = "", error = false) {
-  const status = byId("control-notice");
-  status.textContent = message;
-  status.dataset.error = String(error);
-  status.hidden = !message;
-  updateControlBanner();
-}
-
-function setControlDevice(device) {
-  const label = typeof device?.label === "string" ? device.label : "";
-  if (label !== controlDevice) {
-    controlRevision += 1;
-    if (controlAction && !controlAction.settled) {
-      controlAction.settled = true;
-      setControlActionNotice(controlAction, "设备授权已变更，请重新提出操作请求。", true);
-    }
-    controlDevice = label;
-  }
-  const status = byId("control-device");
-  status.textContent = label ? `已关联测试电脑 ${label}。每项操作需要单独确认。` : "";
-  status.hidden = !label;
-  byId("open-local-control").textContent = label ? "管理本机授权" : "允许 WALL-E 控制本机";
-  updateControlBanner();
-  updateControlButtons();
-}
-
-async function bindControlDevice(code, revision) {
-  if (controlBinding) return false;
-  controlBinding = true;
-  setControlNotice("正在关联测试电脑…");
-  try {
-    const { device } = await request(`${controlPath}/bind`, "POST", { code });
-    if (typeof device?.label !== "string" || !device.label) throw new Error("服务器未返回已关联的测试电脑。");
-    if (revision === controlRevision) {
-      setControlDevice(device);
-      setControlNotice();
-      return true;
-    }
-  } catch (error) {
-    if (revision === controlRevision) {
-      setControlNotice(error.message || "关联测试电脑失败。请从测试客户端重新发起授权。", true);
-    }
-  } finally {
-    controlBinding = false;
-  }
-  return false;
-}
-
-byId("open-local-control").addEventListener("click", event => {
-  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
-      || location.protocol !== "https:" || !ready) return;
-  if (controlAuthorizationPopup && !controlAuthorizationPopup.closed) {
-    event.preventDefault();
-    controlAuthorizationPopup.focus();
+byId("open-local-ssh").addEventListener("click", () => {
+  if (sshSharePopup && !sshSharePopup.closed) {
+    sshSharePopup.focus();
     return;
   }
-  if (controlBinding) return;
-  let popup;
   try {
-    popup = window.open(event.currentTarget.href, controlAuthorizationWindowName, "popup,width=520,height=640");
+    sshSharePopup = window.open(`${localSshOrigin}/?wall-e-ssh=1`, sshShareWindowName, "popup,width=520,height=640");
   } catch (_) {
+    sshSharePopup = null;
+  }
+  if (!sshSharePopup) notice("无法打开本机测试页面，请允许此站点打开弹窗。", true);
+});
+
+window.addEventListener("message", event => {
+  const popup = sshSharePopup;
+  if (!ready || !popup || event.source !== popup || event.origin !== localSshOrigin
+      || event.data?.type !== "orbbec-wall-e-ssh-info") return;
+  try {
+    const input = byId("question");
+    addAgentSshInfoToDraft(input, event.data.ssh);
+    sshSharePopup = null;
+    popup.close();
+    input.focus();
+    notice("SSH 信息已填入草稿，可编辑后发送。");
+  } catch (error) {
+    notice(error.message || "无法将 SSH 信息加入草稿。", true);
+  }
+});
+
+function selectFeedback(receipt) {
+  selectedFeedback = receipt;
+  const open = byId("open-feedback-picker");
+  open.textContent = receipt ? `已关联反馈 #${receipt.id}` : "关联反馈";
+  open.title = receipt?.title || "";
+  controls();
+}
+
+function setFeedbackNotice(message = "", error = false) {
+  const target = byId("receipt-notice");
+  target.textContent = message;
+  target.dataset.error = String(error);
+}
+
+function listFeedback() {
+  receiptOptions = wallEFeedbackReceipts.list(location.origin);
+  const select = byId("feedback-receipt");
+  const selectedIndex = receiptOptions.findIndex(row => row.id === selectedFeedback?.id && row.key === selectedFeedback?.key);
+  select.replaceChildren(new Option("不关联反馈", ""));
+  receiptOptions.forEach((entry, index) => {
+    select.add(new Option(entry.title ? `#${entry.id} · ${entry.title}` : `#${entry.id}`, String(index)));
+  });
+  select.value = selectedIndex >= 0 ? String(selectedIndex) : "";
+}
+
+byId("open-feedback-picker").addEventListener("click", () => {
+  listFeedback();
+  setFeedbackNotice();
+  byId("feedback-picker").showModal();
+});
+
+byId("feedback-receipt").addEventListener("change", event => {
+  const index = event.target.value;
+  selectFeedback(index === "" ? null : receiptOptions[Number(index)] || null);
+  setFeedbackNotice();
+});
+
+byId("feedback-picker-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = byId("feedback-progress-link");
+  const value = input.value.trim();
+  let receipt;
+  try {
+    const link = new URL(value);
+    if (link.origin === location.origin) {
+      const title = receiptOptions.find(row => row.href === link.href)?.title;
+      receipt = wallEFeedbackReceipts.remember(link.href, title);
+    }
+  } catch (_) {}
+  if (!receipt) {
+    setFeedbackNotice("请输入当前 WALL-E 服务的完整反馈回执链接。", true);
     return;
   }
-  if (popup) {
-    controlAuthorizationPopup = popup;
-    event.preventDefault();
-  }
+  input.value = "";
+  selectFeedback(receipt);
+  listFeedback();
+  setFeedbackNotice(`已关联反馈 #${receipt.id}。`);
 });
 
-window.addEventListener("message", async event => {
-  const popup = controlAuthorizationPopup;
-  const code = event.data?.code;
-  if (!ready || controlBinding || !popup || event.source !== popup || event.origin !== localControlOrigin
-      || event.data?.type !== "orbbec-wall-e-control-authorized" || typeof code !== "string" || !controlCodePattern.test(code)) return;
-  controlRevision += 1;
-  clearControlAction();
-  setControlDevice(null);
-  if (await bindControlDevice(code, controlRevision) && controlAuthorizationPopup === popup) {
-    controlAuthorizationPopup = null;
-    popup.close();
-  }
+byId("finish-feedback-picker").addEventListener("click", () => byId("feedback-picker").close());
+byId("feedback-picker").addEventListener("close", () => {
+  byId("feedback-progress-link").value = "";
 });
-
-async function refreshControlDevice() {
-  if (!ready || !controlDevice) return;
-  const revision = controlRevision;
-  try {
-    const { device } = await request(`${controlPath}/status`);
-    if (revision === controlRevision) {
-      setControlDevice(device);
-      if (!controlDevice) setControlNotice("测试电脑授权已停止。");
-    }
-  } catch (error) {
-    if (revision === controlRevision && [401, 403, 404].includes(error.status)) {
-      setControlDevice(null);
-      setControlNotice("无法确认测试电脑授权。请回到测试客户端检查授权状态。", true);
-    }
-  }
-}
-
-function clearControlAction() {
-  controlAction = null;
-  const container = byId("control-action");
-  container.hidden = true;
-  container.replaceChildren();
-}
-
-function setControlActionNotice(action, message, error = false) {
-  action.notice.textContent = message;
-  action.notice.dataset.error = String(error);
-  action.notice.hidden = false;
-}
-
-function updateControlButtons() {
-  if (!controlAction) return;
-  const action = controlAction;
-  const busy = !ready || changing || gatewayBusy || selectedId !== action.conversationId;
-  action.approve.disabled = busy || !controlDevice || action.settled;
-  action.dismiss.disabled = action.approve.disabled;
-  action.copy.disabled = busy;
-}
-
-function copyControlOutput(action, result, output) {
-  if (controlAction !== action || action.copy.disabled) return;
-  const input = byId("question");
-  const header = `请分析以下测试电脑操作结果（退出码 ${result.exit_code}${result.truncated ? "，输出已截断" : ""}）：\n`;
-  const prefix = input.value ? `${input.value}\n\n${header}` : header;
-  const available = input.maxLength - prefix.length;
-  const clip = "\n[输出已截断]";
-  if (available <= clip.length) {
-    notice("输入框空间不足，请缩短草稿后再放入输出。", true);
-  } else {
-    input.value = prefix + (output.length <= available ? output : output.slice(0, available - clip.length) + clip);
-    action.copy.hidden = true;
-    notice();
-    controls();
-  }
-  input.focus();
-}
-
-async function decideControlAction(action, approve) {
-  if (controlAction !== action || action.approve.disabled) return;
-  action.settled = true;
-  updateControlButtons();
-  setControlActionNotice(action, approve ? "已批准，正在执行…" : "正在拒绝操作…");
-  try {
-    const result = await request(`${controlPath}/${approve ? "approve" : "dismiss"}`, "POST", {
-      conversation_id: action.conversationId, proposal_id: action.id,
-    });
-    if (controlAction !== action) return;
-    if (approve) {
-      const output = typeof result.output === "string" ? result.output : "";
-      const follow = nearBottom();
-      setControlActionNotice(action, `退出码 ${result.exit_code}${result.truncated ? " · 输出已截断" : ""}`, result.exit_code !== 0);
-      action.output.textContent = output || "（无输出）";
-      action.output.hidden = false;
-      action.copy.hidden = !output;
-      action.copy.addEventListener("click", () => copyControlOutput(action, result, output));
-      if (follow) scrollDown();
-    } else {
-      setControlActionNotice(action, "已拒绝操作。");
-    }
-  } catch (error) {
-    if (controlAction === action) setControlActionNotice(action, error.message || "无法确认操作结果。", true);
-    refreshControlDevice();
-  }
-}
-
-function showControlProposal(proposal, conversationId) {
-  if (!controlDevice || conversationId !== selectedId || typeof proposal?.id !== "string"
-      || typeof proposal.label !== "string" || typeof proposal.device !== "string") return;
-  clearControlAction();
-  const card = byId("control-proposal").content.firstElementChild.cloneNode(true);
-  const element = name => card.querySelector(`[data-control-${name}]`);
-  element("device").textContent = proposal.device;
-  element("label").textContent = proposal.label;
-  const action = {
-    id: proposal.id, conversationId, settled: false,
-    approve: element("approve"), dismiss: element("dismiss"), notice: element("notice"),
-    copy: element("copy"), output: element("output"),
-  };
-  controlAction = action;
-  action.approve.addEventListener("click", () => decideControlAction(action, true));
-  action.dismiss.addEventListener("click", () => decideControlAction(action, false));
-  const container = byId("control-action");
-  container.replaceChildren(card);
-  container.hidden = false;
-  updateControlButtons();
-}
 
 function changeLease(db, token, release = false) {
   return new Promise((resolve, reject) => {
@@ -314,7 +199,6 @@ async function establishBrowserSession() {
 }
 
 function remember(id) {
-  if (selectedId !== id) clearControlAction();
   selectedId = id;
   try {
     sessionStorage.setItem(selectedKey, id);
@@ -330,7 +214,10 @@ function resetView(clearDraft = true) {
   showingCache = false;
   byId("transcript").replaceChildren();
   byId("welcome").hidden = false;
-  if (clearDraft) byId("question").value = "";
+  if (clearDraft) {
+    byId("question").value = "";
+    selectFeedback(null);
+  }
   byId("history-list").value = "";
   notice();
   controls();
@@ -428,7 +315,10 @@ async function listConversations() {
 
 async function openConversation(id, clearDraft = true) {
   const { conversation } = await request(conversationsPath + "/" + encodeURIComponent(id));
-  if (clearDraft) byId("question").value = "";
+  if (clearDraft) {
+    byId("question").value = "";
+    selectFeedback(null);
+  }
   showConversation(conversation);
 }
 
@@ -441,18 +331,7 @@ async function connectSession() {
   byId("retry").hidden = true;
   notice("正在连接 WALL-E…");
   try {
-    const session = await establishBrowserSession();
-    const restoringControl = !pendingControlCode && Boolean(session.ssh_control?.device);
-    controlRevision += 1;
-    clearControlAction();
-    if (pendingControlCode) {
-      const code = pendingControlCode;
-      pendingControlCode = undefined;
-      setControlDevice(null);
-      bindControlDevice(code, controlRevision);
-    } else {
-      setControlDevice(session.ssh_control?.device);
-    }
+    await establishBrowserSession();
     const list = await listConversations();
     let preferred;
     try {
@@ -462,14 +341,12 @@ async function connectSession() {
     if (item) await openConversation(item.id, false);
     else resetView(false);
     ready = true;
-    if (restoringControl) refreshControlDevice();
     byId("question").focus();
   } catch (error) {
     const message = error.status === 401
       ? "浏览器需要允许此网站保存 Cookie 才能继续对话。"
       : "暂时无法连接 WALL-E，请检查网络后重试。";
     notice(message, true);
-    if (pendingControlCode) setControlNotice("暂未关联测试电脑，连接恢复后可重试。", true);
     agentPet.setReplyState("failed");
     byId("retry").hidden = false;
   } finally {
@@ -480,13 +357,6 @@ async function connectSession() {
 }
 
 byId("retry").addEventListener("click", connectSession);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshControlDevice();
-});
-window.addEventListener("focus", () => {
-  if (controlAuthorizationPopup) refreshControlDevice();
-});
-
 byId("openAgent").addEventListener("click", event => {
   if (agentPet.acceptClick(event)) byId("question").focus();
 });
@@ -529,15 +399,17 @@ byId("composer").addEventListener("submit", async event => {
   event.preventDefault();
   const input = byId("question");
   const question = input.value.trim();
-  if (!ready || !question || changing || gatewayBusy) return;
+  const receipt = selectedFeedback;
+  if (!ready || (!question && !receipt) || changing || gatewayBusy) return;
+  const message = question || "请分析这条反馈并建议后续处理步骤。";
   changing = true;
   controls();
   clearTimeout(pollTimer);
-  clearControlAction();
   const previousCount = visibleRows;
   const draft = input.value;
   input.value = "";
-  const questionRow = addMessage("user", question).parentNode;
+  selectFeedback(null);
+  const questionRow = addMessage("user", message).parentNode;
   const reply = addMessage("assistant", "");
   const text = document.createTextNode("");
   reply.append(text);
@@ -549,21 +421,17 @@ byId("composer").addEventListener("submit", async event => {
       const { conversation } = await request(conversationsPath, "POST");
       remember(conversation.id);
     }
-    const id = selectedId;
-    const revision = controlRevision;
-    let proposal;
-    const truncated = await streamAgentReply({ conversation_id: id, question }, delta => {
+    const payload = { conversation_id: selectedId, question: message, device_control: false };
+    if (receipt) payload.feedback_receipt = { id: receipt.id, key: receipt.key };
+    const truncated = await streamAgentReply(payload, delta => {
       const follow = nearBottom();
       text.appendData(delta);
       if (follow) scrollDown();
-    }, action => {
-      proposal = action;
     });
     const follow = nearBottom();
     reply.classList.remove("preserve-space");
     reply.replaceChildren(feedbackReportPreview(text.data));
     visibleRows += 2;
-    if (proposal && revision === controlRevision) showControlProposal(proposal, id);
     if (follow) scrollDown();
     notice(truncated ? "回答达到长度上限，可以让助手继续。" : "");
     agentPet.setReplyState("review");
@@ -571,14 +439,20 @@ byId("composer").addEventListener("submit", async event => {
     questionRow.remove();
     reply.parentNode.remove();
     byId("welcome").hidden = previousCount > 0;
-    if (!input.value) input.value = draft;
+    if (!input.value) {
+      input.value = draft;
+      selectFeedback(receipt);
+    }
     await reportError(error);
     // A closed connection may still finish server-side. Reconcile before accepting another turn.
     if (selectedId && (error.mayHaveSaved || error.status === 409)) {
       try {
         const { conversation } = await request(conversationsPath + "/" + encodeURIComponent(selectedId));
         if (conversation.busy || conversation.messages.length > previousCount) {
-          if (!conversation.busy && input.value === draft) input.value = "";
+          if (!conversation.busy && input.value === draft) {
+            input.value = "";
+            selectFeedback(null);
+          }
           showConversation(conversation);
         }
       } catch (snapshotError) {
@@ -599,8 +473,9 @@ byId("composer").addEventListener("submit", async event => {
   }
 });
 
-if (pendingControlCode) setControlNotice("正在关联测试电脑…");
-else if (invalidControlFragment) setControlNotice("授权链接无效。请从测试客户端重新发起授权。", true);
+if (location.hash.startsWith("#wall-e-control=")) {
+  history.replaceState(null, "", location.pathname + location.search);
+}
 agentPet.configure(false);
 const petAsset = new Image();
 petAsset.addEventListener("load", () => {
