@@ -80,7 +80,7 @@
         </div>
       </section>
 
-      <section class="layout">
+      <section class="layout test-layout">
         <form id="runForm" class="panel controls workspace-form" data-workspace-panel="framework">
           <div class="panel-header controls-header">
             <h2>测试配置</h2>
@@ -91,8 +91,12 @@
 
           <section class="form-section" aria-label="测试策略">
             <div class="grid two test-grid">
-              <label class="grid-span-2">
-                <span>测试模式</span>
+              <div class="grid-span-2 test-mode-field">
+                <div class="test-mode-heading">
+                  <label for="mode">测试模式</label>
+                  <button type="button" class="ghost text-button is-hidden" id="showTransportTestHelp"
+                          aria-expanded="false" aria-controls="transportTestHelp">测试说明</button>
+                </div>
                 <select id="mode" name="mode">
                   <option value="functional">功能</option>
                   <option value="performance">性能</option>
@@ -101,7 +105,7 @@
                   <option value="stream_stall">卡流</option>
                   <option value="all">全部</option>
                 </select>
-              </label>
+              </div>
               <details class="form-section compact-section grid-span-2 inline-disclosure" id="frameworkEnvironment">
                 <summary class="section-title"><div>驱动环境</div><small class="config-summary" id="frameworkRosLabel">ROS 2</small><i aria-hidden="true">⌄</i></summary>
                 <div class="section-content grid two">
@@ -433,13 +437,11 @@
                   </label>
                 </div>
               </section>
-              <section class="advanced-group" id="singleCameraLaunchArguments" aria-labelledby="advancedLaunchTitle">
-                <h3 id="advancedLaunchTitle">Launch 参数</h3>
-                <p class="risk-banner multi-camera-launch-warning" role="note">
-                  <strong>多相机 Launch 提示：</strong>页面设置的日志级别和 Launch 参数不会生效，请直接在 Launch 文件中配置。
-                </p>
-                <label><span>额外 Launch 参数</span><textarea id="launchArgs" name="launch_args" rows="4" placeholder="enable_point_cloud=true&#10;enable_colored_point_cloud=true"></textarea></label>
-              </section>
+              <div class="advanced-group" id="singleCameraLaunchArguments" data-validation-field>
+                <label for="launchArgs">额外 Launch 参数</label>
+                <p class="risk-banner" id="singleCameraLaunchArgsNote">选填。填写所选 Launch 支持的启动参数，每行一个 <code>参数名=值</code>。例如 <code>ordered_pc=true</code> 可让已开启的点云保留图像的行列布局。点云开关可在「流配置」中设置。</p>
+                <textarea id="launchArgs" name="launch_args" rows="4" placeholder="enable_point_cloud=true&#10;ordered_pc=true" aria-describedby="singleCameraLaunchArgsNote"></textarea>
+              </div>
             </div>
           </details>
 
@@ -498,7 +500,49 @@
           </div>
         </form>
 
-        <section class="panel monitor">
+        <aside class="panel transport-help is-hidden" id="transportTestHelp" aria-labelledby="transportTestHelpTitle">
+          <header class="exit-code-dialog-header">
+            <h2 id="transportTestHelpTitle" tabindex="-1">传输延迟测试说明</h2>
+            <button type="button" class="exit-code-dialog-close" id="closeTransportTestHelp" aria-label="关闭测试说明">×</button>
+          </header>
+          <div class="grid transport-help-content">
+            <p>相机启动并预热后，工具按设定时长统计每路流的接收 FPS 和平均端到端时延。时延从帧时间戳算到订阅回调开始。</p>
+            <section>
+              <h3>驱动环境</h3>
+              <p>展开「驱动环境」，选择 ROS 2，确认「ROS Setup」和「Camera ROS Setup」指向要测试的 ROS 和相机驱动环境。</p>
+            </section>
+            <section>
+              <h3>单相机</h3>
+              <ol>
+                <li>在「相机配置」选择型号对应的 Launch。需要指定设备时，打开「相机参数」，填写序列号或 USB 端口。</li>
+                <li>在「流配置」开启要测的流，例如彩色、深度或点云。图像流可按需设置分辨率、FPS 和格式。</li>
+                <li>需要配置界面未提供的驱动选项时，在「高级设置 → 额外 Launch 参数」填写当前 Launch 支持的参数，每行一个 <code>参数名=值</code>。</li>
+              </ol>
+            </section>
+            <section>
+              <h3>多相机</h3>
+              <ol>
+                <li>在「相机配置」点「多相机」→「配置相机」，选择启动方式。
+                  <ul>
+                    <li><strong>逐台配置相机</strong>时，可共用一个 Launch，也可逐台指定。可点「发现设备」，按序列号或 USB 端口选定每台设备，按需设置图像规格。额外参数在各相机的「相机高级参数」中填写。</li>
+                    <li><strong>使用已有的多相机 Launch</strong>时，按 Launch 中实际配置的命名空间填写每台相机，并从已开启的流中勾选「必测流」。启动参数在「总 Launch 参数」中填写，使用该 Launch 声明的参数名。</li>
+                  </ul>
+                </li>
+                <li>至少配置两台相机，命名空间各不相同，每台至少勾选一路「必测流」。需要统一流配置时，在已配置的相机上点「同步流到其他相机」。最后点「保存配置」。</li>
+              </ol>
+            </section>
+            <section>
+              <h3>运行与对比</h3>
+              <ol>
+                <li>选择「接收方式」。「标准 ROS」可选跨进程或同进程 IPC，并设置 QoS。「GPU 测试」只测 GPU 发布，需驱动和 Launch 支持。NITROS 使用同进程 IPC，CUDA Buffer 跨进程共享 GPU 缓冲。</li>
+                <li>设定「采样时长」，按需在「高级设置」调整每路预热帧数，然后点「开始测试」。多相机结果按相机和流显示。</li>
+                <li>对比时，两种接收方式各测一次，尽量保持驱动、相机、流配置和采样时长一致。标准 ROS 可选 Best Effort，与 GPU 测试的 QoS 一致。测试通过后点「对比数据」。</li>
+              </ol>
+            </section>
+          </div>
+        </aside>
+
+        <section class="panel monitor" id="runMonitor">
           <div class="panel-header monitor-header">
             <div>
               <span class="panel-kicker">LIVE TELEMETRY</span>
@@ -821,6 +865,10 @@
           <legend>必测流</legend>
           <div class="camera-plan-stream-list" data-camera-streams></div>
           <div data-camera-profiles data-individual-camera></div>
+          <div class="camera-plan-toolbar camera-plan-stream-sync">
+            <button type="button" class="ghost text-button" data-sync-camera-streams>同步流到其他相机</button>
+            <span class="field-note" data-camera-stream-sync-status role="status"></span>
+          </div>
         </fieldset>
         <details class="grid-span-2">
           <summary>相机高级参数</summary>

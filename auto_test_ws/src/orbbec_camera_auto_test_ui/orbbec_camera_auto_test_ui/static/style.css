@@ -517,6 +517,11 @@ h3 {
   align-items: start;
 }
 
+.test-layout:has(> .transport-help:not(.is-hidden)) > .monitor {
+  position: static;
+  grid-column: 1 / -1;
+}
+
 .workspace-switch {
   display: inline-grid;
   grid-template-columns: repeat(2, minmax(150px, 1fr));
@@ -1394,6 +1399,18 @@ html:has(.agent-widget.is-chat-fullscreen) {
   align-items: end;
 }
 
+.test-mode-field {
+  display: grid;
+  gap: 6px;
+}
+
+.test-mode-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .inline-disclosure {
   box-shadow: none;
   background: transparent;
@@ -1721,6 +1738,7 @@ button.camera-mode-toggle[aria-pressed="true"] {
   line-height: 1.55;
 }
 
+.advanced-group > .risk-banner,
 .multi-camera-launch-warning {
   margin: 0;
 }
@@ -2632,6 +2650,46 @@ button.danger {
   padding: 20px;
 }
 
+.transport-help {
+  position: sticky;
+  top: 14px;
+  display: flex;
+  min-width: 0;
+  max-height: calc(100dvh - 28px);
+  flex-direction: column;
+  padding: 19px;
+}
+
+.transport-help > header {
+  flex-shrink: 0;
+}
+
+.transport-help-content {
+  min-height: 0;
+  max-width: 760px;
+  gap: 14px;
+  margin-top: 12px;
+  padding-inline-end: 4px;
+  overflow-y: auto;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.transport-help-content h3 {
+  margin-bottom: 3px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.transport-help-content :is(p, ol, ul) {
+  margin: 0;
+}
+
+.transport-help-content :is(ol, ul) {
+  padding-inline-start: 1.5em;
+}
+
 .exit-code-dialog.transport-comparison-dialog {
   width: min(1080px, calc(100vw - 32px));
 }
@@ -2986,10 +3044,29 @@ button.danger {
   width: min(860px, calc(100vw - 32px));
 }
 
+.camera-plan-dialog[open]:has(> .transport-help:not(.is-hidden)) {
+  display: grid;
+  width: min(1240px, calc(100vw - 32px));
+  grid-template: minmax(0, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
+  overflow: hidden;
+}
+
 .camera-plan-dialog form {
   display: flex;
+  min-width: 0;
+  min-height: 0;
   max-height: inherit;
   flex-direction: column;
+}
+
+.camera-plan-dialog > .transport-help {
+  position: static;
+  min-height: 0;
+  max-height: inherit;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  background: var(--section-bg);
+  box-shadow: none;
 }
 
 .camera-plan-content {
@@ -3030,6 +3107,18 @@ button.danger {
   margin: 0;
   padding: 0;
   accent-color: var(--primary);
+}
+
+.camera-plan-stream-sync {
+  margin-top: 8px;
+}
+
+.transport-camera-row:only-child .camera-plan-stream-sync {
+  display: none;
+}
+
+.camera-plan-stream-sync > span {
+  flex: 1 1 auto;
 }
 
 .camera-plan-profile {
@@ -4045,6 +4134,10 @@ button.ghost {
     grid-template-columns: 1fr;
   }
 
+  .test-layout:has(> .transport-help:not(.is-hidden)) {
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+  }
+
   .monitor {
     position: static;
     min-height: auto;
@@ -4057,6 +4150,25 @@ button.ghost {
 }
 
 @media (max-width: 760px) {
+  .test-layout:has(> .transport-help:not(.is-hidden)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .test-layout > .transport-help {
+    position: static;
+    grid-row: 1;
+    max-height: 45dvh;
+  }
+
+  .camera-plan-dialog[open]:has(> .transport-help:not(.is-hidden)) {
+    grid-template: minmax(0, 1fr) min(30dvh, 220px) / minmax(0, 1fr);
+  }
+
+  .camera-plan-dialog > .transport-help {
+    border-width: 1px 0 0;
+    padding: 12px;
+  }
+
   .shell {
     width: min(100vw - 24px, 1580px);
     padding-top: 14px;

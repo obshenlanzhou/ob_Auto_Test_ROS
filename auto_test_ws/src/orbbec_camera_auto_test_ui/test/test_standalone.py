@@ -888,7 +888,7 @@ def test_standalone_monitor_template_contains_only_compact_metrics():
     assert 'id="standaloneProgressStatus"' not in template
 
 
-def test_framework_and_standalone_warn_about_multi_camera_launch_configuration():
+def test_framework_launch_argument_help_and_standalone_multi_camera_warning():
     template = (
         PACKAGE_ROOT
         / "orbbec_camera_auto_test_ui"
@@ -903,7 +903,9 @@ def test_framework_and_standalone_warn_about_multi_camera_launch_configuration()
     ).read_text(encoding="utf-8")
 
     warning = "页面设置的日志级别和 Launch 参数不会生效，请直接在 Launch 文件中配置。"
-    assert warning in template
+    assert warning not in template
+    assert '<p class="risk-banner" id="singleCameraLaunchArgsNote">' in template
+    assert 'aria-describedby="singleCameraLaunchArgsNote"' in template
     assert warning in script
     assert "groups.advanced.fields.prepend(multiCameraLaunchWarning)" in script
 
@@ -1152,7 +1154,7 @@ def test_multi_value_fields_show_at_least_two_examples():
         / "templates"
         / "index.html"
     ).read_text(encoding="utf-8")
-    assert 'placeholder="enable_point_cloud=true&#10;enable_colored_point_cloud=true"' in template
+    assert 'placeholder="enable_point_cloud=true&#10;ordered_pc=true"' in template
     assert 'placeholder="/{camera}/color/image_raw&#10;/{camera}/depth/image_raw"' in template
 
 

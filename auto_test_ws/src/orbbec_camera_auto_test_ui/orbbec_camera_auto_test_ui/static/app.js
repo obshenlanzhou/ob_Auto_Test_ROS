@@ -1574,6 +1574,7 @@ function updateMonitorEmptyCopy() {
 
 function switchWorkspace(workspace, updateUrl = true) {
   state.workspace = workspace === "standalone" ? "standalone" : "framework";
+  if (state.workspace === "standalone") setTransportTestHelpOpen(false);
   $("frameworkWorkspaceButton").classList.toggle("active", state.workspace === "framework");
   $("standaloneWorkspaceButton").classList.toggle("active", state.workspace === "standalone");
   $("frameworkWorkspaceButton").setAttribute(
@@ -2385,6 +2386,33 @@ function formatCameraPlanArguments(values) {
   return Object.entries(values).map(([name, value]) => `${name}=${value}`).join("\n");
 }
 
+function syncTransportCameraStreams(source) {
+  const status = source.querySelector("[data-camera-stream-sync-status]");
+  const selected = new Set([...source.querySelectorAll("[data-stream]:checked")].map((input) => input.dataset.stream));
+  if (selected.size === 0) {
+    status.textContent = "请先勾选至少一路必测流";
+    return;
+  }
+  const aggregate = $("transportCameraLaunchMode").value === "aggregate";
+  const profiles = aggregate ? null : new Map([...source.querySelectorAll("[data-profile]")]
+    .map((input) => [input.dataset.profile, input.value]));
+  const targets = [...source.parentElement.children].filter((row) => row !== source);
+  for (const row of targets) {
+    for (const input of row.querySelectorAll("[data-stream]")) {
+      input.checked = selected.has(input.dataset.stream);
+      input.dispatchEvent(new Event("change"));
+    }
+    if (profiles) {
+      for (const input of row.querySelectorAll("[data-profile]")) {
+        input.value = profiles.get(input.dataset.profile) ?? "";
+      }
+    }
+    row.querySelector("[data-camera-stream-sync-status]").textContent = "";
+  }
+  const scope = aggregate ? "必测流" : "必测流与图像规格";
+  status.textContent = `已将${scope}同步到 ${targets.length} 台相机，保存后应用`;
+}
+
 function addTransportCameraRow(camera = {}) {
   const list = $("transportCameraRows");
   const row = $("transportCameraRowTemplate").content.firstElementChild.cloneNode(true);
@@ -2399,6 +2427,7 @@ function addTransportCameraRow(camera = {}) {
   name.addEventListener("input", () => { title.textContent = name.value || "相机"; });
   const remove = row.querySelector("[data-remove-camera]");
   remove.addEventListener("click", () => row.remove());
+  row.querySelector("[data-sync-camera-streams]").addEventListener("click", () => syncTransportCameraStreams(row));
   cameraPlanField(row, "launch").value = camera.launch === $("transportCameraSharedLaunch").value
     ? "" : camera.launch || "";
   const args = { ...camera.arguments };
@@ -2545,6 +2574,8 @@ async function openTransportCameraPlan() {
   $("cameraPlanDevicesStatus").textContent = "";
   $("transportCameraLaunches").replaceChildren(...[...$("launchFile").options].map(({ value }) => new Option(value, value)));
   showTransportCameraPlanError();
+  const help = $("transportTestHelp");
+  if (!help.classList.contains("is-hidden")) dialog.append(help);
   dialog.showModal();
   let config = state.transportCameraPlan;
   if (path && !config) {
@@ -2894,6 +2925,17 @@ function updateRosVersionControls({ fillBlank = false } = {}) {
   updateModeControls();
 }
 
+function setTransportTestHelpOpen(open) {
+  $("transportTestHelp").classList.toggle("is-hidden", !open);
+  $("showTransportTestHelp").setAttribute("aria-expanded", String(open));
+}
+
+function closeTransportTestHelp() {
+  setTransportTestHelpOpen(false);
+  const focus = $("transportCameraDialog").open ? $("transportCameraLaunchMode") : $("showTransportTestHelp");
+  focus.focus({ preventScroll: true });
+}
+
 function updateModeControls() {
   const mode = $("mode").value;
   const transport = mode === TRANSPORT_MODE;
@@ -2903,6 +2945,8 @@ function updateModeControls() {
   const needsRestart = mode === "restart";
   const needsStreamStall = mode === "stream_stall";
   const needsStreamTopics = needsRestart || needsStreamStall;
+  $("showTransportTestHelp").classList.toggle("is-hidden", !transport);
+  if (!transport) setTransportTestHelpOpen(false);
   $("transportReceiver").classList.toggle("is-hidden", !transport);
   $("transportReceiver").disabled = !transport;
   const cameraMode = $("toggleTransportCameraMode");
@@ -4787,6 +4831,17 @@ async function init() {
     loadLaunchFiles();
   });
   $("mode").addEventListener("change", changeFrameworkMode);
+  $("showTransportTestHelp").addEventListener("click", () => {
+    const open = $("transportTestHelp").classList.contains("is-hidden");
+    setTransportTestHelpOpen(open);
+    if (open) $("transportTestHelpTitle").focus();
+  });
+  $("closeTransportTestHelp").addEventListener("click", closeTransportTestHelp);
+  $("transportTestHelp").addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closeTransportTestHelp();
+  });
   $("duration").addEventListener("change", () => {
     const value = $("duration").value.trim();
     if ($("mode").value === TRANSPORT_MODE && DURATION_PATTERN.exec(value)?.[2]) {
@@ -4825,7 +4880,11 @@ async function init() {
     if ($("transportCameraPlanForm").dataset.busy === "saving") event.preventDefault();
   });
   $("transportCameraDialog").addEventListener("close", () => {
-    if (!$("transportCameraDialog").open) state.transportCameraDialogRequest?.abort();
+    const dialog = $("transportCameraDialog");
+    if (dialog.open) return;
+    state.transportCameraDialogRequest?.abort();
+    const help = $("transportTestHelp");
+    if (help.parentElement === dialog) $("runMonitor").before(help);
   });
   for (const button of $("transportCameraDialog").querySelectorAll("[data-close-camera-plan]")) {
     button.addEventListener("click", () => $("transportCameraDialog").close());
