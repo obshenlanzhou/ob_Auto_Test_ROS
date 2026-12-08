@@ -729,6 +729,7 @@
                 <p>可以询问相机、ROS 或测试报告，也可以关联反馈。</p>
               </div>
               <div class="agent-transcript" id="agentTranscript" role="log" aria-label="对话记录"></div>
+              <div id="agentPanelControlAction" hidden></div>
               <div class="agent-typing" id="agentTyping" role="status" hidden>
                 <span class="agent-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 正在分析
@@ -737,24 +738,33 @@
             <button type="button" class="agent-jump-latest" id="agentJumpLatest" hidden>↓ 查看最新</button>
           </div>
           <form id="agentForm" class="agent-form">
-            <div id="agentContext" class="agent-context" hidden>
-              <details id="agentContextPicker" class="agent-context-picker">
-                <summary id="agentContextSummary">
-                  <span class="agent-context-icon" aria-hidden="true">＋</span>
-                  <span id="agentContextLabel">关联反馈</span>
-                  <span class="agent-context-chevron" aria-hidden="true"></span>
-                </summary>
-                <div class="agent-context-controls">
-                  <div class="agent-feedback-picker">
-                    <select id="agentFeedback" aria-label="关联近期反馈" aria-describedby="agentFeedbackNote" disabled>
-                      <option value="">不关联反馈</option>
-                    </select>
-                    <button type="button" class="icon-button" id="refreshAgentFeedback" title="刷新反馈列表" aria-label="刷新反馈列表">↻</button>
+            <div class="agent-composer-tools">
+              <div id="agentContext" class="agent-context" hidden>
+                <details id="agentContextPicker" class="agent-context-picker">
+                  <summary id="agentContextSummary">
+                    <span class="agent-context-icon" aria-hidden="true">＋</span>
+                    <span id="agentContextLabel">关联反馈</span>
+                    <span class="agent-context-chevron" aria-hidden="true"></span>
+                  </summary>
+                  <div class="agent-context-controls">
+                    <div class="agent-feedback-picker">
+                      <select id="agentFeedback" aria-label="关联近期反馈" aria-describedby="agentFeedbackNote" disabled>
+                        <option value="">不关联反馈</option>
+                      </select>
+                      <button type="button" class="icon-button" id="refreshAgentFeedback" title="刷新反馈列表" aria-label="刷新反馈列表">↻</button>
+                    </div>
+                    <p class="field-note" id="agentFeedbackNote"></p>
                   </div>
-                  <p class="field-note" id="agentFeedbackNote"></p>
+                </details>
+                <button type="button" class="agent-context-clear" id="clearAgentFeedback" aria-label="移除关联反馈" hidden>×</button>
+              </div>
+              <div id="agentDeviceControl" class="agent-device-control" hidden>
+                <button type="button" class="agent-device-control-button" id="toggleAgentDeviceControl" disabled>授权本机控制</button>
+                <div class="agent-device-control-details">
+                  <span class="field-note" id="agentDeviceControlStatus" role="status"></span>
+                  <a id="openAgentDeviceControlChat" target="_blank" rel="noopener noreferrer" hidden>打开 WALL-E 授权对话</a>
                 </div>
-              </details>
-              <button type="button" class="agent-context-clear" id="clearAgentFeedback" aria-label="移除关联反馈" hidden>×</button>
+              </div>
             </div>
             <div class="agent-composer">
               <textarea id="agentQuestion" rows="2" maxlength="4000" aria-label="给测试助手发消息" placeholder="输入问题…" disabled></textarea>
@@ -767,11 +777,6 @@
           <img id="agentAvatar" data-src="/static/assets/agent-avatar.webp" alt="" draggable="false" hidden />
           <span id="agentPetSprite" class="agent-pet-sprite" aria-hidden="true" hidden></span>
         </button>
-        <div id="agentDeviceControl" class="agent-device-control" hidden>
-          <button type="button" class="device-info-button" id="toggleAgentDeviceControl" disabled>允许 WALL-E 控制本机</button>
-          <a id="openAgentDeviceControlChat" target="_blank" rel="noopener noreferrer" hidden>打开 WALL-E 授权对话</a>
-          <span class="field-note" id="agentDeviceControlStatus" role="status"></span>
-        </div>
         <section id="agentPetActions" class="panel agent-pet-actions" aria-label="动作预览" hidden>
           <button type="button" data-pet-action="idle">待机</button>
           <button type="button" data-pet-action="run-right">向右跑</button>
@@ -785,6 +790,24 @@
         </section>
       </aside>
     </main>
+
+    <template id="agentPanelControlProposal">
+      <section class="agent-message-answer agent-panel-control" aria-label="远程操作确认">
+        <strong>远程操作确认</strong>
+        <dl>
+          <dt>设备</dt><dd data-panel-control-device></dd>
+          <dt>操作</dt><dd data-panel-control-label></dd>
+        </dl>
+        <div class="agent-panel-control-decisions">
+          <button type="button" class="primary" data-panel-control-approve>批准执行</button>
+          <button type="button" data-panel-control-dismiss>拒绝</button>
+        </div>
+        <p class="field-note agent-status" data-panel-control-status role="status" tabindex="-1" hidden></p>
+        <pre class="agent-panel-control-output" data-panel-control-output tabindex="0" aria-label="操作输出" hidden></pre>
+        <button type="button" data-panel-control-copy hidden>将输出放入输入框</button>
+        <p class="field-note agent-status" data-panel-control-copy-status role="status" data-error="true" hidden></p>
+      </section>
+    </template>
 
     <dialog class="exit-code-dialog agent-device-control-dialog" id="agentDeviceControlDialog" aria-labelledby="agentDeviceControlTitle">
       <form id="agentDeviceControlForm" method="dialog" autocomplete="off">
@@ -1070,6 +1093,7 @@
     <script src="/static/agent-pet.js"></script>
     <script src="/static/markdown.js"></script>
     <script src="/static/agent-stream.js"></script>
+    <script src="/static/agent-panel-control.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

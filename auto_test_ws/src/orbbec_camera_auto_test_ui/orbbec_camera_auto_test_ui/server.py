@@ -44,6 +44,7 @@ from .agent_http import (
     agent_conversation_id as _agent_conversation_id, conversation_response,
     conversation_store as _conversation_store, send_agent_stream,
 )
+from .agent_portal_relay import PORTAL_API_PREFIX, configured_portal, serve_portal_request
 from .wall_e_config import model_configured
 from .wall_e_gateway import INSTALL_HINT, runtime_available
 from .device_info import DeviceQueryError, query_camera_devices
@@ -872,6 +873,8 @@ class UiHandler(BaseHTTPRequestHandler):
                 self._device_control(detect_address=path.endswith("/address"))
             elif path.startswith(f"{CONVERSATIONS_PATH}/"):
                 self._agent_conversations(_agent_conversation_id(path.removeprefix(f"{CONVERSATIONS_PATH}/")))
+            elif path.startswith(f"{PORTAL_API_PREFIX}/"):
+                serve_portal_request(self, path)
             elif match := re.fullmatch(rf"{INBOX_PATH}/([0-9]{{1,19}})/(diagnostics|summary\.md)", path):
                 self._download_feedback_diagnostics(int(match[1]), match[2])
             elif path in {CAPTURE_PATH, SSH_INFO_PATH, TASK_SUMMARY_PATH}:
@@ -917,6 +920,7 @@ class UiHandler(BaseHTTPRequestHandler):
                         "feedback_inbox_available": self._local_client() and default_database().is_file(),
                         "agent_available": agent_configured and not needs_runtime,
                         "agent_device_control_available": self._device_control_local(),
+                        "agent_portal_available": self._device_control_local() and configured_portal() is not None,
                         "agent_portal_url": customer_portal_url(),
                         "agent_setup_hint": INSTALL_HINT if needs_runtime else "",
                         "agent_pet_available": self._agent_pet() is not None,
@@ -979,6 +983,9 @@ class UiHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path in {ANALYZE_PATH, ANALYZE_STREAM_PATH}:
                 self._analyze_agent_request(stream=parsed.path == ANALYZE_STREAM_PATH)
+                return
+            if parsed.path.startswith(f"{PORTAL_API_PREFIX}/"):
+                serve_portal_request(self, parsed.path)
                 return
             if parsed.path == REMOTE_ISSUE_PATH:
                 if not self._feedback_local_client():
