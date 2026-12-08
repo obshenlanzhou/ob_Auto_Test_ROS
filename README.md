@@ -106,7 +106,7 @@ WALL-E 直接使用 nanobot 的原生 Agent Loop 来调用模型和工具。项�
 **由服务器管理员部署**
 
 1. 在服务器的仓库根目录运行 `./auto_test_ws/install_wall_e.sh`，将 `nanobot-ai==0.4.2` 安装到独立的 Python 虚拟环境。
-2. 在用户配置目录（默认 `~/.config/orbbec-auto-test/`）的 `agent.json` 中填写模型服务地址和凭据，已有配置或 `ANTHROPIC_*` 环境变量可继续使用。需要切换模型时，在同目录的 `nanobot.json` 中添加预设，再在聊天里输入 `/model`。[模型配置说明](docs/agent/nanobot-runtime.md#安装与模型) · [多模型示例](docs/agent/models.example.json)
+2. 在 `agent.json` 中填写模型服务地址和凭据。使用默认用户配置目录时，可以将文件放在 `~/.config/orbbec-auto-test/` 或仓库根目录。需要切换模型时，在用户配置目录的 `nanobot.json` 中添加预设，再在聊天里输入 `/model`。[模型配置说明](docs/agent/nanobot-runtime.md#安装与模型) · [多模型示例](docs/agent/models.example.json)
 3. 用 `./auto_test_ws/run_feedback_server.sh --host 0.0.0.0 --port 8765 --wall-e` 启动客户聊天和反馈服务。已有反馈服务时，在它的启动参数中加 `--wall-e` 并重启。
 4. 把同一个聊天地址发给客户即可。如果服务器地址或端口有变化，请更新客户测试页面的入口地址。[客户服务部署说明](docs/agent/nanobot-runtime.md#客户浏览器接入)
 

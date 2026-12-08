@@ -44,8 +44,11 @@ def _read_object(path: Path) -> dict:
 
 
 def legacy_model(config_dir: Path) -> tuple[str, str, str] | None:
+    path = config_dir / "agent.json"
+    if config_dir == Path.home() / ".config" / "orbbec-auto-test" and not path.exists():
+        path = CHECKOUT_ROOT / "agent.json"
     try:
-        values = _read_object(config_dir / "agent.json")
+        values = _read_object(path)
     except (OSError, ValueError, RecursionError):
         values = {}
     base = os.environ.get("ANTHROPIC_BASE_URL") or values.get("base_url")

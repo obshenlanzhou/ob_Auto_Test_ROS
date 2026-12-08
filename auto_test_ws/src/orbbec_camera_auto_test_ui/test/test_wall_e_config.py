@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orbbec_camera_auto_test_ui import wall_e_gateway
+from orbbec_camera_auto_test_ui import wall_e_config, wall_e_gateway
 from orbbec_camera_auto_test_ui.agent_conversations import ConversationStore, owner_key
 from orbbec_camera_auto_test_ui.orbbec_skill_mcp import DOCUMENTATION_TOOLS
 from orbbec_camera_auto_test_ui.wall_e_config import model_configured, provision_instance
@@ -89,6 +89,23 @@ def test_legacy_and_incomplete_native_settings(tmp_path, monkeypatch):
                   '{"agents":{"defaults":{"model":"${TEST_MISSING_WALL_E_MODEL}"}}}'):
         (tmp_path / "nanobot.json").write_text(value)
         assert not model_configured(tmp_path)
+
+
+def test_checkout_agent_config_falls_back_only_for_default_user_directory(tmp_path, monkeypatch):
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    monkeypatch.setattr(wall_e_config, "CHECKOUT_ROOT", tmp_path)
+    default_dir = Path.home() / ".config" / "orbbec-auto-test"
+    settings = {"base_url": "http://model.example", "auth_token": "checkout-key", "model": "test-model"}
+    (tmp_path / "agent.json").write_text(json.dumps(settings))
+
+    assert wall_e_config.legacy_model(default_dir) == ("http://model.example", "checkout-key", "test-model")
+    assert not model_configured(tmp_path / "isolated")
+
+    default_dir.mkdir(parents=True)
+    (default_dir / "agent.json").write_text(json.dumps({**settings, "auth_token": "user-key"}))
+    assert wall_e_config.legacy_model(default_dir) == ("http://model.example", "user-key", "test-model")
 
 
 def test_stateless_profile_disables_background_changes(native_profile, tmp_path):

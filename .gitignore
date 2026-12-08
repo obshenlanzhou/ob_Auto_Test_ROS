@@ -10,4 +10,5 @@ results/
 /auto_test_ws/log/
 /feedback.sqlite3
 /feedback.sqlite3-*
+/agent.json
 /.wall-e/

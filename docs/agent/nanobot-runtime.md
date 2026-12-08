@@ -29,7 +29,7 @@ Issue 工作台与 WALL-E 聊天共享模型配置和虚拟环境。反馈接收
 
 安装脚本为当前用户建立 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/nanobot-venv`。有 `uv` 时默认选择 Python 3.12，也可以向脚本传入 Python 3.11+ 解释器路径。已有独立环境可用 `ORBBEC_NANOBOT_PYTHON` 指定解释器。运行 Web UI 的用户需要能访问该环境。
 
-**单模型。** 已有的 `agent.json` 和 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL` 可以直接使用。首次配置时，在 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent.json` 中填写自己的 Anthropic 兼容服务地址、凭据和模型 ID，将文件权限设为 `600`。Web UI 进程的同名环境变量优先于文件。
+**单模型。** 在 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent.json` 中填写 Anthropic 兼容服务地址、凭据和模型 ID。使用默认用户目录 `~/.config/orbbec-auto-test/` 时，如果其中没有 `agent.json`，WALL-E 会读取仓库根目录的 `agent.json`。将文件权限设为 `600`。Web UI 进程的 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 和 `ANTHROPIC_MODEL` 环境变量优先于文件。
 
 ```json
 {
@@ -39,7 +39,7 @@ Issue 工作台与 WALL-E 聊天共享模型配置和虚拟环境。反馈接收
 }
 ```
 
-**多模型。** 将示例复制为同一配置目录下的 `nanobot.json`，保留需要的 Provider 和预设，为其中的环境变量提供值。此文件存在时优先于旧配置，服务端支持解析 `${变量名}`。默认模型由 `agents.defaults.modelPreset` 指定。在对话输入 `/model` 可列出预设，输入 `/model local` 可为当前对话选择示例中的第二个模型。需要故障回退时，可以将已有预设名加入 `agents.defaults.fallbackModels`。模型密钥只保存在服务端。[配置示例](models.example.json) · [上游模型配置](https://github.com/HKUDS/nanobot/blob/v0.4.2/docs/configuration.md)
+**多模型。** 将示例复制为用户配置目录下的 `nanobot.json`，保留需要的 Provider 和预设，为其中的环境变量提供值。此文件存在时优先于单模型配置，服务端支持解析 `${变量名}`。默认模型由 `agents.defaults.modelPreset` 指定。在对话输入 `/model` 可列出预设，输入 `/model local` 可为当前对话选择示例中的第二个模型。需要故障回退时，可以将已有预设名加入 `agents.defaults.fallbackModels`。模型密钥只保存在服务端。[配置示例](models.example.json) · [上游模型配置](https://github.com/HKUDS/nanobot/blob/v0.4.2/docs/configuration.md)
 
 ## 客户浏览器接入
 
