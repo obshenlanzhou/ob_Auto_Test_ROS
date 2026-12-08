@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ from .orbbec_skill_mcp import DOCUMENTATION_TOOLS
 
 SKILL_NAME = "orbbec-camera-use"
 DEFAULT_MODEL = "claude-sonnet-4-6"
+OWNER_PERMISSION_MODE = "approve_for_me"
 _ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 SOUL = """# WALL-E
@@ -180,6 +182,7 @@ def provision_instance(
 ) -> str:
     """Render the native gateway profile and return its private bridge token."""
     settings = _settings(config_dir)
+    local_owner = not (temporary or customer)
     home = instance_dir.resolve()
     home.mkdir(parents=True, mode=0o700, exist_ok=True)
     config_path = home / "config.json"
@@ -219,14 +222,16 @@ def provision_instance(
         if not isinstance(configured_servers, dict):
             raise ValueError("nanobot.json 中的 mcpServers 必须是 JSON 对象。")
         # Extra operator MCPs may access internal systems using the server's credentials.
-        servers = {} if temporary or customer else dict(configured_servers)
+        servers = dict(configured_servers) if local_owner else {}
         # Keep the repository-owned name bound to our allowlisted wrapper.
         servers.pop("orbbec-camera-docs", None)
         servers.update(_workspace(workspace, python))
         settings["tools"] = {
             "restrictToWorkspace": True, "file": {"enable": True},
-            "web": {"enable": False}, "exec": {"enable": False}, "cliApps": {"enable": False},
-            "my": {"enable": False}, "mcpServers": servers,
+            "exec": {"enable": True, "sandbox": "bwrap"}
+            if local_owner and sys.platform == "linux" else {"enable": False},
+            "web": {"enable": False}, "cliApps": {"enable": False}, "my": {"enable": False},
+            "mcpServers": servers,
         }
         _write_changed(config_path, (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode())
         return token

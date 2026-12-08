@@ -26,14 +26,19 @@ def main():
 
     configure_background_output_from_env()
     set_home_path(home)
+    from nanobot.agent import loop as agent_loop
     from nanobot.cli import gateway_runtime
     from nanobot.cli.runtime_config import _load_runtime_config
     from nanobot.execution.files import exclude_file_paths
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from orbbec_camera_auto_test_ui.wall_e_config import SKILL_NAME
+    from orbbec_camera_auto_test_ui.wall_e_approval import ReviewedSSHTool
+    from orbbec_camera_auto_test_ui.wall_e_config import OWNER_PERMISSION_MODE, SKILL_NAME
     from orbbec_camera_auto_test_ui.wall_e_gateway import _private_directory
-    from orbbec_camera_auto_test_ui.wall_e_tools import WallEToolRegistry, configure_tool_loading
+    from orbbec_camera_auto_test_ui.wall_e_sandbox import configure_shell_sandbox
+    from orbbec_camera_auto_test_ui.wall_e_tools import (
+        WallEToolRegistry, WallEWorkspaceResolver, configure_tool_loading,
+    )
 
     config = _load_runtime_config(str(home / "config.json"))
     socket_path = config.channels.websocket.get("unixSocketPath")
@@ -41,8 +46,13 @@ def main():
         raise ValueError("WALL-E requires a private Unix socket")
     _private_directory(Path(socket_path).parent)
     configure_tool_loading()
+    agent_loop.WorkspaceScopeResolver = WallEWorkspaceResolver
+    if config.tools.exec.enable:
+        configure_shell_sandbox()
     gateway_runtime.ToolRegistry = partial(
-        WallEToolRegistry, temporary=home.name == "temporary", mcp_servers=set(config.tools.mcp_servers),
+        WallEToolRegistry, temporary=home.name == "temporary", exec_enabled=config.tools.exec.enable,
+        mcp_servers=set(config.tools.mcp_servers),
+        reviewed_ssh=ReviewedSSHTool(config) if launch.get("permission_mode") == OWNER_PERMISSION_MODE else None,
     )
     workspace = config.workspace_path
     with exclude_file_paths(

@@ -270,7 +270,11 @@ def connect_chat(ws, chat_id, control):
 def stream_turn(ws, chat_id, content, *, control, legacy_context_sent=False):
     chat_id = connect_chat(ws, chat_id, control)
     turn = uuid4().hex
-    ws.send(encode({"type": "message", "webui": True, "chat_id": chat_id, "content": content, "turn_id": turn}))
+    # Resume conversations saved under a previous full-access profile in the current restricted workspace.
+    ws.send(encode({
+        "type": "message", "webui": True, "chat_id": chat_id, "content": content, "turn_id": turn,
+        "workspace_scope": {"access_mode": "restricted"},
+    }))
     answer = Answer(compact=content.lower() == "/compact")
     while True:
         event = receive(ws)

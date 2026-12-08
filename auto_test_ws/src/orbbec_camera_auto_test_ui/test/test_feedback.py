@@ -4,7 +4,9 @@ from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import threading
 
@@ -131,12 +133,17 @@ def test_agent_analyzes_local_feedback_with_nanobot(tmp_path, monkeypatch):
         monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
         status, body = request(ui, "GET", "/api/config")
         assert status == 200 and json.loads(body)["agent_available"] is True
+        assert json.loads(body)["agent_permission_mode"] == "approve_for_me"
         assert b"test-token" not in body
         headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json"}
         data = json.dumps({"feedback_id": receipt})
         assert request(ui, "POST", ANALYZE_PATH, body=data, headers={
             **headers, "Origin": "http://example.test",
         })[0] == 403
+        forwarded = {"X-Forwarded-For": "192.0.2.1"}
+        assert request(ui, "POST", ANALYZE_PATH, body=data, headers={**headers, **forwarded})[0] == 403
+        proxy_config = json.loads(request(ui, "GET", "/api/config", headers=forwarded)[1])
+        assert proxy_config["agent_available"] is False and proxy_config["agent_permission_mode"] is None
         assert request(ui, "POST", ANALYZE_PATH, body="{}", headers=headers)[0] == 400
         invalid_history = json.dumps({"question": "测试", "history": [None]})
         assert request(ui, "POST", ANALYZE_PATH, body=invalid_history, headers=headers)[0] == 400
@@ -216,20 +223,39 @@ class AnthropicGateway(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-def test_nanobot_gateway_streams_and_runs_the_camera_mcp(nanobot_runtime, monkeypatch):
+def test_nanobot_gateway_runs_sandboxed_tools_and_reviews_ssh(nanobot_runtime, monkeypatch):
+    if sys.platform != "linux":
+        pytest.skip("Local shell sandbox requires Linux")
+    if not shutil.which("bwrap"):
+        pytest.skip("Install Bubblewrap to exercise the local shell sandbox")
+    if subprocess.run(["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--ro-bind", "/", "/", "/bin/true"],
+                      capture_output=True, timeout=10).returncode:
+        pytest.skip("Linux user namespaces are not available for this test")
     release = threading.Event()
     requests = []
+    reviews = []
     tool_name = None
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/test-ssh-agent.sock")
 
     class Gateway(AnthropicGateway):
         def do_POST(self):
             nonlocal tool_name
             payload = self.read_request()
-            requests.append(payload)
-            # A real native loop and stdio MCP server run against this scripted model.
-            if len(requests) == 1:
+            if not payload.get("tools") and "独立权限审查员" in json.dumps(payload.get("system"), ensure_ascii=False):
+                reviews.append(payload)
+                self.send_message([{"type": "text", "text": "DENY"}], "end_turn")
+                return
+            if payload.get("tools"):
+                requests.append(payload)
+            # The scripted model calls the actual MCP and local shell tools.
+            if payload.get("tools") and len(requests) == 1:
                 tool_name = next(t["name"] for t in payload["tools"] if t["name"].endswith("list_manuals"))
-                blocks = [{"type": "tool_use", "id": "toolu_manuals", "name": tool_name, "input": {"limit": 1}}]
+                blocks = [
+                    {"type": "tool_use", "id": "toolu_manuals", "name": tool_name, "input": {"limit": 1}},
+                    {"type": "tool_use", "id": "toolu_shell", "name": "exec", "input": {"command": "uname -s"}},
+                    {"type": "tool_use", "id": "toolu_ssh", "name": "reviewed_ssh",
+                     "input": {"target": "camera-bench.test", "action": "hostname"}},
+                ]
                 reason = "tool_use"
             else:
                 blocks = [{"type": "text", "text": "相机手册已找到。"}]
@@ -241,17 +267,17 @@ def test_nanobot_gateway_streams_and_runs_the_camera_mcp(nanobot_runtime, monkey
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             self.event("message_start", message=self.message([], None))
-            block = blocks[0]
-            if block["type"] == "tool_use":
-                self.event("content_block_start", index=0, content_block={**block, "input": {}})
-                self.event("content_block_delta", index=0, delta={"type": "input_json_delta",
-                                                                   "partial_json": json.dumps(block["input"])})
-            else:
-                self.event("content_block_start", index=0, content_block={"type": "text", "text": ""})
-                self.event("content_block_delta", index=0, delta={"type": "text_delta", "text": "相机手册"})
-                assert release.wait(12)
-                self.event("content_block_delta", index=0, delta={"type": "text_delta", "text": "已找到。"})
-            self.event("content_block_stop", index=0)
+            for index, block in enumerate(blocks):
+                if block["type"] == "tool_use":
+                    self.event("content_block_start", index=index, content_block={**block, "input": {}})
+                    self.event("content_block_delta", index=index, delta={"type": "input_json_delta",
+                                                                          "partial_json": json.dumps(block["input"])})
+                else:
+                    self.event("content_block_start", index=index, content_block={"type": "text", "text": ""})
+                    self.event("content_block_delta", index=index, delta={"type": "text_delta", "text": "相机手册"})
+                    assert release.wait(12)
+                    self.event("content_block_delta", index=index, delta={"type": "text_delta", "text": "已找到。"})
+                self.event("content_block_stop", index=index)
             self.event("message_delta", delta={"stop_reason": reason, "stop_sequence": None}, usage={"output_tokens": 6})
             self.event("message_stop")
 
@@ -261,7 +287,8 @@ def test_nanobot_gateway_streams_and_runs_the_camera_mcp(nanobot_runtime, monkey
         key = owner_key(cookie.split("=", 1)[1])
         nanobot_runtime.append(key)
         headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json", "Cookie": cookie}
-        data = json.dumps({"question": "/orbbec-camera-use 请列出一份相机手册", "conversation_id": chat_id})
+        data = json.dumps({"question": "/orbbec-camera-use 请列出一份相机手册，并通过 SSH 查询 camera-bench.test 的主机名",
+                           "conversation_id": chat_id})
         try:
             with closing(HTTPConnection("127.0.0.1", ui, timeout=60)) as connection:
                 connection.request("POST", ANALYZE_STREAM_PATH, data, headers)
@@ -279,24 +306,44 @@ def test_nanobot_gateway_streams_and_runs_the_camera_mcp(nanobot_runtime, monkey
         finally:
             release.set()
         tools = [t["name"] for t in requests[0]["tools"]]
-        assert tool_name in tools and "exec" not in tools
+        assert {tool_name, "exec", "reviewed_ssh"} <= set(tools)
         assert "WALL-E" in json.dumps(requests[0]["system"])
         results = [block for message in requests[1]["messages"] if isinstance(message["content"], list)
                    for block in message["content"] if block["type"] == "tool_result"]
         assert any("source_url" in json.dumps(block) for block in results)
+        assert any("Linux" in json.dumps(block) and "Exit code: 0" in json.dumps(block) for block in results)
+        assert any("自动审查未批准" in json.dumps(block, ensure_ascii=False) for block in results)
+        assert len(reviews) == 1 and "camera-bench.test" in json.dumps(reviews[0]["messages"])
         status, body = request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}", headers=headers, timeout=15)
         assert status == 200
         assert json.loads(body)["conversation"]["messages"][-1]["content"] == "相机手册已找到。"
         assert "gateway_offline" not in json.loads(body)["conversation"]
         assert request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}")[0] == 404
-        # A new UI process and restarted gateway should resume the same native conversation.
-        stop_gateway(agent.agent_config_dir(), agent.agent_data_dir(), key)
+        # Simulate the previous launcher and a saved conversation with full access.
+        home = instance_home(agent.agent_data_dir(), key)
+        workspace_id = (home / "workspace/.nanobot/workspace-id").read_text().strip()
+        sessions_db = home / "sessions" / workspace_id / "sessions.sqlite3"
+        session_key = f"websocket:{chat_id}"
+        with closing(sqlite3.connect(sessions_db)) as database, database:
+            database.execute("UPDATE sessions SET metadata = json_set(metadata, '$.workspace_scope.access_mode', 'full'), "
+                             "revision = revision + 1 WHERE key = ?", (session_key,))
+        launcher_path = home / "launcher.json"
+        launch = json.loads(launcher_path.read_text())
+        assert launch.pop("permission_mode") == "approve_for_me"
+        launch["local_shell"] = True
+        launcher_path.write_text(json.dumps(launch))
         server._conversation_store.cache_clear()
         follow = json.dumps({"question": "刚才是哪本手册？", "conversation_id": chat_id})
         status, body = request(ui, "POST", ANALYZE_PATH, body=follow, headers=headers, timeout=60)
         assert status == 200 and json.loads(body)["answer"] == "相机手册已找到。"
         assert any("source_url" in json.dumps(m) for m in requests[-1]["messages"])
-        assert instance_home(agent.agent_data_dir(), key).is_dir()
+        with closing(sqlite3.connect(sessions_db)) as database:
+            access_mode, = database.execute("SELECT json_extract(metadata, '$.workspace_scope.access_mode') "
+                                            "FROM sessions WHERE key = ?", (session_key,)).fetchone()
+        assert access_mode == "restricted"
+        launch = json.loads(launcher_path.read_text())
+        assert launch["permission_mode"] == "approve_for_me"
+        assert launch["env"]["SSH_AUTH_SOCK"] == "/tmp/test-ssh-agent.sock"
 
 
 def test_agent_stream_reports_worker_interruptions_and_releases_lock(tmp_path, monkeypatch):

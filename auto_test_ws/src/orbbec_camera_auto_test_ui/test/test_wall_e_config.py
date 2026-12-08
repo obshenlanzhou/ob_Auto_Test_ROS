@@ -53,7 +53,8 @@ def test_native_profile_precedence_and_private_owner_state(native_profile, tmp_p
     assert ws["unixSocketPath"] == str(socket) and ws["allowFrom"] == ["wall-e"]
     assert profile["providers"]["custom"]["apiKey"] == "test-only" and "anthropic" not in profile["providers"]
     assert stat.S_IMODE(profile_path.stat().st_mode) == 0o600
-    assert not profile["tools"]["exec"]["enable"]
+    expected_exec = {"enable": True, "sandbox": "bwrap"} if sys.platform == "linux" else {"enable": False}
+    assert profile["tools"]["exec"] == expected_exec
     assert profile["tools"]["restrictToWorkspace"]
     assert set(profile["tools"]["mcpServers"]) == {"trusted", "orbbec-camera-docs"}
     workspace = Path(profile["agents"]["defaults"]["workspace"])
@@ -114,6 +115,8 @@ def test_stateless_profile_disables_background_changes(native_profile, tmp_path)
     config = load(home / "config.json")
     assert config["agents"]["defaults"]["dream"] == {"enabled": False}
     assert config["gateway"]["heartbeat"] == {"enabled": False}
+    assert not config["tools"]["exec"]["enable"]
+    assert config["tools"]["restrictToWorkspace"]
     assert set(config["tools"]["mcpServers"]) == {"orbbec-camera-docs"}
 
 
@@ -143,6 +146,8 @@ def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile
     assert config["agents"]["defaults"]["workspace"] == str(home / "workspace")
     assert config["agents"]["defaults"]["dream"] == {"modelOverride": "large"}
     assert config["gateway"]["heartbeat"] == {"intervalS": 3600}
+    assert not config["tools"]["exec"]["enable"]
+    assert config["tools"]["restrictToWorkspace"]
     assert set(config["tools"]["mcpServers"]) == {"orbbec-camera-docs"}
 
 
@@ -250,6 +255,7 @@ import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
+from nanobot.agent import loop as agent_loop
 from nanobot.agent.memory import MemoryStore
 from nanobot.agent.skill_metadata import BUILTIN_SKILLS_DIR
 from nanobot.agent.skills import SkillsLoader
@@ -265,6 +271,10 @@ def inspect(config, **kwargs):
     assert not any(k.upper().startswith("NANOBOT_") for k in os.environ)
     assert set(config.channels.model_extra) == {"websocket"}
     workspace = config.workspace_path
+    scopes = agent_loop.WorkspaceScopeResolver(workspace, config.tools.restrict_to_workspace)
+    stale_session = {"workspace_scope": {"project_path": str(home.parent), "access_mode": "full"}}
+    scope = scopes.for_turn(channel="websocket", message_metadata={}, session_metadata=stale_session)
+    assert scope.restrict_to_workspace and scope.project_path == workspace
     files = WorkspaceFiles(workspace=workspace, allowed_dir=workspace, restrict_to_workspace=True,
                            builtin_skills=BUILTIN_SKILLS_DIR, plugin_skill_roots=lambda *_: ())
     for subdir in (".git", ".nanobot", "cron", "triggers", "plugins", "skills/orbbec-camera-use"):

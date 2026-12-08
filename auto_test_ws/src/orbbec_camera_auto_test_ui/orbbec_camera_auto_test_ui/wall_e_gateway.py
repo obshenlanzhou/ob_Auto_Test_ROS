@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .agent_conversations import CUSTOMER_OWNER_PREFIX
 from .feedback import FeedbackError
-from .wall_e_config import provision_instance
+from .wall_e_config import OWNER_PERMISSION_MODE, provision_instance
 
 
 INSTALL_HINT = "请在测试工具服务端运行 auto_test_ws/install_wall_e.sh 安装 WALL-E 的 nanobot 运行环境。"
@@ -118,7 +118,7 @@ def gateway_endpoint(config_dir: Path, data_dir: Path, owner_key: str) -> tuple[
     return None
 
 
-def _metadata(home: Path, python: Path) -> None:
+def _metadata(home: Path, python: Path, *, local_owner: bool) -> None:
     # The unit's %f is the instance home, including for a non-default ROS/data setup.
     launcher = home / "launch.py"
     if not launcher.is_symlink() or launcher.readlink() != ENTRY:
@@ -126,10 +126,13 @@ def _metadata(home: Path, python: Path) -> None:
             link = Path(temporary) / "launch.py"
             link.symlink_to(ENTRY)
             os.replace(link, launcher)
-    settings = {"python": str(python), "env": {
-        key: os.environ[key] for key in ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE")
-        if os.environ.get(key)
-    }}
+    env_keys = ["SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE"]
+    if local_owner:
+        env_keys.append("SSH_AUTH_SOCK")
+    settings = {
+        "python": str(python), "permission_mode": OWNER_PERMISSION_MODE if local_owner else "restricted",
+        "env": {key: os.environ[key] for key in env_keys if os.environ.get(key)},
+    }
     path = home / "launcher.json"
     content = json.dumps(settings, ensure_ascii=False)
     if path.exists() and path.read_text(encoding="utf-8") == content:
@@ -178,6 +181,24 @@ def _launch(python: Path, home: Path, unit: str | None, *, temporary: bool):
     return process
 
 
+def _owner_permission_mode_loaded(home: Path) -> bool:
+    try:
+        launch = json.loads((home / "launcher.json").read_text(encoding="utf-8"))
+        return launch["permission_mode"] == OWNER_PERMISSION_MODE
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+
+
+def _stop(python: Path, home: Path, path: Path, unit: str | None, *, disable: bool = False) -> None:
+    if unit:
+        action = ["disable", "--now"] if disable else ["stop"]
+        subprocess.run(["systemctl", "--user", *action, unit], check=True, timeout=30, capture_output=True)
+    # A gateway launched before the user installed the unit may be detached.
+    if unit is None or _listening(path):
+        subprocess.run([str(python), "-I", "-m", "nanobot", "--home", str(home), "gateway", "stop"],
+                       check=True, timeout=35, capture_output=True)
+
+
 def ensure_gateway(config_dir: Path, data_dir: Path, owner_key: str) -> tuple[Path, str]:
     """Provision once per owner and wait until the native Unix listener accepts requests."""
     if not runtime_available(config_dir):
@@ -190,15 +211,22 @@ def ensure_gateway(config_dir: Path, data_dir: Path, owner_key: str) -> tuple[Pa
         _private_directory(path.parent)
         with _instance_lock(home):
             temporary = owner_key == "temporary"
+            customer = owner_key.startswith(CUSTOMER_OWNER_PREFIX)
+            local_owner = not (temporary or customer)
             try:
                 token = provision_instance(config_dir, home, path, python, temporary=temporary,
-                                           customer=owner_key.startswith(CUSTOMER_OWNER_PREFIX))
+                                           customer=customer)
             except (KeyError, TypeError, ValueError) as exc:
                 raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "WALL-E 模型或 Gateway 配置无效，请检查配置。") from exc
-            if _listening(path):
+            listening = _listening(path)
+            if listening and (not local_owner or _owner_permission_mode_loaded(home)):
                 return path, token
-            _metadata(home, python)
             unit = _systemd_unit(home, config_dir)
+            if listening:
+                # The native tool registry is fixed at startup. Existing local
+                # instances need one restart when upgraded from the old profile.
+                _stop(python, home, path, unit)
+            _metadata(home, python, local_owner=local_owner)
             process = _launch(python, home, unit, temporary=temporary)
             deadline = time.monotonic() + START_TIMEOUT
             while time.monotonic() < deadline:
@@ -218,10 +246,4 @@ def stop_gateway(config_dir: Path, data_dir: Path, owner_key: str) -> None:
         return
     with _instance_lock(home):
         unit = _systemd_unit(home, config_dir)
-        if unit:
-            subprocess.run(["systemctl", "--user", "disable", "--now", unit], check=True, timeout=30,
-                           capture_output=True)
-        # A gateway launched before the user installed the unit may be detached.
-        if unit is None or _listening(_socket_path(home)):
-            subprocess.run([str(runtime_python(config_dir)), "-I", "-m", "nanobot", "--home", str(home),
-                            "gateway", "stop"], check=True, timeout=35, capture_output=True)
+        _stop(runtime_python(config_dir), home, _socket_path(home), unit, disable=True)

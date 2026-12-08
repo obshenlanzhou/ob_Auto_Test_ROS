@@ -4096,6 +4096,7 @@ function updateAgentControls(config) {
   agentApiPath = agentHosted ? `${agentPortalUrl.origin}${AGENT_PANEL_PATH}` : AGENT_API_PATH;
   agentConversationStorageKey = agentHosted
     ? `${AGENT_CONVERSATION_STORAGE_KEY}:panel:${agentPortalUrl.origin}` : AGENT_CONVERSATION_STORAGE_KEY;
+  $("agentPermissionMode").hidden = !config.agent_available || config.agent_permission_mode !== "approve_for_me";
   agentPet.configure(config.agent_pet_available);
   updateAgentConversationControls();
   setAgentStatus(agentAvailable ? "" : config.agent_setup_hint || "请在已配置测试助手的电脑上打开本机页面。");

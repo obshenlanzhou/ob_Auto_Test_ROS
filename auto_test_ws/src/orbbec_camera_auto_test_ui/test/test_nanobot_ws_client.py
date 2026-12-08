@@ -124,6 +124,7 @@ def test_correlated_stream_segments_are_emitted_once(capsys):
     client.stream_turn(ws, None, "运行检查", control=False, legacy_context_sent=True)
     assert ws.sent[0]["type"] == "new_temporary_chat"
     assert ws.sent[1]["chat_id"] == "temp-123" and ws.sent[1]["webui"]
+    assert ws.sent[1]["workspace_scope"] == {"access_mode": "restricted"}
     events = records(capsys)
     assert "".join(item["text"] for item in events[:-1]) == "检查结果\n\n通过"
     assert events[-1] == {"type": "done", "truncated": False, "legacy_context_sent": True}
@@ -133,6 +134,7 @@ def test_control_can_return_side_channel_reply_and_busy_turn_cannot_take_new_inp
     ws = Socket([{"event": "message", "text": "model-name", "side_channel": True}], busy=True)
     client.stream_turn(ws, "stable", "/model", control=True)
     assert ws.sent[0] == {"type": "attach", "chat_id": "stable"}
+    assert ws.sent[1]["workspace_scope"] == {"access_mode": "restricted"}
     assert records(capsys) == [{"type": "delta", "text": "model-name"}, {"type": "done", "truncated": False}]
     ws = Socket([], busy=True)
     with pytest.raises(client.GatewayError) as error:
