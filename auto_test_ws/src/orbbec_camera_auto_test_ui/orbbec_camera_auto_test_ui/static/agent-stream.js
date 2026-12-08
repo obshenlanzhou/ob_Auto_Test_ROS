@@ -2,12 +2,13 @@
 
 const AGENT_STREAM_LIMIT = 2 * 1024 * 1024;
 
-async function streamAgentReply(request, receiveText, receiveProposal, path = "/api/agent/analyze/stream") {
+async function streamAgentReply(request, receiveText, receiveProposal, path = "/api/agent/analyze/stream", options = {}) {
   const interrupted = Object.assign(new Error("回复连接中断，请重新发送。"), { mayHaveSaved: true });
   const invalidResponse = "收到的回复格式无效，请重新发送。";
   const response = await fetch(path, {
+    ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", "Accept": "application/x-ndjson" },
+    headers: { ...options.headers, "Content-Type": "application/json", "Accept": "application/x-ndjson" },
     body: JSON.stringify(request),
   }).catch(() => {
     throw interrupted;

@@ -15,7 +15,7 @@ from ipaddress import ip_address
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, urlsplit
 
-from .customer_portal import serve_customer_request
+from .customer_portal import PANEL_PATH, serve_customer_request
 from .issue_http import PROGRESS_PATH, TRACKING_HEADER, bind_receipt, serve_issue_request, tracking_key
 from .issue_store import init_issue_schema
 from .feedback import (
@@ -153,6 +153,7 @@ class FeedbackHandler(BaseHTTPRequestHandler):
         self.database = database
         self.wall_e = wall_e
         self.remote_control = remote_control
+        self.panel_cors_origin = ""
         super().__init__(*args)
 
     def log_request(self, code="-", size="-") -> None:
@@ -184,6 +185,13 @@ class FeedbackHandler(BaseHTTPRequestHandler):
         self.send_body(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                        "application/json; charset=utf-8", cookie=cookie)
 
+    def end_headers(self) -> None:
+        if self.panel_cors_origin:
+            self.send_header("Access-Control-Allow-Origin", self.panel_cors_origin)
+            self.send_header("Vary", "Origin")
+            self.panel_cors_origin = ""
+        super().end_headers()
+
     def _served_customer_route(self, path: str) -> bool:
         if not self.wall_e:
             return False
@@ -208,6 +216,12 @@ class FeedbackHandler(BaseHTTPRequestHandler):
             self.send_body(HTTPStatus.OK, (PACKAGE_DIR / relative_path).read_bytes(), content_type)
         else:
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "未找到此页面。"})
+
+    def do_OPTIONS(self) -> None:
+        path = urlsplit(self.path).path
+        if path.startswith(PANEL_PATH + "/") and self._served_customer_route(path):
+            return
+        self.send_json(HTTPStatus.NOT_FOUND, {"error": "未找到此接口。"})
 
     def do_POST(self) -> None:
         path = urlsplit(self.path).path

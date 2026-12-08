@@ -4150,7 +4150,8 @@ async function syncAgentDeviceControl(payload) {
 }
 
 const AGENT_API_PATH = "/api/agent";
-const AGENT_PORTAL_PATH = `${AGENT_API_PATH}/portal`;
+const AGENT_PANEL_PATH = `${AGENT_API_PATH}/panel`;
+const AGENT_PANEL_TOKEN_PATTERN = /^p1\.[0-9a-f]{64}\.[0-9]{1,12}\.[0-9a-f]{64}$/;
 const AGENT_CONVERSATION_STORAGE_KEY = "orbbec-agent-conversation";
 const AGENT_REPLY_POLL_INTERVAL = 1800;
 const AGENT_REPLY_POLL_LIMIT = 4 * 60 * 1000;
@@ -4160,9 +4161,11 @@ let agentPet;
 let agentPanelControl;
 let agentAvailable = false;
 let agentHosted = false;
+let agentPortalUrl = null;
 let agentApiPath = AGENT_API_PATH;
 let agentConversationStorageKey = AGENT_CONVERSATION_STORAGE_KEY;
 let agentPortalSession;
+let agentPortalToken = "";
 let agentConversationId = "";
 let agentConversationsReady = false;
 let agentLoadingConversation = false;
@@ -4226,23 +4229,39 @@ function setAgentFullscreen(fullscreen) {
   if (!panel.contains(document.activeElement)) toggle.focus({ preventScroll: true });
 }
 
+function agentLoopbackHost(host) {
+  return host === "localhost" || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
+}
+
+function configuredAgentPortal(value) {
+  try {
+    const url = new URL(value);
+    if (["http:", "https:"].includes(url.protocol) && url.pathname === "/wall-e"
+        && !url.username && !url.password && !url.search && !url.hash) return url;
+  } catch (_) {}
+  return null;
+}
+
+function appendAgentPortalLink() {
+  const link = document.createElement("a");
+  link.href = agentPortalUrl.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "打开 WALL-E 网页";
+  $("agentStatus").append(" ", link);
+}
+
 function updateAgentControls(config) {
-  agentHosted = !config.agent_available && Boolean(config.agent_portal_available);
+  agentPortalUrl = configuredAgentPortal(config.agent_portal_url);
+  agentHosted = !config.agent_available && agentPortalUrl !== null && agentLoopbackHost(location.hostname);
   agentAvailable = config.agent_available || agentHosted;
-  agentApiPath = agentHosted ? AGENT_PORTAL_PATH : AGENT_API_PATH;
+  agentApiPath = agentHosted ? `${agentPortalUrl.origin}${AGENT_PANEL_PATH}` : AGENT_API_PATH;
   agentConversationStorageKey = agentHosted
-    ? `${AGENT_CONVERSATION_STORAGE_KEY}:${config.agent_portal_url}` : AGENT_CONVERSATION_STORAGE_KEY;
+    ? `${AGENT_CONVERSATION_STORAGE_KEY}:panel:${agentPortalUrl.origin}` : AGENT_CONVERSATION_STORAGE_KEY;
   agentPet.configure(config.agent_pet_available);
   updateAgentConversationControls();
   setAgentStatus(agentAvailable ? "" : config.agent_setup_hint || "请在已配置测试助手的电脑上打开本机页面。");
-  if (!agentAvailable && config.agent_portal_url) {
-    const link = document.createElement("a");
-    link.href = config.agent_portal_url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "打开 WALL-E 网页";
-    $("agentStatus").append(" ", link);
-  }
+  if (!agentAvailable && agentPortalUrl) appendAgentPortalLink();
   $("agentContext").hidden = !config.agent_available || !config.feedback_inbox_available;
   if (!$("agentPanel").hidden) {
     if (!$("agentContext").hidden) loadAgentFeedback();
@@ -4384,8 +4403,19 @@ function checkAgentPortalError(error) {
   }
 }
 
+function agentRequestOptions(options = {}) {
+  if (!agentHosted) return options;
+  const headers = { "Content-Type": "application/json", ...options.headers };
+  if (agentPortalToken) headers.Authorization = `Bearer ${agentPortalToken}`;
+  const request = { ...options, credentials: "omit", redirect: "error", headers };
+  if (agentPortalUrl.protocol === "http:") {
+    request.targetAddressSpace = agentLoopbackHost(agentPortalUrl.hostname) ? "loopback" : "local";
+  }
+  return request;
+}
+
 function agentApi(path, options) {
-  return api(`${agentApiPath}${path}`, options).catch(error => {
+  return api(`${agentApiPath}${path}`, agentRequestOptions(options)).catch(error => {
     checkAgentPortalError(error);
     throw error;
   });
@@ -4394,8 +4424,27 @@ function agentApi(path, options) {
 function openAgentPortalSession() {
   if (!agentPortalSession) {
     const open = async () => {
-      const session = await api(`${AGENT_PORTAL_PATH}/session`, { method: "POST", body: "{}" });
-      if (!session.ready) throw new Error("WALL-E 服务尚未就绪。");
+      const storageKey = `orbbec-agent-panel-session:${agentPortalUrl.origin}`;
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved && AGENT_PANEL_TOKEN_PATTERN.test(saved)) agentPortalToken = saved;
+      } catch (_) {}
+      const create = () => api(`${agentApiPath}/session`, agentRequestOptions({ method: "POST", body: "{}" }));
+      const session = await create().catch(error => {
+        if (error.status !== 401 || !agentPortalToken) throw error;
+        agentPortalToken = "";
+        return create();
+      }).catch(error => {
+        if (error instanceof TypeError || error.status === 404) {
+          throw new Error("无法连接服务端 WALL-E，请检查服务地址或确认反馈服务已更新。");
+        }
+        throw error;
+      });
+      if (session?.ready !== true || typeof session.token !== "string" || !AGENT_PANEL_TOKEN_PATTERN.test(session.token)) {
+        throw new Error("WALL-E 服务未返回有效的浮窗会话。");
+      }
+      agentPortalToken = session.token;
+      try { localStorage.setItem(storageKey, agentPortalToken); } catch (_) {}
     };
     agentPortalSession = (navigator.locks ? navigator.locks.request("wall-e-portal-session", open) : open())
       .catch(error => {
@@ -4450,9 +4499,11 @@ async function loadAgentConversations() {
   } catch (error) {
     if (agentHosted) agentPortalSession = undefined;
     $("agentHistoryStatus").textContent = error.message || "读取历史对话失败。";
-    if (restoring) setAgentStatus(agentHosted
-      ? `${error.message || "无法连接 WALL-E 服务。"} 可打开历史重试。`
-      : "暂时无法恢复对话，请打开历史重试。", true);
+    if (restoring) {
+      setAgentStatus(agentHosted ? `${error.message || "无法连接 WALL-E 服务。"} 可打开历史重试。`
+        : "暂时无法恢复对话，请打开历史重试。", true);
+      if (agentHosted) appendAgentPortalLink();
+    }
   } finally {
     agentLoadingConversation = false;
     updateAgentConversationControls();
@@ -4668,7 +4719,7 @@ async function submitAgentAnalysis(event) {
       answerText += delta;
       if (!answer.isConnected) renderAnswer();
       else if (renderTimer === null) renderTimer = setTimeout(renderAnswer, AGENT_RENDER_INTERVAL);
-    }, action => { proposal = action; }, `${agentApiPath}/analyze/stream`);
+    }, action => { proposal = action; }, `${agentApiPath}/analyze/stream`, agentRequestOptions());
     answerText = answerText.trim();
     if (!answerText) throw new Error("没有收到可显示的回复，请重新发送。");
     clearTimeout(renderTimer);

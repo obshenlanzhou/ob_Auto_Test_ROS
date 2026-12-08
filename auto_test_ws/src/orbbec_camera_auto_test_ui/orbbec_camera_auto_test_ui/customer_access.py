@@ -19,6 +19,7 @@ from .feedback import DEFAULT_FEEDBACK_URL
 
 SESSION_SECONDS = 365 * 24 * 60 * 60
 DATABASE = "wall-e-customers.sqlite3"
+_PANEL_TOKEN = re.compile(r"p1\.([0-9a-f]{64})\.([0-9]{1,12})\.([0-9a-f]{64})")
 
 
 def customer_portal_url() -> str:
@@ -84,3 +85,22 @@ def open_browser_session(config_dir: Path, token: str) -> str:
     payload = f"v1.{owner_id}.{expires}"
     signature = hmac.digest(_signing_key(config_dir), payload.encode("ascii"), "sha256").hex()
     return f"{payload}.{signature}"
+
+
+def _panel_signature(config_dir: Path, payload: str, origin: str, issuer: str) -> str:
+    material = f"wall-e-panel\n{origin}\n{issuer}\n{payload}".encode("utf-8")
+    return hmac.digest(_signing_key(config_dir), material, "sha256").hex()
+
+
+def panel_owner(config_dir: Path, token: str, *, origin: str, issuer: str) -> str | None:
+    match = _PANEL_TOKEN.fullmatch(token)
+    if not match or int(match[2]) <= int(time.time()) or not (config_dir / DATABASE).is_file():
+        return None
+    payload = token.rsplit(".", 1)[0]
+    return "customer-" + match[1] if hmac.compare_digest(_panel_signature(config_dir, payload, origin, issuer), match[3]) else None
+
+
+def open_panel_session(config_dir: Path, owner: str | None, *, origin: str, issuer: str) -> str:
+    owner_id = owner.removeprefix("customer-") if owner else secrets.token_hex(32)
+    payload = f"p1.{owner_id}.{int(time.time()) + SESSION_SECONDS}"
+    return f"{payload}.{_panel_signature(config_dir, payload, origin, issuer)}"
