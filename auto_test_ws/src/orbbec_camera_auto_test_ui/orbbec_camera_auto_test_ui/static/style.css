@@ -2755,16 +2755,16 @@ button.danger {
   border-left: 1px solid var(--table-border);
 }
 
-.comparison-streams-table td.comparison-delta {
+.transport-comparison-dialog td.comparison-delta {
   color: var(--muted);
   font-weight: 750;
 }
 
-.comparison-streams-table td.comparison-delta[data-tone="better"] {
+.transport-comparison-dialog td.comparison-delta[data-tone="better"] {
   color: var(--ok);
 }
 
-.comparison-streams-table td.comparison-delta[data-tone="worse"] {
+.transport-comparison-dialog td.comparison-delta[data-tone="worse"] {
   color: var(--warn);
 }
 

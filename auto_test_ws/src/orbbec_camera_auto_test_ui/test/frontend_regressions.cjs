@@ -700,6 +700,7 @@ test('transport comparison aligns both metric groups and marks the direction of 
     {metric: 'cpu', standard: 23.52, gpu: 7.61, difference: -15.91},
     {metric: 'gpu', scope: 'device', standard: 20.38, gpu: 43.74, difference: 23.36,
       samples: [{valid: 56, total: 56}, {valid: 56, total: 56}]},
+    {metric: 'gpu', scope: 'process', standard: null, gpu: 19.27, difference: null},
     {metric: 'ram', standard: 225.39, gpu: 550.76, difference: 325.37},
   ];
   context.renderTransportComparison({standard: run, gpu: run, differences, resources, rows: [
@@ -733,11 +734,14 @@ test('transport comparison aligns both metric groups and marks the direction of 
   assert.equal(sdkDiff[1].children[0].children[0].textContent, '2.11.2 · aaaaaaaa');
   assert.equal(sdkDiff[2].children[0].children[1].textContent, gpuHash);
   assert.equal(missingDiff[1].textContent, '未记录');
-  assert.deepEqual(element('comparisonResources').children.map(row => row.children.map(cell => cell.textContent)), [
-    ['CPU', '23.52%', '7.61%', '-15.91%'],
+  const resourceRows = element('comparisonResources').children.map(row => row.children);
+  assert.deepEqual(resourceRows.map(row => row.map(cell => cell.textContent)), [
+    ['CPU', '23.52%', '7.61%', '−15.91%'],
     ['GPU（设备总量）', '20.38%', '43.74%', '+23.36%'],
+    ['GPU（进程 SM）', '—', '19.27%', '—'],
     ['内存', '225.39 MB', '550.76 MB', '+325.37 MB'],
   ]);
+  assert.deepEqual(resourceRows.map(row => row[3].dataset.tone), ['better', 'worse', 'neutral', 'worse']);
 });
 
 test('transport duration restores saved units and submits them as supported duration strings', () => {

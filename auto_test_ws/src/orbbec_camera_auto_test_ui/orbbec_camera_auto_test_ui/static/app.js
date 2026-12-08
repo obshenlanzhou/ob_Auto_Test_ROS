@@ -3641,22 +3641,22 @@ function comparisonDifference(value, digits, unit) {
   return (rounded > 0 ? "+" : "") + formatNumber(rounded, digits) + unit;
 }
 
-const comparisonStreamNumber = new Intl.NumberFormat("en-US", {
+const comparisonMetricNumber = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false,
 });
 
 function comparisonStreamValue(value) {
-  return value == null ? "—" : comparisonStreamNumber.format(value);
+  return value == null ? "—" : comparisonMetricNumber.format(value);
 }
 
-function comparisonChangeCell(value, betterDirection, relative = null) {
+function comparisonChangeCell(value, betterDirection, {relative, unit = ""} = {}) {
   const cell = document.createElement("td");
-  const magnitude = value == null ? null : comparisonStreamNumber.format(Math.abs(value));
+  const magnitude = value == null ? null : comparisonMetricNumber.format(Math.abs(value));
   const direction = magnitude === null || magnitude === "0.00" ? 0 : Math.sign(value);
   const sign = direction < 0 ? "−" : direction > 0 ? "+" : "";
   cell.className = "comparison-delta";
   cell.dataset.tone = direction === 0 ? "neutral" : direction === betterDirection ? "better" : "worse";
-  cell.textContent = magnitude === null ? "—" : sign + magnitude;
+  cell.textContent = magnitude === null ? "—" : sign + magnitude + unit;
   if (relative != null) {
     const percent = document.createElement("span");
     percent.className = "comparison-delta-percent";
@@ -3771,7 +3771,7 @@ function renderTransportComparison(comparison) {
       ...(showCamera ? [row.camera || "—"] : []),
       row.stream, profile,
       comparisonStreamValue(row.standard?.latency_ms), comparisonStreamValue(row.gpu?.latency_ms),
-      comparisonChangeCell(row.latency_change_ms, -1, row.latency_change_percent),
+      comparisonChangeCell(row.latency_change_ms, -1, {relative: row.latency_change_percent}),
       comparisonStreamValue(row.standard?.fps), comparisonStreamValue(row.gpu?.fps),
       comparisonChangeCell(row.fps_change, 1),
     ]);
@@ -3785,7 +3785,7 @@ function renderTransportComparison(comparison) {
     const unit = row.metric === "ram" ? " MB" : "%";
     return comparisonTableRow([
       labels[row.metric] + scope, comparisonNumber(row.standard, 2, unit), comparisonNumber(row.gpu, 2, unit),
-      comparisonDifference(row.difference, 2, unit),
+      comparisonChangeCell(row.difference, -1, {unit}),
     ]);
   }));
 }
