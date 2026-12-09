@@ -25,6 +25,7 @@ from .wall_e_config import RESTRICTED, owner_permission_mode, provision_instance
 
 INSTALL_HINT = "请在测试工具服务端运行 auto_test_ws/install_wall_e.sh 安装 WALL-E 的 nanobot 运行环境。"
 UNIT_TEMPLATE = "wall-e-nanobot@.service"
+LAUNCHER_VERSION = 1
 START_TIMEOUT = 30
 ENTRY = Path(__file__).with_name("wall_e_gateway_entry.py").resolve()
 
@@ -53,7 +54,7 @@ def instance_home(data_dir: Path, owner_key: str) -> Path:
     if override := os.environ.get("ORBBEC_NANOBOT_STATE_DIR"):
         root = Path(override).expanduser().resolve()
     elif any((p / ".git").exists() for p in (data_dir, *data_dir.parents)):
-        # nanobot deliberately skips Dream's versioned memory inside a Git checkout.
+        # Keep the existing instance paths so installed Gateways retain their sessions.
         state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").expanduser().absolute()
         checkout = hashlib.sha256(os.fsencode(data_dir)).hexdigest()[:16]
         root = state / "orbbec-auto-test/nanobot" / checkout
@@ -134,7 +135,7 @@ def _metadata(home: Path, python: Path, mode: str) -> None:
     if mode != RESTRICTED:
         env_keys.append("SSH_AUTH_SOCK")
     settings = {
-        "python": str(python), "permission_mode": mode,
+        "python": str(python), "permission_mode": mode, "version": LAUNCHER_VERSION,
         "env": {key: os.environ[key] for key in env_keys if os.environ.get(key)},
     }
     path = home / "launcher.json"
@@ -168,7 +169,7 @@ def _launch(python: Path, home: Path, unit: str | None, *, temporary: bool):
         subprocess.run(["systemctl", "--user", *action, unit], check=True, timeout=20, capture_output=True)
         return None
     # The unmanaged fallback survives the UI process. nanobot itself owns its
-    # process lock, PID identity, memory, timers and graceful gateway stop.
+    # process lock, PID identity, timers and graceful gateway stop.
     env = {key: os.environ[key] for key in (
         "HOME", "PATH", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME",
         "XDG_DATA_HOME", "XDG_CONFIG_HOME",
@@ -185,10 +186,10 @@ def _launch(python: Path, home: Path, unit: str | None, *, temporary: bool):
     return process
 
 
-def _permission_mode_loaded(home: Path, mode: str) -> bool:
+def _launcher_settings_loaded(home: Path, mode: str) -> bool:
     try:
         launch = json.loads((home / "launcher.json").read_text(encoding="utf-8"))
-        return launch["permission_mode"] == mode
+        return launch["permission_mode"] == mode and launch["version"] == LAUNCHER_VERSION
     except (OSError, KeyError, TypeError, ValueError):
         return False
 
@@ -223,12 +224,11 @@ def ensure_gateway(config_dir: Path, data_dir: Path, owner_key: str) -> tuple[Pa
             except (KeyError, TypeError, ValueError) as exc:
                 raise FeedbackError(HTTPStatus.SERVICE_UNAVAILABLE, "WALL-E 模型或 Gateway 配置无效，请检查配置。") from exc
             listening = _listening(path)
-            if listening and (mode == RESTRICTED or _permission_mode_loaded(home, mode)):
+            if listening and _launcher_settings_loaded(home, mode):
                 return path, token
             unit = _systemd_unit(home, config_dir)
             if listening:
-                # The native tool registry is fixed at startup. Existing local
-                # instances need one restart after changing permission mode.
+                # The native command, context and tool policies are loaded at startup.
                 _stop(python, home, path, unit)
             _metadata(home, python, mode)
             process = _launch(python, home, unit, temporary=temporary)

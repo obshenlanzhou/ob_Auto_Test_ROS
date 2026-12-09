@@ -134,7 +134,7 @@ def test_customer_chats_are_scoped_to_the_server_issued_session(portal, monkeypa
     assert request(portal, "GET", path, cookie=first, site="same-site")[0] == 403
     assert request(portal, "POST", ANALYZE_STREAM_PATH, cookie=first, payload={"question": "test"})[0] == 400
     assert request(portal, "POST", ANALYZE_STREAM_PATH, cookie=first, payload={**message, "feedback_id": 1})[0] == 403
-    for command in ("/restart", "!help", "/model non-configured", "/trigger", "/dream-restore"):
+    for command in ("/restart", "!help", "/model non-configured", "/trigger", "/dream", "/dream-log", "/dream-restore"):
         assert request(portal, "POST", ANALYZE_STREAM_PATH, cookie=first,
                        payload={**message, "question": command})[0] == 403
     assert not observed

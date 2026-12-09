@@ -34,7 +34,8 @@ def main():
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from orbbec_camera_auto_test_ui.wall_e_approval import ReviewedSSHTool
-    from orbbec_camera_auto_test_ui.wall_e_config import APPROVE_FOR_ME, SKILL_NAME
+    from orbbec_camera_auto_test_ui.wall_e_config import APPROVE_FOR_ME, PERSONAL_MEMORY_PATHS, SKILL_NAME
+    from orbbec_camera_auto_test_ui.wall_e_conversation_context import configure_conversation_context
     from orbbec_camera_auto_test_ui.wall_e_gateway import _private_directory
     from orbbec_camera_auto_test_ui.wall_e_sandbox import configure_shell_sandbox
     from orbbec_camera_auto_test_ui.wall_e_tools import (
@@ -42,11 +43,14 @@ def main():
     )
 
     config = _load_runtime_config(str(home / "config.json"))
+    if "memory" not in config.agents.defaults.disabled_skills:
+        config.agents.defaults.disabled_skills.append("memory")
     socket_path = config.channels.websocket.get("unixSocketPath")
     if not socket_path:
         raise ValueError("WALL-E requires a private Unix socket")
     _private_directory(Path(socket_path).parent)
     configure_tool_loading()
+    configure_conversation_context()
     agent_loop.WorkspaceScopeResolver = WallEWorkspaceResolver
     if config.tools.exec.enable and config.tools.exec.sandbox == "bwrap":
         configure_shell_sandbox()
@@ -57,10 +61,10 @@ def main():
     )
     workspace = config.workspace_path
     file_guard = exclude_file_paths(
-        workspace / ".git", workspace / ".nanobot", workspace / "cron", workspace / "triggers",
+        workspace / ".nanobot", workspace / "cron", workspace / "triggers",
         workspace / "plugins", workspace / "skills" / SKILL_NAME, writes_only=True,
     ) if config.tools.restrict_to_workspace else nullcontext()
-    with file_guard, socket.socket() as probe:
+    with exclude_file_paths(*(workspace / name for name in PERSONAL_MEMORY_PATHS)), file_guard, socket.socket() as probe:
         # v0.4.2 preflights a TCP port even for Unix listeners. Reserve an unused
         # loopback port without listening; all application traffic stays on the UDS.
         probe.bind(("127.0.0.1", 0))

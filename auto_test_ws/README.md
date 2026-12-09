@@ -154,7 +154,7 @@ python3 -m pip install 'paramiko>=3.2'
 
 打开本机 Web UI 右下角的 WALL-E 头像，可以直接提问、关联反馈或通过 `/orbbec-camera-use` 查询本地资料。聊天窗口支持流式 Markdown、全屏、历史和新对话。右键机器人或点击「动作」可预览宠物动画。
 
-同一浏览器所有者的多个对话共享个人人格和长期记忆。Gateway 提供原生 Skills、MCP、Dream、Heartbeat 和定时任务。关闭页面后，运行中的 Gateway 继续处理调度，结果可在对应对话里查看。[架构、安装与运行说明](../docs/agent/nanobot-runtime.md)
+Gateway 提供 Skills、MCP、Heartbeat 和定时任务。关闭页面后，运行中的 Gateway 继续处理调度，结果可在对应对话里查看。[架构、安装与运行说明](../docs/agent/nanobot-runtime.md)
 
 WALL-E 动画随仓库提供，更新后即可在测试 Web UI 和客户聊天页使用。本机测试 Web UI 可以用 `${XDG_CONFIG_HOME:-$HOME/.config}/orbbec-auto-test/agent-pet.webp` 中的雪碧图覆盖默认动画。
 

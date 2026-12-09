@@ -9,10 +9,10 @@ from nanobot.config.paths import get_media_dir
 from nanobot.execution.sandbox import build_sandbox_argv
 from nanobot.security.sandbox_launcher import SandboxLauncherError, resolve_sandbox_launcher
 
-from .wall_e_config import SKILL_NAME
+from .wall_e_config import PERSONAL_MEMORY_PATHS, SKILL_NAME
 
 
-_PROTECTED_PATHS = (".git", ".nanobot", "cron", "triggers", "plugins", f"skills/{SKILL_NAME}")
+_PROTECTED_PATHS = (*PERSONAL_MEMORY_PATHS, ".nanobot", "cron", "triggers", "plugins", f"skills/{SKILL_NAME}")
 
 
 def _isolated_argv(sandbox: str, command: str, workspace: str, cwd: str, **_ignored) -> list[str]:

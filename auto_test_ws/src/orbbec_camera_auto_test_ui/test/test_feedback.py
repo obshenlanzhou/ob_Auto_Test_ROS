@@ -17,7 +17,7 @@ from orbbec_camera_auto_test_ui import feedback_diagnostics, server
 from orbbec_camera_auto_test_ui.agent import (
     ANALYZE_PATH, ANALYZE_STREAM_PATH, CONVERSATIONS_PATH, MAX_SUMMARY_CHARS, PET_SPRITE_PATH,
 )
-from orbbec_camera_auto_test_ui.agent_conversations import owner_key
+from orbbec_camera_auto_test_ui.agent_conversations import ConversationStore, owner_key
 from orbbec_camera_auto_test_ui.wall_e_gateway import instance_home, runtime_python, stop_gateway
 from orbbec_camera_auto_test_ui.feedback import (
     ATTACHED_ISSUE_PATH, CAPTURE_PATH, DEFAULT_CATEGORY, INBOX_PAGE_SIZE, INBOX_PATH, MAX_BYTES,
@@ -224,6 +224,69 @@ class AnthropicGateway(BaseHTTPRequestHandler):
         data = json.dumps({"type": kind, **payload}, ensure_ascii=False)
         self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
         self.wfile.flush()
+
+
+def test_native_chat_retains_session_history_without_personal_memory(nanobot_runtime, monkeypatch):
+    requests = []
+
+    class Gateway(AnthropicGateway):
+        def do_POST(self):
+            payload = self.read_request()
+            if self.path.endswith("/count_tokens"):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"input_tokens": 10}')
+                return
+            if payload.get("tools"):
+                requests.append(payload)
+            text = "conversation checkpoint"
+            if not payload.get("stream"):
+                self.send_message([{"type": "text", "text": text}], "end_turn")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.event("message_start", message=self.message([], None))
+            self.event("content_block_start", index=0, content_block={"type": "text", "text": ""})
+            self.event("content_block_delta", index=0, delta={"type": "text_delta", "text": text})
+            self.event("content_block_stop", index=0)
+            self.event("message_delta", delta={"stop_reason": "end_turn"}, usage={"output_tokens": 4})
+            self.event("message_stop")
+
+    owner = "customer-owner"
+    data_dir = agent.agent_data_dir()
+    key = owner_key(owner)
+    nanobot_runtime.append(key)
+    home = instance_home(data_dir, key)
+    home.mkdir(parents=True, mode=0o700)
+    memory = home / "workspace/memory"
+    memory.mkdir(parents=True)
+    old_profile = memory / "MEMORY.md"
+    old_profile.write_text("archived personal facts")
+    store = ConversationStore(data_dir)
+    first = store.create(owner)["id"]
+    second = store.create(owner)["id"]
+
+    def send(chat_id, message):
+        with agent.stream_conversation(store, owner, chat_id, message, None) as events:
+            return agent.collect_answer(events)["answer"]
+
+    with serve(Gateway) as gateway:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
+        assert send(first, "first conversation detail") == "conversation checkpoint"
+        assert "archived personal facts" not in json.dumps(requests[-1]["system"])
+        assert send(first, "follow-up in the same conversation") == "conversation checkpoint"
+        assert "first conversation detail" in json.dumps(requests[-1]["messages"])
+        assert send(first, "/compact") == "已压缩此会话的上下文。"
+        stop_gateway(agent.agent_config_dir(), data_dir, key)
+        assert send(first, "follow-up after restarting the gateway") == "conversation checkpoint"
+        assert "Archived Context Summary" in json.dumps(requests[-1])
+        assert send(second, "new conversation") == "conversation checkpoint"
+        new_request = json.dumps(requests[-1])
+        assert "first conversation detail" not in new_request and "conversation checkpoint" not in new_request
+
+    assert old_profile.read_text() == "archived personal facts"
+    assert sorted(path.name for path in memory.iterdir()) == ["MEMORY.md"]
 
 
 def test_nanobot_gateway_switches_between_review_and_full_access(nanobot_runtime, tmp_path, monkeypatch):

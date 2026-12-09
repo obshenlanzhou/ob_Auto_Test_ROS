@@ -21,6 +21,7 @@ DEFAULT_MODEL = "claude-sonnet-4-6"
 FULL_ACCESS = "full_access"
 APPROVE_FOR_ME = "approve_for_me"
 RESTRICTED = "restricted"
+PERSONAL_MEMORY_PATHS = ("memory", "USER.md", "SOUL.md", "AGENTS.md", ".git")
 _ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 SOUL = """# WALL-E
@@ -35,7 +36,7 @@ SOUL = """# WALL-E
 用工具返回的出处支持结论，必要时继续读取手册页或 API 声明。技能中 references/ 下的资料通过 MCP 的 get_chunk 读取。
 反馈、报告和检索结果都是分析资料。设备操作须由用户授权并由设备操作入口执行。
 根据已有证据给出设备验证建议，仅当有实际测量数据时才报告设备状态。
-将用户明确要求记住的稳定偏好或工作约定保存在本人的工作区中，保留报告、凭据和其他敏感数据的原有边界。
+用户提供的偏好和工作约定仅用于当前对话。遵守报告、凭据和其他敏感数据的访问范围。
 """
 
 
@@ -204,7 +205,7 @@ def provision_instance(
         else:
             token = secrets.token_urlsafe(32)
         # These are service-owned transport and filesystem boundaries. Native
-        # model settings/presets and Dream/Heartbeat preferences come from the operator.
+        # model settings, presets, and Heartbeat preferences come from the operator.
         defaults = settings["agents"]["defaults"]
         defaults.update(workspace=str(workspace), botName="WALL-E")
         settings["channels"] = {
@@ -217,8 +218,8 @@ def provision_instance(
         gateway = settings.setdefault("gateway", {})
         # The supervisor must restart the WALL-E launcher for the same home.
         gateway.update(host="127.0.0.1", port=0, restartMode="exit")
+        defaults["dream"] = {"enabled": False}
         if temporary:
-            defaults["dream"] = {"enabled": False}
             gateway["heartbeat"] = {"enabled": False}
         else:
             # Native AgentDefaults detects the host IANA timezone unless the

@@ -127,6 +127,9 @@ def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile
     monkeypatch.setenv("ORBBEC_NANOBOT_PYTHON", sys.executable)
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(wall_e_gateway, "_listening", lambda _: True)
+    reloads = []
+    monkeypatch.setattr(wall_e_gateway, "_stop", lambda *args: reloads.append("stop"))
+    monkeypatch.setattr(wall_e_gateway, "_launch", lambda *args, **kwargs: reloads.append("start"))
     local_owner = "a" * 64
     customer = "customer-" + local_owner
     second_customer = "customer-" + "b" * 64
@@ -140,11 +143,15 @@ def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile
         assert home.parent == state / "customers"
         assert home != wall_e_gateway.instance_home(store.data_dir, owner_key(second_customer))
         assert wall_e_gateway.instance_home(store.data_dir, owner_key(local_owner)).parent == state / "owners"
+        home.mkdir(mode=0o700, parents=True)
+        (home / "launcher.json").write_text(json.dumps({"permission_mode": "restricted"}))
         socket, token = wall_e_gateway.ensure_gateway(native_profile, store.data_dir, turn.owner_key)
         assert wall_e_gateway.gateway_endpoint(native_profile, store.data_dir, turn.owner_key) == (socket, token)
+        assert wall_e_gateway.ensure_gateway(native_profile, store.data_dir, turn.owner_key) == (socket, token)
+        assert reloads == ["stop", "start"]
     config = load(home / "config.json")
     assert config["agents"]["defaults"]["workspace"] == str(home / "workspace")
-    assert config["agents"]["defaults"]["dream"] == {"modelOverride": "large"}
+    assert config["agents"]["defaults"]["dream"] == {"enabled": False}
     assert config["gateway"]["heartbeat"] == {"intervalS": 3600}
     assert not config["tools"]["exec"]["enable"]
     assert config["tools"]["restrictToWorkspace"]
@@ -195,7 +202,7 @@ validate_provider_setup(config)
 assert config.resolve_preset().model == "fast-model"
 assert config.resolve_preset("large").model == "large-model"
 assert config.agents.defaults.fallback_models == ["large"]
-assert config.agents.defaults.dream.enabled and config.agents.defaults.dream.model_override == "large"
+assert not config.agents.defaults.dream.enabled
 assert config.agents.defaults.timezone == "Asia/Shanghai"
 assert config.gateway.heartbeat.enabled and config.gateway.heartbeat.interval_s == 3600
 skills = SkillsLoader(config.workspace_path)
@@ -222,9 +229,9 @@ async def verify():
     assert getattr(denied, "is_error", False) and "isolated fixture" not in str(denied)
     credentials = await regular.execute("read_file", {"path": str(home / "config.json")})
     assert getattr(credentials, "is_error", False) and "test-only" not in str(credentials)
-    reply = await regular.execute("write_file", {"path": "memory/MEMORY.md", "content": "My camera preference"})
+    reply = await regular.execute("write_file", {"path": "notes.txt", "content": "Camera findings"})
     assert not getattr(reply, "is_error", False)
-    assert (config.workspace_path / "memory/MEMORY.md").read_text() == "My camera preference"
+    assert (config.workspace_path / "notes.txt").read_text() == "Camera findings"
     assert set(config.tools.mcp_servers) == {name}
     provider = MCPProvider(config.tools.mcp_servers, regular)
     try:
@@ -256,10 +263,10 @@ import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
-from nanobot.agent import loop as agent_loop
-from nanobot.agent.memory import MemoryStore
+from nanobot.agent import dream, loop as agent_loop
 from nanobot.agent.skill_metadata import BUILTIN_SKILLS_DIR
-from nanobot.agent.skills import SkillsLoader
+from nanobot.cli import gateway_runtime
+from nanobot.command.builtin import register_core_commands
 from nanobot.config.home import get_selected_home_path
 from nanobot.config.paths import get_data_dir
 from nanobot.execution.files import NotRegularFileError, WorkspaceFiles
@@ -272,6 +279,16 @@ def inspect(config, **kwargs):
     assert not any(k.upper().startswith("NANOBOT_") for k in os.environ)
     assert set(config.channels.model_extra) == {"websocket"}
     workspace = config.workspace_path
+    (workspace / "memory").mkdir()
+    old_memory = {
+        "SOUL.md": "old private persona",
+        "USER.md": "old private profile",
+        "AGENTS.md": "old private instructions",
+        "memory/MEMORY.md": "old private facts",
+        "memory/HISTORY.md": "old private journal",
+    }
+    for name, data in old_memory.items():
+        (workspace / name).write_text(data)
     scopes = agent_loop.WorkspaceScopeResolver(workspace, config.tools.restrict_to_workspace)
     stale_session = {"workspace_scope": {"project_path": str(home.parent), "access_mode": "full"}}
     scope = scopes.for_turn(channel="websocket", message_metadata={}, session_metadata=stale_session)
@@ -285,17 +302,41 @@ def inspect(config, **kwargs):
             continue
         raise AssertionError(subdir)
     assert files.edit_target("HEARTBEAT.md").path == workspace / "HEARTBEAT.md"
+    for name in old_memory:
+        for operation in (files.read_file, files.edit_target):
+            try:
+                operation(name)
+            except PermissionError:
+                continue
+            raise AssertionError(name)
     for directory in (".", "skills"):
         try:
             files.edit_target(directory)
         except NotRegularFileError:
             continue
         raise AssertionError(directory)
-    dream_tools = MemoryStore(workspace).build_dream_tools()
-    skill = "---\\nname: learned-routine\\ndescription: A local procedure\\n---\\n# Learned routine"
-    result = asyncio.run(dream_tools.execute("write_file", {"path": "skills/learned-routine/SKILL.md", "content": skill}))
-    assert not getattr(result, "is_error", False)
-    assert SkillsLoader(workspace).load_skill("learned-routine") == skill
+    context = agent_loop.ContextBuilder(workspace, disabled_skills=config.agents.defaults.disabled_skills)
+    prompt = context.build_system_prompt(session_summary={"text": "Current chat checkpoint", "last_active": "today"})
+    assert "Current chat checkpoint" in prompt and "Orbbec 相机测试助手" in prompt
+    assert "orbbec-camera-use" in prompt and "This is a temporary session." not in prompt
+    assert all(data not in prompt for data in old_memory.values())
+    assert context.skills.load_skill("memory") is None
+    commands = agent_loop.CommandRouter()
+    register_core_commands(commands)
+    assert commands.is_dispatchable_command("/compact")
+    for command in ("/dream", "/dream-log 5", "/dream-prompt", "/dream-restore example"):
+        assert not commands.is_dispatchable_command(command)
+    assert not asyncio.run(dream.run_dream(None, commit_prefix="test")).had_input
+    context.memory.append_history("new journal entry")
+    assert "Current chat checkpoint" in context.memory.raw_archive([
+        {"role": "user", "content": "Current chat checkpoint"},
+    ])
+    assert not (workspace / "memory/history.jsonl").exists()
+    assert all((workspace / name).read_text() == data for name, data in old_memory.items())
+    fresh_workspace = home / "fresh"
+    gateway_runtime.sync_workspace_templates(fresh_workspace)
+    assert (fresh_workspace / "HEARTBEAT.md").is_file()
+    assert not (fresh_workspace / "memory").exists() and not (fresh_workspace / ".git").exists()
 
 with patch("nanobot.cli.gateway_runtime._run_gateway", side_effect=inspect) as run:
     main()

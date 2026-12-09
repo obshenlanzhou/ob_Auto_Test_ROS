@@ -18,8 +18,7 @@
     "defaults": {
       "modelPreset": "camera",
       "timezone": "Asia/Shanghai",
-      "maxToolIterations": 12,
-      "dream": {"enabled": true, "intervalH": 2}
+      "maxToolIterations": 12
     }
   },
   "gateway": {"heartbeat": {"enabled": true, "intervalS": 1800}}

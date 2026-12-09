@@ -91,7 +91,7 @@ def _customer_question(payload: dict, config_dir: Path) -> str:
     command, *args = question.split(maxsplit=1)
     if command == "/orbbec-camera-use":
         return question
-    if not args and command in {"/compact", "/dream", "/dream-log", "/model"}:
+    if not args and command in {"/compact", "/model"}:
         return question
     if command == "/model" and args and args[0] in configured_model_presets(config_dir):
         return question
