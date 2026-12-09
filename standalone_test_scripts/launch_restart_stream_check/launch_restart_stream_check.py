@@ -1581,6 +1581,15 @@ def run(args) -> int:
                 result["attempts"].append(attempt)
                 result["launch_attempts"] = attempt_index
 
+                if sensor_monitor is not None and sensor_monitor.point_cloud_topics:
+                    # Release receive buffers left over from the previous launch.
+                    sensor_monitor.recreate_point_cloud_subscriptions(
+                        sensor_monitor.point_cloud_topics
+                    )
+                    # Reserve recovery tracking for retries during capture.
+                    sensor_monitor.resubscribed_point_cloud_topics.clear()
+                    emit(f"attempt {attempt_index}: recreated point cloud subscriptions")
+
                 emit(
                     f"attempt {attempt_index}: start launch",
                     event="progress",
@@ -1802,7 +1811,7 @@ def run(args) -> int:
                         path_sequence=sensor_paths,
                     )
                     resources.callback(sensor_monitor.close)
-                    emit("persistent point cloud/IMU subscriptions are ready")
+                    emit("point cloud/IMU subscriptions are ready")
                 sensor_timeout = max(
                     save_image_timeout,
                     2.0 * max(save_image_count, 1) + 5.0,

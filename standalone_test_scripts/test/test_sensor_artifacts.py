@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import struct
 import sys
 from pathlib import Path
@@ -573,6 +574,100 @@ def test_sensor_paths_use_stable_stream_names_and_continue_indices(tmp_path):
     assert sequence.next_path(
         "camera", "/camera/gyro_accel/sample", "imu"
     ) == tmp_path / "camera" / "imu_gyro_accel" / "image_0001.png"
+
+
+def test_launch_restart_recreates_point_cloud_subscriptions_between_rounds(
+    tmp_path, monkeypatch,
+):
+    runner = load_script(
+        ROOT / "launch_restart_stream_check/launch_restart_stream_check.py",
+        "launch_restart_subscription_lifecycle",
+    )
+    events = []
+    image = "/camera/color/image_raw"
+    points = "/camera/depth/points"
+    imu = "/camera/imu/sample"
+
+    class Harness(FakeHarness):
+        def __init__(self, *_args):
+            super().__init__()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            assert not self.callbacks
+
+        def resolve_image_topic_kind(self, _topic):
+            return "raw"
+
+        def create_image_subscription(self, topic, callback, topic_kind):
+            return self.create_sensor_subscription(topic, topic_kind, callback)
+
+        def create_sensor_subscription(self, topic, kind, callback):
+            assert topic not in self.callbacks
+            events.append(("subscribe", topic))
+            return super().create_sensor_subscription(topic, kind, callback)
+
+        def destroy_subscription(self, subscription):
+            assert subscription in self.callbacks
+            events.append(("unsubscribe", subscription))
+            super().destroy_subscription(subscription)
+
+    class Session:
+        def __init__(self, *, log_path, **_kwargs):
+            self.round = log_path.parent.name
+
+        def start(self):
+            events.append(("start", self.round))
+
+        def stop(self):
+            events.append(("stop", self.round))
+
+        def assert_running(self):
+            pass
+
+    image_outcomes = iter((True, False, True, True))
+    sensor_outcomes = iter((True, False, True))
+    monkeypatch.setattr(runner, "RosImageHarness", Harness)
+    monkeypatch.setattr(runner, "LaunchSession", Session)
+    monkeypatch.setattr(runner, "prepare_runtime_env", lambda _args: {})
+    monkeypatch.setattr(runner, "collect_test_environment", lambda _args: {})
+    monkeypatch.setattr(runner, "install_terminal_log", lambda _path: None)
+    monkeypatch.setattr(runner, "save_images", lambda **_kwargs: (True, [], "images saved"))
+    monkeypatch.setattr(runner, "wait_for_stable_streams", lambda **_kwargs: (
+        next(image_outcomes), [], "image check",
+    ))
+    monkeypatch.setattr(runner, "discover_sensor_topics", lambda **_kwargs: (
+        [points], [imu], {points: "camera", imu: "camera"},
+    ))
+    monkeypatch.setattr(runner, "capture_sensor_artifacts", lambda **_kwargs: (
+        next(sensor_outcomes), [], "sensor check",
+    ))
+
+    args = runner.parse_args([
+        "--launch-file", "test.launch.py", "--image-topic", image,
+        "--run-count", "4", "--restart-delay", "0", "--continue-on-failure",
+        "--results-dir", str(tmp_path),
+    ])
+    assert runner.run(args) == 1
+    result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert [attempt["status"] for attempt in result["details"]["attempts"]] == [
+        "passed", "failed", "failed", "passed",
+    ]
+    assert events[:-3] == [
+        ("start", "test_0001"), ("subscribe", image), ("subscribe", points),
+        ("subscribe", imu), ("stop", "test_0001"),
+        ("unsubscribe", points), ("subscribe", points),
+        ("start", "test_0002"), ("stop", "test_0002"),
+        ("unsubscribe", points), ("subscribe", points),
+        ("start", "test_0003"), ("stop", "test_0003"),
+        ("unsubscribe", points), ("subscribe", points),
+        ("start", "test_0004"), ("stop", "test_0004"),
+    ]
+    assert set(events[-3:]) == {
+        ("unsubscribe", imu), ("unsubscribe", points), ("unsubscribe", image),
+    }
 
 
 def test_launch_restart_image_paths_are_per_camera_stream_and_non_overwriting(

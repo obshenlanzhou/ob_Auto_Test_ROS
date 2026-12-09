@@ -1168,7 +1168,9 @@ def test_restart_stress_callers_pass_persistent_monitors():
         assert image_monitor_argument in source
         assert "persistent image subscriptions are ready" in source
         assert "monitor=sensor_monitor" in source
-        assert "persistent point cloud/IMU subscriptions are ready" in source
+        assert "point cloud/IMU subscriptions are ready" in source
+        if test_id != "launch_restart":
+            assert "persistent point cloud/IMU subscriptions are ready" in source
         assert "recreate-image-subscription" in source
         if test_id != "stream_toggle":
             assert "resubscribe_after_seconds=POINT_CLOUD_RESUBSCRIBE_AFTER_SECONDS" in source
