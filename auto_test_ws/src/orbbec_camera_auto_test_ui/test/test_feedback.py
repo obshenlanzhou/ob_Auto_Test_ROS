@@ -362,12 +362,18 @@ def test_native_chat_preloads_stress_usage_and_ui_followup(nanobot_runtime, monk
     monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "full_access")
     monkeypatch.setenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
     manifest = "standalone_test_scripts/stream_toggle_stress_test/ui_manifest.json"
+    stream_ui = (manifest, "开关模式", "最长运行时间", "运行独立脚本")
+    stream_cli = ("./stream_toggle_stress_test/stream_toggle_stress_test.py", "--launch-file", "--run-count")
+    latency_ui = ("auto_test_ws/README.md", "ROS 2", "开始测试")
+    latency_cli = ("./run_camera_auto_test.sh", "--scenario transport_latency")
     turns = (
-        ("怎么使用开关流压测", (manifest, "开关模式")),
-        ("我要用ui", (manifest, "开关模式", "最长运行时间", "运行独立脚本")),
-        ("怎么使用传输延迟测试", ("auto_test_ws/README.md", "ROS 2", "开始测试")),
+        ("怎么使用开关流压测", stream_ui, stream_cli),
+        ("我要用ui", stream_ui, stream_cli),
+        ("我要用命令行", stream_cli, (manifest, "运行独立脚本")),
+        ("怎么使用传输延迟测试", latency_ui, latency_cli),
+        ("传输延迟测试怎么用命令行", latency_cli, ("开始测试",)),
     )
-    replies = {question: f"已收到「{question}」的用法资料。" for question, _ in turns}
+    replies = {question: f"已收到「{question}」的用法资料。" for question, _, _ in turns}
     model_requests = []
 
     class Gateway(AnthropicGateway):
@@ -393,7 +399,7 @@ def test_native_chat_preloads_stress_usage_and_ui_followup(nanobot_runtime, monk
         nanobot_runtime.append(owner_key(cookie.split("=", 1)[1]))
         headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json", "Cookie": cookie}
 
-        for count, (question, evidence) in enumerate(turns, 1):
+        for count, (question, evidence, excluded) in enumerate(turns, 1):
             body = json.dumps({"question": question, "conversation_id": chat_id})
             status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=body, headers=headers, timeout=60)
             assert status == 200, body
@@ -412,12 +418,13 @@ def test_native_chat_preloads_stress_usage_and_ui_followup(nanobot_runtime, monk
             assert question_text == question
             assert runtime_context.startswith("[Runtime Context ")
             assert all(text in runtime_context for text in evidence)
+            assert not [text for text in excluded if text in runtime_context], question
 
         status, body = request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}", headers=headers, timeout=15)
         assert status == 200, body
         history = json.loads(body)["conversation"]["messages"]
         assert [message["content"] for message in history if message["role"] == "user"] == [
-            question for question, _ in turns
+            question for question, _, _ in turns
         ]
 
 

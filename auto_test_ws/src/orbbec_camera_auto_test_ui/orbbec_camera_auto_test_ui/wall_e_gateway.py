@@ -25,7 +25,7 @@ from .wall_e_config import RESTRICTED, owner_permission_mode, provision_instance
 
 INSTALL_HINT = "请在测试工具服务端运行 auto_test_ws/install_wall_e.sh 安装 WALL-E 的 nanobot 运行环境。"
 UNIT_TEMPLATE = "wall-e-nanobot@.service"
-LAUNCHER_VERSION = 4
+LAUNCHER_VERSION = 5
 START_TIMEOUT = 30
 ENTRY = Path(__file__).with_name("wall_e_gateway_entry.py").resolve()
 

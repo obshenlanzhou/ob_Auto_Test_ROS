@@ -101,9 +101,7 @@ ROS1 命令行示例：
 1. 在「自动化框架」的「驱动环境」选择 ROS 2，填写 `ROS Setup` 和 `Camera ROS Setup`，在「测试模式」选择「传输延迟」。
 2. 在「相机配置」选择单相机 `Launch`，或通过「多相机」配置设备和必测流。
 3. 选择「接收方式」。标准 ROS 可选择跨进程或同进程 IPC，并设置订阅可靠性。GPU 测试需要当前相机驱动支持相应的 GPU 后端。设置「采样时长」，按需在「高级设置」调整预热，然后点击「开始测试」。
-4. 在运行监控中查看各路平均端到端时延和 FPS，完成后可点击「对比数据」与历史任务比较。完整选项、命令行和结果文件见[单版本传输延迟测试](#单版本传输延迟测试)。
-
-命令行入口为 `./run_camera_auto_test.sh --mode performance --scenario transport_latency`。使用时按测试机环境和相机配置填写 `--ros-setup`、`--driver-setup`、`--launch-file` 及 `--duration`。
+4. 在运行监控中查看各路平均端到端时延和 FPS，完成后可点击「对比数据」与历史任务比较。完整选项和结果文件见[单版本传输延迟测试](#单版本传输延迟测试)。
 
 ### 独立压测和图像接收统计
 
@@ -444,7 +442,9 @@ UI 表格每秒按流更新平均接收 FPS 和平均端到端时延。
 结果保存在 `transport_summary.csv`、`result.json` 和 `summary.md`。
 结果会记录实际加载的驱动路径和可读取的 SDK 校验值。
 
-命令行也可运行同一场景，将 `--transport-mode` 改为 `intra_process` 可测试同进程。
+#### 传输延迟测试命令行
+
+使用时按测试机环境和相机配置填写 `--ros-setup`、`--driver-setup`、`--launch-file` 及 `--duration`。将 `--transport-mode` 改为 `intra_process` 可测试同进程。
 
 ```bash
 ./run_camera_auto_test.sh --mode performance --scenario transport_latency \

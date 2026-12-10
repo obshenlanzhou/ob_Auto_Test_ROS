@@ -57,52 +57,54 @@ class _ConversationContext(context.ContextBuilder):
 _FRAMEWORK_GUIDES = {
     "framework/performance": ("性能测试", "自动化框架的性能压测或重启测试"),
     "framework/restart": ("Launch 重启测试", "自动化框架的性能压测或重启测试"),
-    "framework/transport_latency": ("单版本传输延迟测试", "传输延迟测试"),
+    "framework/transport_latency": ("传输延迟测试命令行", "传输延迟测试"),
 }
 
 
 def _usage_context(topic: str, mode: str | None, ros_version: str | None) -> RuntimeContextBlock | None:
-    lines = []
-    if mode:
-        lines.append("用户选择了 Web UI。" if mode == "web_ui" else "用户选择了命令行。")
+    cli = mode == "cli"
+    if cli:
+        lines = ["用户明确选择了命令行。"]
+    else:
+        lines = ["按 Web UI 的页面入口、字段和操作顺序回答。"]
     if ros_version:
         lines.append(f"用户的环境为 ROS {ros_version}。")
 
+    documents = []
     if topic in _FRAMEWORK_GUIDES:
         guide, ui = _FRAMEWORK_GUIDES[topic]
-        transport_latency = topic == "framework/transport_latency"
-        documents = []
-        if mode != "cli" or transport_latency:
-            documents.append(lookup_stress_test_usage(CHECKOUT_ROOT, "framework", ui, source="web_ui"))
-        if mode == "cli" or (mode is None and not transport_latency):
+        if cli:
             documents.append(lookup_stress_test_usage(CHECKOUT_ROOT, "framework", guide))
-    else:
-        documents = []
-        if mode != "cli":
-            manifest = lookup_stress_test_usage(CHECKOUT_ROOT, topic, source="manifest")
-            if manifest["status"] != "ok":
-                return None
-            form = {key: value for key, value in manifest["manifest"].items() if key != "advanced_fields"}
-            lines.extend([
-                f"仓库随附的表单来自 `{manifest['path']}` 的 `fields`。",
-                json.dumps(form, ensure_ascii=False, separators=(",", ":")),
-            ])
-            documents.append(lookup_stress_test_usage(
-                CHECKOUT_ROOT, topic, "独立压测和图像接收统计", source="web_ui",
-            ))
-        if mode != "web_ui":
-            cli_section = "单相机"
-            if topic == "firmware_update_stress_test":
-                cli_section = f"ROS {ros_version}" if ros_version else "使用方法"
-            elif topic == "image_receive_stats_test":
-                cli_section = "使用示例"
-            documents.append(lookup_stress_test_usage(CHECKOUT_ROOT, topic, cli_section))
+        else:
+            documents.append(lookup_stress_test_usage(CHECKOUT_ROOT, "framework", ui, source="web_ui"))
+    elif cli:
+        cli_section = "单相机"
+        if topic == "firmware_update_stress_test":
+            cli_section = f"ROS {ros_version}" if ros_version else "使用方法"
+        elif topic == "image_receive_stats_test":
+            cli_section = "使用示例"
+        documents.append(lookup_stress_test_usage(CHECKOUT_ROOT, topic, cli_section))
         if topic != "image_receive_stats_test":
             documents.append(lookup_stress_test_usage(CHECKOUT_ROOT, topic, "工具介绍"))
+    else:
+        manifest = lookup_stress_test_usage(CHECKOUT_ROOT, topic, source="manifest")
+        if manifest["status"] != "ok":
+            return None
+        form = {key: value for key, value in manifest["manifest"].items() if key != "advanced_fields"}
+        form["fields"] = [
+            {key: value for key, value in field.items() if key != "option"} for field in form["fields"]
+        ]
+        lines.extend([
+            f"仓库随附的表单来自 `{manifest['path']}` 的 `fields`。",
+            json.dumps(form, ensure_ascii=False, separators=(",", ":")),
+        ])
+        documents.append(lookup_stress_test_usage(
+            CHECKOUT_ROOT, topic, "独立压测和图像接收统计", source="web_ui",
+        ))
 
     if any(doc["status"] != "ok" for doc in documents):
         return None
-    if mode != "cli":
+    if not cli:
         results = lookup_stress_test_usage(CHECKOUT_ROOT, "framework", "停止、查看结果和打包", source="web_ui")
         if results["status"] == "ok":
             documents.append(results)
