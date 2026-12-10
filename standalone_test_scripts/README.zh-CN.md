@@ -97,9 +97,9 @@ python3 ./package_stress_results.py /path/to/result \
 
 ## 通用参数与结果契约
 
-所有公开长参数统一使用 kebab-case。循环上限统一使用 `--run-count`，运行时间上限统一
-使用 `--duration`；两者同时设置时，任一上限先达到即结束。相机使用可重复的 launch
-参数风格配置：
+所有公开长参数统一使用 kebab-case。六个独立压测的循环上限使用 `--run-count`，运行时间上限使用
+`--duration`；两者同时设置时，任一上限先达到即结束。图像接收统计按需使用 `--duration`。
+支持相机参数注入的脚本使用以下 launch 参数风格配置。`--camera` 是否可重复传入见各工具说明：
 
 ```bash
 --camera name=camera_01,serial-number=SN001,usb-port=2-1

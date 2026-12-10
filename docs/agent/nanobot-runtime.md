@@ -76,12 +76,15 @@ Issue 工作台与 WALL-E 聊天共享模型配置和虚拟环境。反馈接收
 | 能力 | 使用方式 |
 | --- | --- |
 | 相机 Skill 与 MCP | 直接问相机问题，或输入 `/orbbec-camera-use` 加问题。WALL-E 将原有快捷指令映射为原生 Skill 调用，本地 MCP 提供手册页、SDK API 和资料段落等 8 个查询工具。资料库仍使用仓库中的原件。 |
+| 压测工具用法 | 在本机测试 Web UI 或客户 `/wall-e` 直接问压测工具选择、表单字段、命令行参数、停止、查看结果或打包。`orbbec-camera-docs` 的 `lookup_stress_test_usage` 只读查询部署版本的仓库指南和独立脚本 `ui_manifest.json`，回答附资料路径和章节或字段。若本机与部署版本不同，可以提供本机工具版本、页面字段或 `--help` 输出核对。 |
 | 会话压缩 | `/compact` 汇总当前会话，摘要保存在该会话中，继续这段对话时使用。 |
 | Heartbeat | 在实例的 `workspace/HEARTBEAT.md` 的 `## Active Tasks` 小节中列出检查事项。默认每 30 分钟检查一次。空清单会跳过，有需要通知的结果时，原生服务投递到近期活跃会话。 |
 | 定时任务 | 在目标对话中说“明天上午九点提醒我检查 Gemini 305 的测试报告”。原生 Cron 保存任务并在 Gateway 运行期间执行。面板打开时定期读取新消息，离线期间完成的投递可在重新打开历史时查看。 |
 | 报告分析 | 关联反馈会带入描述、任务与报告正文。超长报告保留首尾，同步受原生通道单条消息 64 KiB 的 UTF-8 字节上限约束。原生命令单独发送，需要结合报告分析时使用普通问题。 |
 
 Heartbeat 和 Cron 按配置的时区调度。Gateway 停止期间错过的触发时间遵循上游语义，重启后从下一次有效触发时间继续。相机知识查询通过只读 MCP 进行。[原生自动化](https://github.com/HKUDS/nanobot/blob/v0.4.2/docs/automations.md)
+
+本地 Docker 构建配置需把根 `README.md`、`auto_test_ws/README.md`、`standalone_test_scripts/README.zh-CN.md` 及各独立工具目录的 README 和 `ui_manifest.json` 放入镜像，保留仓库相对路径。更新服务版本时重新构建镜像，让客户聊天查询对应版本的资料。[自动化框架指南](../../auto_test_ws/README.md) · [独立脚本指南](../../standalone_test_scripts/README.zh-CN.md)
 
 ## 进程与数据目录
 

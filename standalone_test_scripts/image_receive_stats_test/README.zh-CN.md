@@ -70,6 +70,7 @@ python3 ./image_topic_receive_stats.py \
 输出目录中包含：
 
 ```text
+terminal.log
 warnings.log
 summary.csv
 metadata.json

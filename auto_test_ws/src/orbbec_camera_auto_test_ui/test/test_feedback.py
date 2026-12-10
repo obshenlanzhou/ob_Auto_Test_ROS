@@ -226,6 +226,131 @@ class AnthropicGateway(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
+@pytest.mark.parametrize("surface", ["local", "customer"])
+def test_native_chat_answers_stress_test_usage(surface, nanobot_runtime, tmp_path, monkeypatch):
+    from orbbec_camera_auto_test_ui import wall_e_gateway
+    from orbbec_camera_auto_test_ui.customer_access import browser_owner
+    from test_customer_portal import open_session, request as customer_request
+
+    if surface == "local":
+        turns = [(
+            "怎样用命令行给相机数据流加系统负载并观察 FPS？",
+            {"topic": "framework", "section": "性能测试"},
+            "auto_test_ws/README.md", "stress-ng",
+            "使用 `--mode performance --scenario stress`，并准备 `stress-ng`。",
+        )]
+        handler = UiHandler
+    else:
+        script_dir = "standalone_test_scripts/stream_toggle_stress_test"
+        turns = [(
+            "在 Web UI 跑 ROS 1 开关流压测，要填哪个字段来选模式？",
+            {"topic": "stream_toggle_stress_test", "source": "manifest", "section": "开关模式"},
+            f"{script_dir}/ui_manifest.json", "开关模式",
+            "在「独立脚本」里选择「开关流压测」并填写「开关模式」。",
+        ), (
+            "整体模式能用吗？",
+            {"topic": "stream_toggle_stress_test", "section": "工具介绍"},
+            f"{script_dir}/README.zh-CN.md", "仅支持 `individual`",
+            "ROS 1 仅支持 `individual` 逐路模式。",
+        )]
+        handler = partial(FeedbackHandler, database=tmp_path / "feedback.sqlite3", wall_e=True)
+
+    model_requests = []
+    tool_name = "mcp_orbbec-camera-docs_lookup_stress_test_usage"
+
+    class Gateway(AnthropicGateway):
+        def do_POST(self):
+            payload = self.read_request()
+            if self.path.endswith("/count_tokens"):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"input_tokens": 10}')
+                return
+            block = {"type": "text", "text": "压测用法"}
+            reason = "end_turn"
+            if payload.get("tools"):
+                turn_index, phase = divmod(len(model_requests), 2)
+                model_requests.append(payload)
+                _, arguments, source, _, answer = turns[turn_index]
+                if phase == 0:
+                    block = {"type": "tool_use", "id": f"toolu_usage_{turn_index}", "name": tool_name, "input": arguments}
+                    reason = "tool_use"
+                else:
+                    block["text"] = f"{answer} 来源 `{source}`。"
+            if not payload.get("stream"):
+                self.send_message([block], reason)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.event("message_start", message=self.message([], None))
+            if block["type"] == "tool_use":
+                start = {**block, "input": {}}
+                delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"], ensure_ascii=False)}
+            else:
+                start = {"type": "text", "text": ""}
+                delta = {"type": "text_delta", "text": block["text"]}
+            self.event("content_block_start", index=0, content_block=start)
+            self.event("content_block_delta", index=0, delta=delta)
+            self.event("content_block_stop", index=0)
+            self.event("message_delta", delta={"stop_reason": reason, "stop_sequence": None}, usage={"output_tokens": 6})
+            self.event("message_stop")
+
+    with serve(Gateway) as gateway, serve(handler) as ui:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
+        data_dir = agent.agent_data_dir()
+        if surface == "local":
+            cookie, chat_id = create_conversation(ui)
+            owner = cookie.split("=", 1)[1]
+            headers = {"Origin": f"http://127.0.0.1:{ui}"}
+        else:
+            assert customer_request(ui, "GET", "/wall-e")[0] == 200
+            cookie = open_session(ui)
+            owner = browser_owner(agent.agent_config_dir(), cookie.split("=", 1)[1])
+            assert owner is not None
+            status, body, _ = customer_request(ui, "POST", CONVERSATIONS_PATH, cookie=cookie)
+            assert status == 201, body
+            chat_id = json.loads(body)["conversation"]["id"]
+            data_dir /= "customers"
+            headers = {"Host": "walle.example", "Origin": "http://walle.example"}
+        headers.update({"Content-Type": "application/json", "Cookie": cookie})
+        key = owner_key(owner)
+        nanobot_runtime.append(key)
+        launcher = instance_home(data_dir, key) / "launcher.json"
+
+        for turn_index, (question, _, source, evidence, answer) in enumerate(turns):
+            if turn_index:
+                metadata = json.loads(launcher.read_text())
+                assert metadata["permission_mode"] == "restricted"
+                # The next turn detects the old launcher version and reloads the existing instance.
+                metadata["version"] = wall_e_gateway.LAUNCHER_VERSION - 1
+                launcher.write_text(json.dumps(metadata))
+            body = json.dumps({"question": question, "conversation_id": chat_id})
+            status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=body, headers=headers, timeout=60)
+            assert status == 200, body
+            events = [json.loads(line) for line in body.splitlines()]
+            assert events[-1] == {"type": "done", "truncated": False}, events
+            reply = "".join(event["text"] for event in events if event["type"] == "delta")
+            assert answer in reply and source in reply
+            assert json.loads(launcher.read_text())["version"] == wall_e_gateway.LAUNCHER_VERSION
+
+            model_input, model_result = model_requests[turn_index * 2:turn_index * 2 + 2]
+            names = {tool["name"] for tool in model_input["tools"]}
+            assert tool_name in names
+            if surface == "customer":
+                assert not {"exec", "reviewed_ssh"} & names
+            assert question in json.dumps(model_input["messages"], ensure_ascii=False)
+            if turn_index:
+                assert turns[0][0] in json.dumps(model_input["messages"], ensure_ascii=False)
+            result = next(block for message in model_result["messages"] if isinstance(message["content"], list)
+                          for block in message["content"] if block.get("tool_use_id") == f"toolu_usage_{turn_index}")
+            assert not result.get("is_error")
+            content = json.dumps(result, ensure_ascii=False)
+            assert source in content and evidence in content
+
+    assert len(model_requests) == 2 * len(turns)
+
+
 def test_native_chat_retains_session_history_without_personal_memory(nanobot_runtime, monkeypatch):
     requests = []
 

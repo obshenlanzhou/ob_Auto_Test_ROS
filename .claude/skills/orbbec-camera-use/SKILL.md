@@ -1,6 +1,6 @@
 ---
 name: orbbec-camera-use
-description: "Use for Orbbec camera setup, integration, troubleshooting, or reference questions. Covers SDK C++/Python, ROS 1/ROS 2 and LeRobot, including dependency setup, capture failures, Jetson GMSL drivers, multi-camera synchronization and calibration, disconnect logs, raw frames, point clouds, product specifications and manuals. | 适用于奥比中光相机的接入、集成、排障或资料查询，包括 C++/Python、ROS 1/ROS 2、LeRobot、SDK 安装、找不到设备、能枚举但打不开、开流无帧、Jetson GMSL 驱动、多机同步与标定、断连日志、原始帧、点云及产品手册。"
+description: "Use for Orbbec camera setup, integration, troubleshooting, reference questions, or use of this repository’s stress-test tools in WALL-E. Covers SDK C++/Python, ROS 1/ROS 2 and LeRobot, including dependency setup, capture failures, Jetson GMSL drivers, multi-camera synchronization and calibration, disconnect logs, raw frames, point clouds, product specifications and manuals. | 适用于奥比中光相机的接入、集成、排障或资料查询，以及 WALL-E 中本仓库压测工具的使用问答。涵盖 C++/Python、ROS 1/ROS 2、LeRobot、SDK 安装、找不到设备、能枚举但打不开、开流无帧、Jetson GMSL 驱动、多机同步与标定、断连日志、原始帧、点云及产品手册。"
 ---
 
 # Orbbec camera documentation and integration
@@ -8,6 +8,8 @@ description: "Use for Orbbec camera setup, integration, troubleshooting, or refe
 This is a candidate Skill. Current-package camera and cross-Agent task acceptance is incomplete; documented coverage is separate from verified device support.
 
 Use this single entry for reference questions, customer-project integration, and device execution. Reference questions need neither a camera nor a project; do not turn them into device setup. For engineering work, follow the user's selected interface, otherwise the project's dependencies and build files. Ask only when a missing condition materially changes the answer or implementation.
+
+**WALL-E 压测工具用法。** 压测选型、命令行、网页操作、结果打包和相关追问只使用 `lookup_stress_test_usage` 和当前对话中已有的用法资料。用 `topic="overview"` 查找入口和工具 ID，用 `topic="framework"` 查自动化框架，用 `topic="results"` 查结果和打包，也可直接用独立工具 ID。已知章节标题时直接传给 `section`。网页操作用 `topic="framework", source="web_ui"` 查流程，其中「停止、查看结果和打包」说明如何结束测试或保存现场。独立工具用 `source="manifest"` 核对字段名、选项、默认值和停止策略。沿用对话里已知的工具、入口和 ROS 版本，标明本机环境需要替换的路径，并给出仓库相对路径及章节或字段。资料缺失、与用户版本不符或互相冲突时，说明已确认的范围，请用户提供会影响步骤的版本、页面字段或 `--help` 信息。
 
 **Start with the installed knowledge base / 先查本地知识库。** Query the local documentation before giving Orbbec-specific steps or deciding what to install, configure, or change. Use `orbbec-camera-docs` MCP when available and the [local CLI](references/retrieval/run.py) if the MCP call cannot run. Use `research` for first setup or a task with several conditions, `search` for one symptom or error, and `lookup_api` for a known SDK symbol. For a known guide path, manual page, or download, use the corresponding entry in the [tool selection table](references/knowledge/query-workflow.md#local-tool-selection). Collect read-only facts first when needed to scope the query. Read the applicable guide and reuse evidence already verified for this task. 接入、集成、排障和资料查询先查本地。首次接入或跨多个条件用 `research`，单一故障用 `search`。已知指南、手册页或下载资源按工具表直接查。MCP 调不通时用 CLI。按命中指南的适用条件推进。
 

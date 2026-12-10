@@ -19,6 +19,12 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def assert_documentation_mcp(profile):
+    documentation = profile["tools"]["mcpServers"]["orbbec-camera-docs"]
+    assert set(documentation["enabledTools"]) == DOCUMENTATION_TOOLS | {"lookup_stress_test_usage"}
+    assert documentation["args"][-2:] == ["--checkout-root", str(wall_e_config.CHECKOUT_ROOT)]
+
+
 @pytest.fixture
 def native_profile(tmp_path, monkeypatch):
     monkeypatch.delenv("ORBBEC_WALL_E_PERMISSION_MODE", raising=False)
@@ -57,6 +63,7 @@ def test_native_profile_precedence_and_private_owner_state(native_profile, tmp_p
     assert profile["tools"]["exec"] == {"enable": True, "allowedEnvKeys": ["SSH_AUTH_SOCK"]}
     assert not profile["tools"]["restrictToWorkspace"]
     assert set(profile["tools"]["mcpServers"]) == {"trusted", "orbbec-camera-docs"}
+    assert_documentation_mcp(profile)
     workspace = Path(profile["agents"]["defaults"]["workspace"])
     assert "WALL-E" in (workspace / "SOUL.md").read_text()
     (workspace / "SOUL.md").write_text("My personality")
@@ -118,6 +125,7 @@ def test_stateless_profile_disables_background_changes(native_profile, tmp_path)
     assert not config["tools"]["exec"]["enable"]
     assert config["tools"]["restrictToWorkspace"]
     assert set(config["tools"]["mcpServers"]) == {"orbbec-camera-docs"}
+    assert_documentation_mcp(config)
 
 
 def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile, tmp_path, monkeypatch):
@@ -144,7 +152,7 @@ def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile
         assert home != wall_e_gateway.instance_home(store.data_dir, owner_key(second_customer))
         assert wall_e_gateway.instance_home(store.data_dir, owner_key(local_owner)).parent == state / "owners"
         home.mkdir(mode=0o700, parents=True)
-        (home / "launcher.json").write_text(json.dumps({"permission_mode": "restricted"}))
+        (home / "launcher.json").write_text(json.dumps({"permission_mode": "restricted", "version": 1}))
         socket, token = wall_e_gateway.ensure_gateway(native_profile, store.data_dir, turn.owner_key)
         assert wall_e_gateway.gateway_endpoint(native_profile, store.data_dir, turn.owner_key) == (socket, token)
         assert wall_e_gateway.ensure_gateway(native_profile, store.data_dir, turn.owner_key) == (socket, token)
@@ -156,6 +164,7 @@ def test_customer_conversation_uses_a_separate_persistent_gateway(native_profile
     assert not config["tools"]["exec"]["enable"]
     assert config["tools"]["restrictToWorkspace"]
     assert set(config["tools"]["mcpServers"]) == {"orbbec-camera-docs"}
+    assert_documentation_mcp(config)
 
 
 @pytest.fixture
@@ -207,7 +216,7 @@ assert config.agents.defaults.timezone == "Asia/Shanghai"
 assert config.gateway.heartbeat.enabled and config.gateway.heartbeat.interval_s == 3600
 skills = SkillsLoader(config.workspace_path)
 assert "orbbec-camera-use" in {skill["name"] for skill in skills.list_skills()}
-assert "Orbbec" in skills.load_skill("orbbec-camera-use")
+assert "lookup_stress_test_usage" in skills.load_skill("orbbec-camera-use")
 assert skills.load_skill("unrelated") is None
 
 async def verify():
@@ -241,14 +250,20 @@ async def verify():
         assert {n[len(prefix):] for n in regular.tool_names if n.startswith(prefix)} == set(sys.argv[3:])
         manuals = await regular.execute(prefix + "list_manuals", {"model": "Gemini 335", "limit": 1})
         assert not getattr(manuals, "is_error", False) and "Gemini" in str(manuals)
+        usage = await regular.execute(prefix + "lookup_stress_test_usage", {
+            "topic": "stream_toggle_stress_test", "source": "manifest",
+        })
+        assert not getattr(usage, "is_error", False)
+        assert "standalone_test_scripts/stream_toggle_stress_test/ui_manifest.json" in str(usage)
+        assert "--toggle-mode" in str(usage)
     finally:
         await provider.aclose()
 
 asyncio.run(verify())
 """
     package_root = Path(__file__).resolve().parents[1]
-    subprocess.run([str(python), "-I", "-c", code, str(home), str(package_root), *sorted(DOCUMENTATION_TOOLS)],
-                   check=True, timeout=50)
+    subprocess.run([str(python), "-I", "-c", code, str(home), str(package_root),
+                    *sorted(DOCUMENTATION_TOOLS), "lookup_stress_test_usage"], check=True, timeout=50)
 
 
 def test_launcher_uses_private_runtime_paths_and_environment(native_profile, tmp_path, gateway_python, monkeypatch):
@@ -319,6 +334,7 @@ def inspect(config, **kwargs):
     prompt = context.build_system_prompt(session_summary={"text": "Current chat checkpoint", "last_active": "today"})
     assert "Current chat checkpoint" in prompt and "Orbbec 相机测试助手" in prompt
     assert "orbbec-camera-use" in prompt and "This is a temporary session." not in prompt
+    assert "lookup_stress_test_usage" in prompt
     assert all(data not in prompt for data in old_memory.values())
     assert context.skills.load_skill("memory") is None
     commands = agent_loop.CommandRouter()

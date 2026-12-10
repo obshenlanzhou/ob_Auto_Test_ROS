@@ -29,7 +29,7 @@ cd "$HOME/ORBBEC/ob_Auto_Test_ROS/auto_test_ws"
 
 - **自动化框架**：选择 ROS 版本、单相机 Launch、测试模式和流开关。
 - **独立脚本**：通过脚本旁的 `ui_manifest.json` 生成结构化表单，运行
-  `standalone_test_scripts/` 中的六个工具。直接入口为
+  `standalone_test_scripts/` 中的六个压测工具和图像接收统计工具。直接入口为
   `http://127.0.0.1:8000/?workspace=standalone`。
 
 两个入口共用运行监控和历史归档，任一时刻只运行一个任务。固件与 Preset 升级会在
@@ -84,6 +84,29 @@ ROS1 命令行示例：
 ```bash
 ./run_camera_auto_test.sh --help
 ```
+
+## Web UI 操作
+
+在测试机运行 `./run_camera_auto_test_ui.sh`，打开 `http://127.0.0.1:8000`。下面的路径和 Launch 文件都应按测试机上的实际安装和相机配置选择。
+
+### 自动化框架的性能压测或重启测试
+
+1. 在页面顶部选「自动化框架」。展开「驱动环境」，设置「ROS 版本」、`ROS Setup` 和 `Camera ROS Setup`，在「相机配置」里选择 `Launch`。
+2. 测有系统负载时的 FPS，选「测试模式」中的「性能」，将「性能场景」设为 `Stress · 压力`，填写「运行时长」。测试机需要安装 `stress-ng`，并确保它在运行环境的 `PATH` 中。
+3. 测反复启动后是否恢复出流，选「测试模式」中的「重启」，按需设置图像话题、运行时长或次数上限，以及 `Stable Seconds`、`Stream Timeout`、`Max Gap Seconds` 和 `Restart Delay`。
+4. 点击「开始测试」。
+
+### 独立压测和图像接收统计
+
+1. 在页面顶部选「独立脚本」，也可打开 `http://127.0.0.1:8000/?workspace=standalone`。在「选择脚本」下的「测试工具」选择对应工具。
+2. 按工具表单填写 ROS、驱动环境和适用的 Launch 或话题。六个独立压测至少填运行时长和次数上限其中一项。图像接收统计填写要订阅的图像话题，可按需设置最长运行时间。各工具字段、默认值和可选项由其 `ui_manifest.json` 提供。
+3. 点击「运行独立脚本」。固件升级和 Preset 升级压测需要确认后才会启动。
+
+### 停止、查看结果和打包
+
+- 在「运行监控」里展开「实时日志」。运行中点击当前任务的「停止」。固件和 Preset 升级会等当前升级操作到达安全点才结束。
+- 在「运行档案」的「最近任务」点击「查看」打开报告。列表会显示任务的结果目录。Web UI 的任务目录位于 `auto_test_ws/results/ui_runs/`。
+- 支持轮次打包的独立压测在「最近任务」中提供「打包」。运行中生成失败快照，结束后生成最终结果包。图像接收统计可从结果目录查看输出。见[精简打包压测结果](../standalone_test_scripts/README.zh-CN.md#精简打包压测结果)。
 
 ## 反馈服务
 
