@@ -91,6 +91,7 @@ def test_legacy_and_incomplete_native_settings(tmp_path, monkeypatch):
     config = load(home / "config.json")
     assert config["agents"]["defaults"]["model"] == "legacy-model"
     assert config["agents"]["defaults"]["timezoneMode"] == "auto"
+    assert config["agents"]["defaults"]["maxToolResultChars"] == 6_000
     assert config["providers"]["anthropic"]["extraHeaders"]["Authorization"] == "Bearer legacy-test-key"
     # An invalid or incomplete explicit override must not submit to a different provider.
     for value in ("[", "[]", "{}", '{"agents": {"defaults": []}}',

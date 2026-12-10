@@ -225,6 +225,23 @@ class AnthropicGateway(BaseHTTPRequestHandler):
         self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
         self.wfile.flush()
 
+    def send_stream_message(self, block, reason):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.event("message_start", message=self.message([], None))
+        if block["type"] == "tool_use":
+            start = {**block, "input": {}}
+            delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"], ensure_ascii=False)}
+        else:
+            start = {"type": "text", "text": ""}
+            delta = {"type": "text_delta", "text": block["text"]}
+        self.event("content_block_start", index=0, content_block=start)
+        self.event("content_block_delta", index=0, delta=delta)
+        self.event("content_block_stop", index=0)
+        self.event("message_delta", delta={"stop_reason": reason, "stop_sequence": None}, usage={"output_tokens": 6})
+        self.event("message_stop")
+
 
 @pytest.mark.parametrize("surface", ["local", "customer"])
 def test_native_chat_answers_stress_test_usage(surface, nanobot_runtime, tmp_path, monkeypatch):
@@ -232,6 +249,7 @@ def test_native_chat_answers_stress_test_usage(surface, nanobot_runtime, tmp_pat
     from orbbec_camera_auto_test_ui.customer_access import browser_owner
     from test_customer_portal import open_session, request as customer_request
 
+    monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "full_access")
     if surface == "local":
         turns = [(
             "怎样用命令行给相机数据流加系统负载并观察 FPS？",
@@ -280,21 +298,7 @@ def test_native_chat_answers_stress_test_usage(surface, nanobot_runtime, tmp_pat
             if not payload.get("stream"):
                 self.send_message([block], reason)
                 return
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.end_headers()
-            self.event("message_start", message=self.message([], None))
-            if block["type"] == "tool_use":
-                start = {**block, "input": {}}
-                delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"], ensure_ascii=False)}
-            else:
-                start = {"type": "text", "text": ""}
-                delta = {"type": "text_delta", "text": block["text"]}
-            self.event("content_block_start", index=0, content_block=start)
-            self.event("content_block_delta", index=0, delta=delta)
-            self.event("content_block_stop", index=0)
-            self.event("message_delta", delta={"stop_reason": reason, "stop_sequence": None}, usage={"output_tokens": 6})
-            self.event("message_stop")
+            self.send_stream_message(block, reason)
 
     with serve(Gateway) as gateway, serve(handler) as ui:
         monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
@@ -337,8 +341,11 @@ def test_native_chat_answers_stress_test_usage(surface, nanobot_runtime, tmp_pat
             model_input, model_result = model_requests[turn_index * 2:turn_index * 2 + 2]
             names = {tool["name"] for tool in model_input["tools"]}
             assert tool_name in names
+            assert "mcp_orbbec-camera-docs_search" in names
             if surface == "customer":
                 assert not {"exec", "reviewed_ssh"} & names
+            else:
+                assert "exec" in names
             assert question in json.dumps(model_input["messages"], ensure_ascii=False)
             if turn_index:
                 assert turns[0][0] in json.dumps(model_input["messages"], ensure_ascii=False)
@@ -349,6 +356,69 @@ def test_native_chat_answers_stress_test_usage(surface, nanobot_runtime, tmp_pat
             assert source in content and evidence in content
 
     assert len(model_requests) == 2 * len(turns)
+
+
+def test_native_chat_preloads_stress_usage_and_ui_followup(nanobot_runtime, monkeypatch):
+    monkeypatch.setenv("ORBBEC_WALL_E_PERMISSION_MODE", "full_access")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
+    manifest = "standalone_test_scripts/stream_toggle_stress_test/ui_manifest.json"
+    turns = (
+        ("怎么使用开关流压测", (manifest, "开关模式")),
+        ("我要用ui", (manifest, "开关模式", "最长运行时间", "运行独立脚本")),
+        ("怎么使用传输延迟测试", ("auto_test_ws/README.md", "ROS 2", "开始测试")),
+    )
+    replies = {question: f"已收到「{question}」的用法资料。" for question, _ in turns}
+    model_requests = []
+
+    class Gateway(AnthropicGateway):
+        def do_POST(self):
+            payload = self.read_request()
+            if self.path.endswith("/count_tokens"):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"input_tokens": 10}')
+                return
+            if payload.get("stream"):
+                content = payload["messages"][-1]["content"]
+                question = content.split("\n\n", 1)[0] if isinstance(content, str) else ""
+                if question in replies:
+                    model_requests.append(payload)
+                self.send_stream_message({"type": "text", "text": replies.get(question, "未识别问题。")}, "end_turn")
+            else:
+                self.send_message([{"type": "text", "text": "辅助回应。"}], "end_turn")
+
+    with serve(Gateway) as gateway, serve(UiHandler) as ui:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway}")
+        cookie, chat_id = create_conversation(ui)
+        nanobot_runtime.append(owner_key(cookie.split("=", 1)[1]))
+        headers = {"Origin": f"http://127.0.0.1:{ui}", "Content-Type": "application/json", "Cookie": cookie}
+
+        for count, (question, evidence) in enumerate(turns, 1):
+            body = json.dumps({"question": question, "conversation_id": chat_id})
+            status, body = request(ui, "POST", ANALYZE_STREAM_PATH, body=body, headers=headers, timeout=60)
+            assert status == 200, body
+            events = [json.loads(line) for line in body.splitlines()]
+            assert events[-1] == {"type": "done", "truncated": False}, events
+            reply = "".join(event["text"] for event in events if event["type"] == "delta")
+            assert reply == replies[question]
+
+            assert len(model_requests) == count
+            payload = model_requests[-1]
+            assert not payload.get("tools")
+            assert payload["thinking"] == {"type": "disabled"}
+            current = payload["messages"][-1]
+            assert current["role"] == "user"
+            question_text, runtime_context = current["content"].split("\n\n", 1)
+            assert question_text == question
+            assert runtime_context.startswith("[Runtime Context ")
+            assert all(text in runtime_context for text in evidence)
+
+        status, body = request(ui, "GET", f"{CONVERSATIONS_PATH}/{chat_id}", headers=headers, timeout=15)
+        assert status == 200, body
+        history = json.loads(body)["conversation"]["messages"]
+        assert [message["content"] for message in history if message["role"] == "user"] == [
+            question for question, _ in turns
+        ]
 
 
 def test_native_chat_retains_session_history_without_personal_memory(nanobot_runtime, monkeypatch):

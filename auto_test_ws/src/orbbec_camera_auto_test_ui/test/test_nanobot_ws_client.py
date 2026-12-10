@@ -191,10 +191,20 @@ def test_compact_without_text_renders_the_native_status_in_stream_and_history(ph
     assert rows == [{"role": "user", "content": "/compact"}, {"role": "assistant", "content": expected}]
 
 
-@pytest.mark.parametrize(("failure", "status"), [("connection", 502), ("timeout", 504), ("rate_limit", 429)])
-def test_native_model_failure_reaches_caller(failure, status, capsys):
-    ws = Socket([{"event": "turn_end", "outcome": "failed", "failure_error_kind": failure}])
+@pytest.mark.parametrize(("failure", "attempts", "status", "message"), [
+    ("connection", 4, 502, "模型服务连接失败，网关重试后仍未收到响应。"),
+    ("connection", None, 502, "模型服务连接失败，请稍后重试。"),
+    ("timeout", None, 504, "模型服务响应超时，请稍后重试。"),
+    ("rate_limit", None, 429, "模型服务请求过多，请稍后重试。"),
+    ("unknown", None, 502, "nanobot 未能完成本轮回复，请检查网关和模型配置。"),
+])
+def test_native_model_failure_reaches_caller(failure, attempts, status, message, capsys):
+    event = {"event": "turn_end", "outcome": "failed", "failure_error_kind": failure}
+    if attempts is not None:
+        event["failure_attempts"] = attempts
+    ws = Socket([event])
     with pytest.raises(client.GatewayError) as error:
         client.stream_turn(ws, "stable", "hello", control=False)
     assert error.value.status == status
+    assert str(error.value) == message
     assert records(capsys) == []

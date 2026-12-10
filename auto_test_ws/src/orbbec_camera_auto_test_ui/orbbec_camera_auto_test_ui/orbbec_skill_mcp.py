@@ -40,6 +40,14 @@ MAX_USAGE_SOURCE_CHARS = 48_000
 MAX_USAGE_SECTION_CHARS = 4_000
 _HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_MANIFEST_OVERVIEW_KEYS = (
+    "schema_version", "id", "version", "title", "description", "script", "risk",
+    "stop_policy", "package_results", "confirmation", "required_any",
+)
+_MANIFEST_FIELD_OVERVIEW_KEYS = (
+    "name", "option", "type", "label", "label_en", "required", "default", "defaults_by_ros_version",
+    "choices", "min", "max", "step", "max_items", "when", "config_file_required", "launch_filename_contains", "note",
+)
 
 
 def _read_usage_source(root: Path, path: str) -> str | None:
@@ -91,7 +99,13 @@ def _usage_manifest(root: Path, topic: str, field: str | None) -> dict:
 
     result = {"status": "ok", "path": path}
     if field is None:
-        return {**result, "manifest": manifest}
+        overview = {key: manifest[key] for key in _MANIFEST_OVERVIEW_KEYS if key in manifest}
+        overview["fields"] = [
+            {key: item[key] for key in _MANIFEST_FIELD_OVERVIEW_KEYS if key in item}
+            for item in fields if item.get("section") == "basic" or item.get("required")
+        ]
+        overview["advanced_fields"] = [item["name"] for item in fields if item.get("section") == "advanced"]
+        return {**result, "manifest": overview}
     for item in fields:
         if field in (item.get("name"), item.get("option"), item.get("label"), item.get("label_en")):
             return {**result, "section": f"fields.{item['name']}", "field": item, "version": manifest.get("version")}
@@ -142,6 +156,8 @@ def lookup_stress_test_usage(
         if topic == "overview":
             result["topics"] = USAGE_TOPICS
         return {**result, "sections": titles}
+    if topic == "framework" and section in {"传输延迟", "传输延迟测试", "单版本传输延迟测试"}:
+        section = "传输延迟测试" if source == "web_ui" else "单版本传输延迟测试"
     if section not in titles:
         return {"status": "section_not_found", "path": path, "sections": titles}
 
@@ -176,21 +192,25 @@ async def documentation_server(skill_directory: Path, index_directory: Path, che
 
     root = (checkout_root or Path(__file__).resolve().parents[4]).resolve()
 
-    @server.tool(name=STRESS_USAGE_TOOL)
+    @server.tool(name=STRESS_USAGE_TOOL, structured_output=False)
     def usage(
         topic: str, section: str | None = None, source: Literal["guide", "web_ui", "manifest"] = "guide",
         offset: int = 0,
-    ) -> dict:
+    ) -> str:
         """查当前发布随附的相机压测工具用法、Web UI、CLI 和结果说明。纯资料查询。
 
         topic 用 overview（工具未确定时）、framework、results 或具体的独立脚本 ID。
-        framework 的常用章节为「性能测试」「Launch 重启测试」「结果目录」，独立脚本打包见 results 的「精简打包压测结果」。
-        参数 source=web_ui 列出通用的页面入口、启动、停止、日志与打包说明。独立脚本的具体表单字段用
-        source=manifest（可用 section 选字段名、CLI 参数或表单标签）。source=guide 查版本条件和命令。
+        framework 的常用章节为「性能测试」「传输延迟测试」「Launch 重启测试」「结果目录」。
+        ROS 2 传输延迟用 topic=framework、section=传输延迟测试，页面操作指定 source=web_ui，完整说明和命令行示例用 source=guide。
+        独立脚本打包见 results 的「精简打包压测结果」。
+        参数 source=web_ui 列出通用的页面入口、启动、停止、日志与打包说明。独立脚本的 source=manifest
+        返回基础和必填字段，advanced_fields 列出高级字段名称。用 section 指定字段名、CLI 参数或表单标签可查询该字段的完整配置。
+        source=guide 查版本条件和命令。
         已知标题时直接传给 section 读取正文。省略 section 可查看目录。有 next_offset 时可用 offset 继续读该章节。
         用结果中的 path 和 section 或字段作为出处。缺失的资料不能证明某个选项存在或不存在。
         """
-        return lookup_stress_test_usage(root, topic, section, source=source, offset=offset)
+        result = lookup_stress_test_usage(root, topic, section, source=source, offset=offset)
+        return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
     return server
 

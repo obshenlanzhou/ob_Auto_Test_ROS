@@ -96,6 +96,15 @@ ROS1 命令行示例：
 3. 测反复启动后是否恢复出流，选「测试模式」中的「重启」，按需设置图像话题、运行时长或次数上限，以及 `Stable Seconds`、`Stream Timeout`、`Max Gap Seconds` 和 `Restart Delay`。
 4. 点击「开始测试」。
 
+### 传输延迟测试
+
+1. 在「自动化框架」的「驱动环境」选择 ROS 2，填写 `ROS Setup` 和 `Camera ROS Setup`，在「测试模式」选择「传输延迟」。
+2. 在「相机配置」选择单相机 `Launch`，或通过「多相机」配置设备和必测流。
+3. 选择「接收方式」。标准 ROS 可选择跨进程或同进程 IPC，并设置订阅可靠性。GPU 测试需要当前相机驱动支持相应的 GPU 后端。设置「采样时长」，按需在「高级设置」调整预热，然后点击「开始测试」。
+4. 在运行监控中查看各路平均端到端时延和 FPS，完成后可点击「对比数据」与历史任务比较。完整选项、命令行和结果文件见[单版本传输延迟测试](#单版本传输延迟测试)。
+
+命令行入口为 `./run_camera_auto_test.sh --mode performance --scenario transport_latency`。使用时按测试机环境和相机配置填写 `--ros-setup`、`--driver-setup`、`--launch-file` 及 `--duration`。
+
 ### 独立压测和图像接收统计
 
 1. 在页面顶部选「独立脚本」，也可打开 `http://127.0.0.1:8000/?workspace=standalone`。在「选择脚本」下的「测试工具」选择对应工具。

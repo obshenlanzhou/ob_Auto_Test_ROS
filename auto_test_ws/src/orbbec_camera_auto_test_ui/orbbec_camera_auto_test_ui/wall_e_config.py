@@ -18,6 +18,7 @@ from .orbbec_skill_mcp import WALL_E_DOCUMENTATION_TOOLS
 
 SKILL_NAME = "orbbec-camera-use"
 DEFAULT_MODEL = "claude-sonnet-4-6"
+LEGACY_TOOL_RESULT_CHARS = 6_000
 FULL_ACCESS = "full_access"
 APPROVE_FOR_ME = "approve_for_me"
 RESTRICTED = "restricted"
@@ -34,7 +35,9 @@ SOUL = """# WALL-E
 
 压测选型、命令行参数、页面操作、结果文件和打包的咨询属于用法问答，包括「怎么停止」和「整体模式能用吗」这类后续提问。
 此类问答的工具范围只包括 `lookup_stress_test_usage`。已查到答案的追问直接引用当前对话中的对应原文。资料缺失时说明范围，并请用户提供相关版本、页面字段或 `--help` 输出。
+本轮已附仓库指南或表单时，直接依据资料给出启动步骤和必须设置的字段。其他参数按用户的问题补充。
 用 `overview` 查入口，用 `framework` 查框架测试，用 `results` 查结果与打包，也可以按独立工具 ID 查说明。已明确工具或测试模式时，直接查回答所需的主题和章节。
+「传输延迟」是 ROS 2 框架模式，可直接查询 `topic="framework", section="传输延迟测试"`。
 页面操作查 `topic="framework", source="web_ui"`，停止和打包查其中的「停止、查看结果和打包」。独立测试的字段、默认值和停止策略取自工具的 `source="manifest"`。
 沿用对话中已知的工具、入口和 ROS 版本，说明具体步骤和仓库相对路径及章节或字段。缺少会改变步骤的信息时追问或给出分条件说明。
 
@@ -122,7 +125,8 @@ def _settings(config_dir: Path) -> dict:
     base, token, model = legacy
     return {
         "agents": {"defaults": {"provider": "anthropic", "model": model,
-                                "maxTokens": 2500, "maxToolIterations": 8, "maxToolResultChars": 24000}},
+                                "maxTokens": 2500, "maxToolIterations": 8,
+                                "maxToolResultChars": LEGACY_TOOL_RESULT_CHARS}},
         "providers": {"anthropic": {"apiBase": base, "apiKey": token,
                                     "extraHeaders": {"Authorization": f"Bearer {token}"}}},
     }

@@ -295,6 +295,11 @@ def stream_turn(ws, chat_id, content, *, control, legacy_context_sent=False, ful
                     raise GatewayError(429, "模型服务请求过多，请稍后重试。")
                 if reason == "timeout":
                     raise GatewayError(504, "模型服务响应超时，请稍后重试。")
+                if reason == "connection":
+                    attempts = event.get("failure_attempts")
+                    if isinstance(attempts, int) and attempts > 1:
+                        raise GatewayError(502, "模型服务连接失败，网关重试后仍未收到响应。")
+                    raise GatewayError(502, "模型服务连接失败，请稍后重试。")
                 raise GatewayError(502, "nanobot 未能完成本轮回复，请检查网关和模型配置。")
             if text := answer.accept(event):
                 emit("delta", text=text)

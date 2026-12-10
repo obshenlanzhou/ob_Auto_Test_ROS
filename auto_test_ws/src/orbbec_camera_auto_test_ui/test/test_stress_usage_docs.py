@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -30,6 +31,39 @@ def test_release_documents_cover_framework_and_standalone_usage():
     field = lookup(CHECKOUT_ROOT, "stream_toggle_stress_test", "开关模式", source="manifest")
     assert field["section"] == "fields.toggle_mode"
     assert field["field"]["defaults_by_ros_version"] == {"2": "all", "1": "individual"}
+
+
+@pytest.mark.parametrize("topic", usage.STANDALONE_TOPICS)
+def test_manifest_overview_fits_gateway_preview_and_keeps_field_details(topic):
+    lookup = usage.lookup_stress_test_usage
+    result = lookup(CHECKOUT_ROOT, topic, source="manifest")
+    source = json.loads((CHECKOUT_ROOT / result["path"]).read_text(encoding="utf-8"))
+    manifest = result["manifest"]
+    assert len(json.dumps(result, ensure_ascii=False, separators=(",", ":"))) <= 5_000
+    assert manifest["stop_policy"] == source["stop_policy"]
+    assert manifest.get("required_any") == source.get("required_any")
+    assert manifest.get("confirmation") == source.get("confirmation")
+    basic = [field for field in source["fields"] if field["section"] == "basic" or field.get("required")]
+    assert [field["name"] for field in manifest["fields"]] == [field["name"] for field in basic]
+    for field, original in zip(manifest["fields"], basic, strict=True):
+        for key in ("required", "label", "option", "choices", "default", "defaults_by_ros_version"):
+            assert field.get(key) == original.get(key)
+    advanced = [field for field in source["fields"] if field["section"] == "advanced"]
+    assert manifest["advanced_fields"] == [field["name"] for field in advanced]
+    for selector in (advanced[0]["name"], advanced[0]["option"], advanced[0]["label"]):
+        assert lookup(CHECKOUT_ROOT, topic, selector, source="manifest")["field"] == advanced[0]
+
+
+@pytest.mark.parametrize("section", ["传输延迟", "传输延迟测试", "单版本传输延迟测试"])
+def test_transport_latency_lookup_resolves_ui_label_in_both_sources(section):
+    lookup = usage.lookup_stress_test_usage
+    guide = lookup(CHECKOUT_ROOT, "framework", section)
+    assert guide["status"] == "ok" and guide["section"] == "单版本传输延迟测试"
+    assert "--transport-receiver gpu" in guide["text"]
+    ui = lookup(CHECKOUT_ROOT, "framework", section, source="web_ui")
+    assert ui["status"] == "ok" and ui["section"] == "传输延迟测试"
+    assert all(label in ui["text"] for label in ("ROS 2", "测试模式", "采样时长", "开始测试"))
+    assert "独立压测和图像接收统计" not in ui["text"]
 
 
 def test_unknown_topics_paths_and_symbolic_links(tmp_path):
