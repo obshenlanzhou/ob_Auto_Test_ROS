@@ -600,3 +600,176 @@ def test_launch_restart_image_paths_are_per_camera_stream_and_non_overwriting(
     assert sequence.next_path(
         "/camera_01/depth/image_raw/compressedDepth", ".jpg"
     ) == tmp_path / "camera_01" / "depth_compressed_depth" / "image_0001.jpg"
+
+
+class AlignmentHarness(FakeHarness):
+    """A mixed ROS 2 graph with split depth outputs and public driver topics."""
+
+    ros_version = "2"
+
+    def __init__(self, monkeypatch):
+        self.states = {
+            "/rig/front": SimpleNamespace(alignment_enabled=True, alignment_mode="HW",
+                                         alignment_target="COLOR", native_depth_available=False),
+            "/rig/back": SimpleNamespace(alignment_enabled=True, alignment_mode="SW",
+                                        alignment_target="COLOR", native_depth_available=True),
+        }
+        self.device = SimpleNamespace(depth_registration=True, align_mode="HW",
+                                      align_target_stream="COLOR")
+        topics = {
+            ns + "/" + stream + "/" + output: ["sensor_msgs/msg/" + msg]
+            for ns in self.states
+            for stream in ("depth", "depth_registered")
+            for output, msg in (("image_raw", "Image"), ("points", "PointCloud2"))
+        }
+        topics.update({
+            "/public/depth/image_raw": ["sensor_msgs/msg/Image"],
+            "/public/depth/image_unaligned": ["sensor_msgs/msg/Image"],
+            "/public/depth/points": ["sensor_msgs/msg/PointCloud2"],
+            "/public/depth_registered/points": ["sensor_msgs/msg/PointCloud2"],
+            "/rig/front/imu/sample": ["sensor_msgs/msg/Imu"],
+        })
+        super().__init__(topics)
+        self.node = self
+        self.clients = []
+        self.destroyed = []
+        monkeypatch.setitem(sys.modules, "rosidl_runtime_py.utilities", SimpleNamespace(
+            get_service=lambda name: SimpleNamespace(Request=object)))
+
+    def get_service_names_and_types(self):
+        services = {ns + "/get_runtime_config": ["camera_msgs/srv/GetRuntimeConfig"]
+                    for ns in self.states}
+        services["/public/get_device_config"] = ["orbbec_camera_msgs/srv/GetDeviceConfig"]
+        for ns in [*self.states, "/public"]:
+            services[ns + "/toggle_depth"] = ["std_srvs/srv/SetBool"]
+        return services
+
+    def create_client(self, service_type, service):
+        ns = service.rsplit("/", 1)[0]
+        response = (SimpleNamespace(success=True, **vars(self.device)) if ns == "/public"
+                    else SimpleNamespace(success=True, state=self.states[ns]))
+        future = SimpleNamespace(done=lambda: True, result=lambda: response)
+        client = SimpleNamespace(wait_for_service=lambda **kwargs: True, call_async=lambda req: future)
+        self.clients.append(client)
+        return client
+
+    def destroy_client(self, client):
+        self.destroyed.append(client)
+
+
+@pytest.mark.parametrize("folder", [
+    "launch_restart_stream_check", "export_load_stress_test", "launch_param_load_stress",
+    "preset_upgrade_stress_test",
+])
+def test_depth_discovery_uses_each_camera_alignment(folder, monkeypatch):
+    runner = load_script(ROOT / folder / (folder + ".py"), "depth_" + folder)
+    harness = AlignmentHarness(monkeypatch)
+    expected = {
+        "/rig/front/depth_registered/image_raw",
+        "/rig/back/depth/image_raw", "/rig/back/depth_registered/image_raw",
+        "/public/depth/image_raw",
+    }
+    cameras = ["rig/front", "rig/back", "public"]
+    options = dict(harness=harness, timeout=0.1, settle_seconds=0)
+    if folder == "launch_restart_stream_check":
+        harness.list_image_topics = lambda: runner.RosImageHarness.list_image_topics(harness)
+        topics = runner.discover_image_topics(
+            harness=harness, session=SimpleNamespace(assert_running=lambda: None),
+            timeout=0.01, emit=None)
+    elif folder == "launch_param_load_stress":
+        topics = [topic for name in cameras
+                  for topic in runner.discover_image_topics(camera_name=name, **options)]
+    else:
+        topics, owners = runner.discover_image_topics(camera_names=cameras, sessions=[], **options)
+        assert owners == {t: t.rsplit("/", 2)[0].strip("/") for t in expected}
+    assert set(topics) == expected
+    assert len(harness.clients) == 3
+    assert harness.destroyed == harness.clients
+
+
+def test_hw_d2c_filters_only_suppressed_clouds_and_rejects_explicit_native(monkeypatch):
+    module = load_helper()
+    harness = AlignmentHarness(monkeypatch)
+    options = dict(harness=harness, camera_names=["rig/front", "rig/back", "public"],
+                   imu_topics=[], timeout=0, settle_seconds=0)
+    points, imus, owners = module.discover_sensor_topics(point_cloud_topics=[], **options)
+    assert set(points) == {
+        "/rig/front/depth_registered/points", "/rig/back/depth/points",
+        "/rig/back/depth_registered/points", "/public/depth/points",
+        "/public/depth_registered/points",
+    }
+    assert imus == ["/rig/front/imu/sample"]
+    assert set(owners) == set(points + imus)
+    with pytest.raises(ValueError, match="/rig/front/depth_registered/points"):
+        module.discover_sensor_topics(point_cloud_topics=["/rig/front/depth/points"], **options)
+    del harness.topic_types["/rig/front/depth_registered/points"]
+    points, _, _ = module.discover_sensor_topics(point_cloud_topics=[], **options)
+    assert not any(topic.startswith("/rig/front/") for topic in points)
+
+
+def test_depth_selection_preserves_public_sw_and_unknown_drivers(monkeypatch):
+    module = load_helper()
+    harness = AlignmentHarness(monkeypatch)
+    harness.device.align_mode = "SW"
+    harness.states["/rig/front"].alignment_enabled = False
+    harness.states["/rig/back"].alignment_target = "DEPTH"
+    topics = [topic for topic in harness.topic_types if "/image_" in topic]
+    topics += ["/legacy/depth/image_raw", "/legacy/depth_registered/image_raw"]
+    assert set(module.select_depth_images(harness, topics)) == set(topics) - {
+        "/rig/front/depth_registered/image_raw", "/rig/back/depth_registered/image_raw"}
+    harness.states["/rig/front"].alignment_enabled = True
+    harness.states["/rig/front"].native_depth_available = True
+    assert "/rig/front/depth/image_raw" in module.select_depth_images(harness, topics)
+
+
+def test_ros1_depth_selection_reads_runtime_config(monkeypatch):
+    module = load_helper()
+    state = SimpleNamespace(alignment_enabled=True, alignment_mode="HW",
+                            alignment_target="COLOR", native_depth_available=False)
+    service = "/rig/cam/get_runtime_config"
+    monkeypatch.setitem(sys.modules, "rosservice", SimpleNamespace(
+        get_service_list=lambda: [service], get_service_class_by_name=lambda path: object))
+    harness = SimpleNamespace(ros_version="1", _rospy=SimpleNamespace(
+        ServiceProxy=lambda path, cls: lambda: SimpleNamespace(success=True, state=state)))
+    topics = ["/rig/cam/depth/image_raw", "/rig/cam/depth_registered/image_raw"]
+    assert module.select_depth_images(harness, topics) == [topics[1]]
+
+
+def test_toggle_uses_one_output_per_depth_service(monkeypatch):
+    runner = load_script(ROOT / "stream_toggle_stress_test/stream_toggle_stress_test.py",
+                         "depth_toggle")
+    harness = AlignmentHarness(monkeypatch)
+    targets, skipped = runner.discover_stream_targets(
+        harness=harness, session=SimpleNamespace(assert_running=lambda: None),
+        explicit_topics=[], timeout=0.1, settle_seconds=0)
+    assert {t.topic: t.service for t in targets} == {
+        "/rig/front/depth_registered/image_raw": "/rig/front/toggle_depth",
+        "/rig/back/depth/image_raw": "/rig/back/toggle_depth",
+        "/public/depth/image_raw": "/public/toggle_depth",
+    }
+    assert {s["topic"] for s in skipped} >= {
+        "/rig/front/depth/image_raw", "/rig/back/depth_registered/image_raw"}
+
+
+def test_alignment_query_timeout_preserves_failure_and_releases_client(monkeypatch):
+    module = load_helper()
+    harness = AlignmentHarness(monkeypatch)
+    client = SimpleNamespace(wait_for_service=lambda **kwargs: False)
+    harness.create_client = lambda cls, name: client
+    topics = ["/rig/front/depth/image_raw", "/rig/front/depth_registered/image_raw"]
+    with pytest.raises(TimeoutError, match="/rig/front/get_runtime_config"):
+        module.select_depth_images(harness, topics)
+    assert harness.destroyed == [client]
+
+
+def test_legacy_driver_retains_depth_checks_without_alignment_service(monkeypatch):
+    module = load_helper()
+    harness = AlignmentHarness(monkeypatch)
+    harness.get_service_names_and_types = lambda: {}
+    topics = ["/public/depth/image_raw", "/public/depth/image_unaligned"]
+    assert module.select_depth_images(harness, topics) == topics
+    points, _, _ = module.discover_sensor_topics(
+        harness=harness, camera_names=["rig/front"], point_cloud_topics=[], imu_topics=[],
+        timeout=0, settle_seconds=0)
+    assert set(points) == {"/rig/front/depth/points", "/rig/front/depth_registered/points"}
+    assert not harness.clients

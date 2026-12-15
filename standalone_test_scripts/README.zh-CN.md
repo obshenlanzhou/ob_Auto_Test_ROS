@@ -6,6 +6,22 @@ English: [README.md](README.md)
 `orbbec_camera_auto_test` 自动化测试框架，尽量只依赖 ROS、Orbbec 相机驱动工作空间
 以及 Python 标准库。
 
+## D2C 压测的话题选择
+
+反复启动、Launch 参数加载、配置导入导出、Preset 升级和开关流压测按相机分别选择深度话题。
+建议留空图像和点云话题，让脚本自动发现。显式指定的话题始终必检。
+
+- 公版驱动在硬件 D2C 下仍会通过 `depth/image_raw` 发布深度图。脚本保留已发现的
+  `depth/points` 和 `depth_registered/points`。若同时发现 `depth/image_unaligned`，
+  脚本通过 `get_device_config` 确认仅在软件 D2C 下监控它。
+- 对于通过 `get_runtime_config` 确认硬件 D2C 已停发原生深度的驱动，
+  同时发现两路深度图时只监控 `depth_registered/image_raw`。自动发现跳过
+  `depth/points`，保留已发布的 `depth_registered/points`。
+- 软件 D2C 下，启动和配置类压测保留两路深度图。开关流自动发现对同一个
+  `toggle_depth` 服务只选一路图像，优先使用 `depth/image_raw`。
+
+驱动未提供相应配置服务时，脚本保留原有的收帧检查。某个话题收不到帧本身不会触发跳过。
+
 ## 目录结构
 
 ```text

@@ -33,6 +33,7 @@ from _test_protocol import (
 )
 from _sensor_artifacts import (
     is_hidden_topic,
+    select_depth_images,
     sensor_capture_progress,
     SensorCaptureMonitor,
     SensorArtifactPathSequence,
@@ -686,7 +687,8 @@ def discover_image_topics(
             and unchanged_since is not None
             and now - unchanged_since >= settle_seconds
         ):
-            return topics, latest_topic_cameras
+            topics = select_depth_images(harness, topics)
+            return topics, {topic: latest_topic_cameras[topic] for topic in topics}
         harness.spin_once(0.1)
     missing = sorted(set(camera_names) - set(latest_topic_cameras.values()))
     detail = f"; no image topics for: {', '.join(missing)}" if missing else ""

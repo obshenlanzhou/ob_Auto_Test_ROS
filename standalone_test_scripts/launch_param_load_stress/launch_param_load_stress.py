@@ -32,6 +32,7 @@ from _test_protocol import (
 )
 from _sensor_artifacts import (
     is_hidden_topic,
+    select_depth_images,
     SensorCaptureMonitor,
     SensorArtifactPathSequence,
     capture_sensor_artifacts,
@@ -1021,7 +1022,7 @@ def discover_image_topics(
             and unchanged_since is not None
             and now - unchanged_since >= settle_seconds
         ):
-            return topics
+            return select_depth_images(harness, topics)
         harness.spin_once(0.1)
     raise TimeoutError(
         f"image topic discovery for {camera_name} timed out after {timeout:.1f}s"

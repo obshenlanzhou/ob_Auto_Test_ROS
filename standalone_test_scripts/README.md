@@ -7,6 +7,26 @@ This directory contains customer-facing test scripts that can run without the
 should only depend on ROS, the Orbbec camera driver workspace, and standard
 Python modules where possible.
 
+## Depth topics during D2C stress tests
+
+Launch restart, launch parameter load, export/load, preset upgrade and stream toggle
+tests select depth topics per camera. Leave the image and point cloud lists empty
+for automatic discovery. Explicitly selected topics are required.
+
+- With hardware D2C, the public driver publishes aligned depth on `depth/image_raw`.
+  The tests keep both advertised point clouds, `depth/points` and `depth_registered/points`.
+  If `depth/image_unaligned` also appears, the tests check `get_device_config`
+  and monitor that extra image only for software D2C.
+- When `get_runtime_config` confirms that hardware D2C suppresses native depth,
+  the tests select `depth_registered/image_raw` when both depth images are advertised.
+  Discovery skips `depth/points` and keeps `depth_registered/points` when advertised.
+- With software D2C, restart and configuration tests monitor both depth images.
+  Automatic stream toggle discovery picks one image per `toggle_depth` service,
+  preferring `depth/image_raw`.
+
+Drivers without a configuration service retain the existing frame checks.
+Missing frames alone never cause the tests to skip a topic.
+
 ## Directory Layout
 
 ```text

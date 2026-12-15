@@ -29,6 +29,7 @@ from _test_protocol import (
     test_environment_markdown,
 )
 from _sensor_artifacts import (
+    inactive_depth_images,
     is_hidden_topic,
     SensorCaptureMonitor,
     capture_sensor_artifacts,
@@ -370,7 +371,8 @@ def stream_target_from_topic(topic: str) -> StreamTarget:
         raise ValueError(
             f"image topic must match /<camera-namespace>/<stream>/image_raw: {topic}"
         )
-    stream = parts[-2]
+    # Both depth outputs are controlled by the same physical depth stream.
+    stream = "depth" if parts[-2] == "depth_registered" else parts[-2]
     namespace_parts = parts[:-2]
     if not namespace_parts:
         raise ValueError(f"image topic does not contain a camera namespace: {topic}")
@@ -1149,12 +1151,18 @@ def discover_stream_targets(
             settled_since = time.monotonic()
         elif signature and settled_since is not None:
             if time.monotonic() - settled_since >= settle_seconds:
-                return targets, skipped
+                break
     if explicit_topics:
         detail = "; ".join(last_explicit_errors) or "targets did not become ready"
         raise RuntimeError(f"explicit stream preflight failed within {timeout:.1f}s: {detail}")
     if last_targets:
-        return last_targets, last_skipped
+        excluded = inactive_depth_images(
+            harness, [target.topic for target in last_targets], one_per_stream=True
+        )
+        last_skipped.extend(
+            {"topic": topic, "reason": reason} for topic, reason in excluded.items()
+        )
+        return [target for target in last_targets if target.topic not in excluded], last_skipped
     raise RuntimeError(
         f"no toggle-capable sensor_msgs/Image streams discovered within {timeout:.1f}s"
     )
@@ -3129,6 +3137,8 @@ def run(args) -> int:
                 timeout=config["discovery_timeout"],
                 settle_seconds=config["discovery_settle"],
             )
+            if args.toggle_mode == "individual" and len({t.service for t in targets}) != len(targets):
+                raise ValueError("Select one depth image per camera for individual stream toggles")
             result["targets"] = [asdict(target) for target in targets]
             result["skipped_image_topics"] = skipped
             camera_count = len({target.camera_namespace for target in targets})

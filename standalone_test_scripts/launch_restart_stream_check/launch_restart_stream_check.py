@@ -32,6 +32,7 @@ from _test_protocol import (
 )
 from _sensor_artifacts import (
     is_hidden_topic,
+    select_depth_images,
     sensor_capture_progress,
     SensorCaptureMonitor,
     SensorArtifactPathSequence,
@@ -655,7 +656,7 @@ def discover_image_topics(
         harness.spin_once(0.2)
         last_topics = harness.list_image_topics()
     if last_topics:
-        return last_topics
+        return select_depth_images(harness, last_topics)
     raise RuntimeError(f"no sensor_msgs/Image topics discovered within {timeout:.1f}s")
 
 

@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 
 POINT_CLOUD_TYPES = {"sensor_msgs/msg/PointCloud2", "sensor_msgs/PointCloud2"}
@@ -84,6 +84,145 @@ def _topic_has_type(type_names: Sequence[str], accepted: set[str]) -> bool:
     return any(type_name in accepted for type_name in type_names)
 
 
+class DepthAlignment(NamedTuple):
+    mode: str
+    native_suppressed: bool
+
+
+def _read_depth_alignment(
+    harness: Any, namespace: str, *, include_device_config: bool = False, timeout: float = 3.0
+) -> Optional[DepthAlignment]:
+    """Read the advertised driver interface once after topic discovery settles."""
+    services = [(f"{namespace}/get_runtime_config", "GetRuntimeConfig")]
+    if include_device_config:
+        services.append((f"{namespace}/get_device_config", "GetDeviceConfig"))
+    version = getattr(harness, "ros_version", None)
+    if version == "2":
+        advertised = dict(harness.node.get_service_names_and_types())
+        for service, name in services:
+            type_name = next((t for t in advertised.get(service, ())
+                              if t.endswith("/srv/" + name)), None)
+            if type_name:
+                break
+        else:
+            return None
+
+        from rosidl_runtime_py.utilities import get_service
+
+        service_type = get_service(type_name)
+        client = harness.node.create_client(service_type, service)
+        deadline = time.monotonic() + timeout
+        try:
+            if not client.wait_for_service(timeout_sec=timeout):
+                raise TimeoutError(f"{service} not available within {timeout:.1f}s")
+            future = client.call_async(service_type.Request())
+            while not future.done():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError(f"{service} timed out after {timeout:.1f}s")
+                harness.spin_once(min(0.1, remaining))
+            response = future.result()
+        finally:
+            harness.node.destroy_client(client)
+    elif version == "1":
+        from rosservice import get_service_class_by_name, get_service_list
+
+        outcome = {}
+
+        def invoke():
+            try:
+                advertised = get_service_list()
+                for service, _ in services:
+                    if service in advertised:
+                        service_type = get_service_class_by_name(service)
+                        if service_type is not None:
+                            outcome["service"] = service
+                            outcome["response"] = harness._rospy.ServiceProxy(service, service_type)()
+                            return
+            except Exception as exc:
+                outcome["error"] = exc
+
+        worker = threading.Thread(target=invoke, daemon=True)
+        worker.start()
+        worker.join(timeout)
+        if worker.is_alive():
+            raise TimeoutError(f"{namespace} alignment query timed out after {timeout:.1f}s")
+        if "error" in outcome:
+            raise RuntimeError(f"{namespace} alignment query failed: {outcome['error']}") from outcome["error"]
+        if "response" not in outcome:
+            return None
+        service, response = outcome["service"], outcome["response"]
+    else:
+        return None
+
+    if response is None or not response.success:
+        message = response.message if response is not None else "no response"
+        raise RuntimeError(f"{service}: {message}")
+    if service.endswith("/get_runtime_config"):
+        state = response.state
+        d2c = state.alignment_enabled and state.alignment_target == "COLOR"
+        mode = state.alignment_mode if d2c else "OFF"
+        return DepthAlignment(mode, mode == "HW" and not state.native_depth_available)
+    # The public driver publishes aligned images and XYZ points on the usual
+    # depth topics. Only its extra image_unaligned output requires SW D2C.
+    d2c = response.depth_registration and response.align_target_stream == "COLOR"
+    return DepthAlignment(response.align_mode if d2c else "OFF", False)
+
+
+def inactive_depth_images(
+    harness: Any, topics: Sequence[str], *, one_per_stream: bool = False
+) -> Dict[str, str]:
+    """Select after graph discovery settles, separately for each camera."""
+    advertised = set(topics)
+    skipped = {}
+    for raw in topics:
+        if not raw.endswith("/depth/image_raw"):
+            continue
+        namespace = raw.rsplit("/", 2)[0]
+        registered = f"{namespace}/depth_registered/image_raw"
+        unaligned = f"{namespace}/depth/image_unaligned"
+        if registered not in advertised and unaligned not in advertised:
+            continue
+        alignment = _read_depth_alignment(
+            harness, namespace, include_device_config=unaligned in advertised
+        )
+        if unaligned in advertised and alignment and alignment.mode != "SW":
+            skipped[unaligned] = "unaligned depth requires software D2C"
+        if registered not in advertised:
+            continue
+        if alignment and alignment.native_suppressed:
+            skipped[raw] = f"hardware D2C publishes depth on {registered}"
+        elif alignment and alignment.mode == "OFF":
+            skipped[registered] = "depth-to-color alignment is inactive"
+        elif one_per_stream:
+            skipped[registered] = f"shares the depth toggle with {raw}"
+    return skipped
+
+
+def select_depth_images(harness: Any, topics: Sequence[str]) -> List[str]:
+    skipped = inactive_depth_images(harness, topics)
+    for topic, reason in skipped.items():
+        print(f"[DISCOVERY] skip {topic}: {reason}", flush=True)
+    return [topic for topic in topics if topic not in skipped]
+
+
+def _select_point_clouds(harness: Any, topics: Sequence[str], explicit: bool) -> List[str]:
+    selected = []
+    for topic in topics:
+        if topic.endswith("/depth/points"):
+            namespace = topic.rsplit("/", 2)[0]
+            alignment = _read_depth_alignment(harness, namespace)
+            if alignment and alignment.native_suppressed:
+                reason = (f"hardware D2C disables {topic}; enable pointcloud.colored "
+                          f"and use {namespace}/depth_registered/points")
+                if explicit:
+                    raise ValueError(reason)
+                print(f"[DISCOVERY] skip {topic}: {reason}", flush=True)
+                continue
+        selected.append(topic)
+    return selected
+
+
 def discover_sensor_topics(
     *,
     harness: Any,
@@ -159,6 +298,9 @@ def discover_sensor_topics(
             break
         harness.spin_once(0.1)
 
+    latest_point_clouds = _select_point_clouds(
+        harness, latest_point_clouds, bool(explicit_point_clouds)
+    )
     topic_cameras: Dict[str, str] = {}
     for topic in [*latest_point_clouds, *latest_imus]:
         camera_name = camera_for_topic(topic, camera_names)
