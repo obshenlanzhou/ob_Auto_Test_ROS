@@ -582,6 +582,74 @@ def test_run_manager_accepts_valid_standalone_result(tmp_path):
     assert job.exit_code == 0
 
 
+@pytest.mark.parametrize("test_id", [
+    "stream_toggle_stress_test", "export_load_stress_test", "firmware_update_stress_test",
+    "launch_restart_stream_check", "preset_upgrade_stress_test", "launch_param_load_stress",
+])
+def test_stress_log_keeps_diagnostics_and_uses_visible_cursor(tmp_path, test_id):
+    manifest = manifest_catalog(STANDALONE_ROOT)[test_id]
+    assert any(field.get("name") == "run_count" for field in manifest["fields"])
+    job = _TestJob(
+        run_id="run-1", mode=f"standalone:{test_id}",
+        run_root=tmp_path, command_lines=[], shell="bash",
+        runner_type="standalone", test_id=test_id, standalone_rounds_supported=True,
+    )
+    metadata = ["[UI] run id: run-1", "[UI] results dir: /tmp/run-1",
+                "[UI] shell: bash", "[UI] command: python3 test.py"]
+    for line in metadata:
+        job.add_log(line)
+    assert job.snapshot()["log_offset"] == 0
+    messages = [
+        "results dir: /tmp/run-1",
+        "launch command: ros2 launch orbbec_camera camera.launch.py log_level:=debug",
+        "ROS2 middleware: rmw_fastrtps_cpp",
+        "all-stream services: /camera/set_streams_enable",
+    ]
+    for message in messages:
+        job.add_log(f"[2026-12-17 09:04:05] {message}")
+    first = job.snapshot()
+    assert first["logs"] == [f"[09:04:05] {line}" for line in messages]
+    assert first["log_offset"] == 4
+    job.add_log("[WARN] [123.456] [rcl]: unrelated warning")
+    job.add_log("[2026-12-17 09:04:06] [FAIL] Test finished | Duration=1.2s")
+    job.status, job.exit_code = "failed", 1
+    job.add_log("[UI] finished with status=failed, exit_code=1")
+    tail = job.snapshot(first["log_offset"])
+    assert tail["logs"] == [
+        "[WARN] [123.456] [rcl]: unrelated warning",
+        "[09:04:06] [FAIL] Test finished | Duration=1.2s",
+    ]
+    assert tail["log_offset"] == 6
+    raw = (tmp_path / "ui_stdout.log").read_text().splitlines()
+    assert raw[:4] == metadata
+    assert raw[4] == "[2026-12-17 09:04:05] results dir: /tmp/run-1"
+    assert raw[-1] == "[UI] finished with status=failed, exit_code=1"
+
+
+def test_stream_toggle_early_exit_keeps_ui_error_and_exit_code(tmp_path):
+    job = _TestJob(
+        run_id="run-1", mode="standalone:stream_toggle_stress_test",
+        run_root=tmp_path, command_lines=[], shell="bash",
+        runner_type="standalone", test_id="stream_toggle_stress_test", standalone_rounds_supported=True,
+    )
+    RunManager()._run_job(job, "echo '[UI] command: test.py'; exit 2")
+    snapshot = job.snapshot()
+    assert "test.py" in snapshot["command_lines"]
+    assert any("result contract error" in line for line in snapshot["logs"])
+    assert snapshot["logs"][-1] == "[UI] finished with status=failed, exit_code=2"
+
+
+def test_other_standalone_logs_retain_headers_and_dates(tmp_path):
+    job = _TestJob(
+        run_id="other", mode="standalone:other", run_root=tmp_path,
+        command_lines=[], shell="bash", runner_type="standalone", test_id="other",
+    )
+    lines = ["[UI] run id: other", "[2026-12-17 09:04:05] test started"]
+    for line in lines:
+        job.add_log(line)
+    assert job.snapshot()["logs"] == lines
+
+
 def test_log_snapshot_cursor_survives_rolling_buffer(tmp_path):
     job = _TestJob(
         run_id="long-run",

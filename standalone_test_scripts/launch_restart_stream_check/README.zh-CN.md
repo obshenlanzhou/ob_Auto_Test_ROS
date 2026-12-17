@@ -104,6 +104,7 @@ launch_restart_stream_check/results/YYYYMMDD_HHMMSS_restart_stream_v2.3.1/
 ├── logs/test_XXXX/sdk/Log/<camera>/        # 每次重启的 SDK debug 日志
 ├── images/<camera>/<stream>/image_NNNN.png # 普通图像、点云和 IMU 证据
 ├── summary.md                              # 最终结果、失败轮次及原因、监控流列表
+├── terminal.log                            # 控制台日志
 ├── events.jsonl                            # 结构化生命周期和进度事件
 └── result.json                             # 每次重启的结构化结果和日志路径
 ```

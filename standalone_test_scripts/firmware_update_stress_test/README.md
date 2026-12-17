@@ -105,6 +105,7 @@ Each run creates:
 firmware_update_stress_test/results/YYYYMMDD_HHMMSS_firmware_update_v2.3.0/
 ├── summary.md                  # Final result and per-test pass/fail status
 ├── result.json                 # Full machine-readable result
+├── terminal.log                # Terminal output
 ├── events.jsonl                # Structured lifecycle and progress events
 ├── logs/test_XXXX/update.log   # firmware_update_tool terminal output
 └── logs/test_XXXX/sdk/Log/     # Per-test firmware_update_tool SDK debug logs

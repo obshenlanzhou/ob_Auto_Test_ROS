@@ -2445,6 +2445,24 @@ button.danger {
   display: none;
 }
 
+#viewStressReport {
+  flex: none;
+  min-height: 32px;
+  padding: 0 11px;
+}
+
+.monitor[data-standalone-stress="true"][data-state="passed"] #monitorDescription {
+  color: var(--ok);
+}
+
+.monitor[data-standalone-stress="true"][data-state="failed"] #monitorDescription {
+  color: var(--danger);
+}
+
+.monitor[data-standalone-stress="true"]:is([data-state="warning"], [data-state="interrupted"]) #monitorDescription {
+  color: var(--warn);
+}
+
 .run-result {
   display: grid;
   gap: 9px;
@@ -2668,7 +2686,7 @@ button.danger {
   white-space: nowrap;
 }
 
-.monitor[data-terminal="true"] #standaloneMonitor,
+.monitor[data-terminal="true"]:not([data-standalone-stress="true"]) #standaloneMonitor,
 .monitor[data-terminal="true"] #frameworkMonitor:not([data-transport="true"]) > .perf-metrics {
   display: none !important;
 }
@@ -4504,7 +4522,9 @@ button.ghost {
   .run-result-hero { align-items: flex-start; flex-wrap: wrap; }
   .run-result-actions { width: 100%; padding-left: 48px; }
   .run-result-actions button { width: 100%; }
+  #standaloneForm:has(~ .monitor[data-standalone-stress="true"]) .actions,
   #runForm:has(#transportReceiver:not(.is-hidden)) .actions { grid-template-columns: 1fr auto; }
+  #standaloneForm:has(~ .monitor[data-standalone-stress="true"]) .form-readiness,
   #runForm:has(#transportReceiver:not(.is-hidden)) .form-readiness { grid-column: 1 / -1; }
   .run-result-compact .run-result-hero { align-items: center; flex-wrap: nowrap; }
   .run-result-compact .run-result-heading { display: grid; }

@@ -108,6 +108,7 @@ launch_restart_stream_check/results/YYYYMMDD_HHMMSS_restart_stream_v2.3.1/
 ├── logs/test_XXXX/sdk/Log/<camera>/        # SDK debug log for each restart
 ├── images/<camera>/<stream>/               # Image/IMU PNG and point-cloud PLY evidence
 ├── summary.md                              # Final result, failed attempts and reasons, monitored streams
+├── terminal.log                            # Terminal output
 ├── events.jsonl                            # Structured lifecycle and progress events
 └── result.json                             # Structured per-restart results and log paths
 ```

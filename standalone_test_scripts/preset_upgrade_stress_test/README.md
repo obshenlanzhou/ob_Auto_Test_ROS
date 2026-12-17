@@ -138,6 +138,7 @@ Each run creates:
 preset_upgrade_stress_test/results/YYYYMMDD_HHMMSS_preset_upgrade_v2.3.1/
 ├── summary.md                              # Final summary
 ├── result.json                             # Machine-readable result
+├── terminal.log                            # Terminal output
 ├── events.jsonl                            # Structured lifecycle and progress events
 ├── logs/test_XXXX/<camera>/upgrade.log     # firmware_update_tool output
 ├── logs/test_XXXX/<camera>/<camera>.launch.log  # launch output

@@ -1634,13 +1634,29 @@ class TestJob:
 
     def add_log(self, line: str) -> None:
         text = line.rstrip("\n")
-        with self.lock:
-            self.logs.append(text)
-            self.log_line_count += 1
         log_path = self.run_root / "ui_stdout.log"
         ensure_dir(log_path.parent)
         with log_path.open("a", encoding="utf-8") as stream:
             stream.write(text + "\n")
+
+        compact = self.runner_type == "standalone" and self.standalone_rounds_supported
+        if compact:
+            # Only visible lines advance the cursor used by the live log poller.
+            if text.startswith((
+                "[UI] run id: ", "[UI] results dir: ", "[UI] shell: ", "[UI] command: ",
+            )):
+                return
+            text = re.sub(r"^\[\d{4}-\d{2}-\d{2} (\d\d:\d\d:\d\d)\]", r"[\1]", text)
+        with self.lock:
+            if compact and text.startswith("[UI] finished with status=") and self.logs:
+                # Retain unexpected exits and UI errors, even if the script printed a summary.
+                tag = {
+                    ("passed", 0): "PASS", ("failed", 1): "FAIL", ("interrupted", 130): "INTERRUPTED",
+                }.get((self.status, self.exit_code))
+                if tag and f"[{tag}] Test finished |" in self.logs[-1]:
+                    return
+            self.logs.append(text)
+            self.log_line_count += 1
 
     def snapshot(self, log_offset: int = 0) -> Dict[str, Any]:
         standalone_event_counts = self._update_standalone_event_counts()

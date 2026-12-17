@@ -475,7 +475,7 @@ test('GPU detection ignores stale results even when returning to the same driver
   assert.match(context.gpuReceiverProblem(), /配置相机后/);
 });
 
-test('transport monitor shows the waiting page until a test starts', () => {
+function monitorHarness() {
   const node = () => {
     const classes = new Set();
     return {classes, dataset: {}, setAttribute() {}, replaceChildren() {},
@@ -493,16 +493,25 @@ test('transport monitor shows the waiting page until a test starts', () => {
     $: element, document: {createElement: node},
     state: {workspace: 'framework'},
     TRANSPORT_MODE: 'transport_latency',
-    ACTIVE_RUN_STATUSES: new Set(['starting']),
-    TERMINAL_RUN_STATUSES: new Set(['passed']),
-    STATUS_LABELS: {idle: '空闲', starting: '启动中', passed: '通过'},
-    updateMonitorLogs() {}, renderPerformance() {}, renderRestart() {},
+    renderPerformance() {}, renderRestart() {},
   });
+  vm.runInContext(source.slice(source.indexOf('const ACTIVE_RUN_STATUSES ='),
+    source.indexOf('const RESULT_SUMMARY_LABELS =')), context);
   vm.runInContext(source.slice(source.indexOf('function setStatus('),
     source.indexOf('function updateMonitorEmptyCopy(')), context);
-  vm.runInContext(source.slice(source.indexOf('function renderMonitor('),
+  vm.runInContext(source.slice(source.indexOf('function formatDuration('),
+    source.indexOf('function formatNumber(')), context);
+  vm.runInContext(source.slice(source.indexOf('function isStandaloneStressRun('),
+    source.indexOf('function formatSamplingDuration(')), context);
+  vm.runInContext(source.slice(source.indexOf('function updateMonitorLogs('),
+    source.indexOf('function renderPerformance(')), context);
+  vm.runInContext(source.slice(source.indexOf('function formatStandaloneRound('),
     source.indexOf('function updateLaunchConfigOptions(')), context);
+  return {context, element};
+}
 
+test('transport monitor shows the waiting page until a test starts', () => {
+  const {context, element} = monitorHarness();
   for (const receiver of ['standard', 'gpu']) {
     element('transportGpu').checked = receiver === 'gpu';
     const snapshot = {mode: 'transport_latency', performance: {transport_receiver: receiver}};
@@ -520,6 +529,44 @@ test('transport monitor shows the waiting page until a test starts', () => {
       assert.equal(element('frameworkMonitor').dataset.transport, 'true');
     }
   }
+});
+
+test('standalone stress tests keep the live metrics and log visibility until a report is requested', async () => {
+  const {context, element} = monitorHarness();
+  context.state.standaloneTests = [{id: 'launch_restart_stream_check', title: 'Launch 重启出流检查'}];
+  const report = element('viewStressReport');
+  const logs = element('monitorLogs');
+  const run = {runner_type: 'standalone', test_id: 'launch_restart_stream_check',
+    standalone: {elapsed_seconds: 67, progress: {supported: true, current: 3, successes: 2, failures: 1}}};
+  for (const status of ['passed', 'failed', 'interrupted', 'warning']) {
+    const running = {...run, run_id: status, status: 'running'};
+    context.setStatus(running.status);
+    context.renderMonitor(running);
+    assert.equal(report.classes.has('is-hidden'), false);
+    assert.equal(report.disabled, true);
+    assert.equal(logs.open, true);
+    logs.open = false;
+    const finished = {...running, status};
+    context.setStatus(status);
+    context.renderMonitor(finished);
+    await context.updateResultSummary(finished);
+    assert.equal(context.state.currentSnapshot, finished);
+    assert.equal(element('monitor').dataset.standaloneStress, 'true');
+    assert.equal(element('runResultSummary').classes.has('is-hidden'), true);
+    assert.equal(element('standaloneElapsed').textContent, '00:01:07');
+    assert.equal(element('standaloneRound').textContent, '3');
+    assert.equal(element('standaloneSuccesses').textContent, '2');
+    assert.equal(element('standaloneFailures').textContent, '1');
+    assert.equal(report.disabled, false);
+    assert.equal(logs.open, false);
+    logs.open = true;
+    context.renderMonitor(finished);
+    assert.equal(logs.open, true);
+  }
+  context.renderMonitor({runner_type: 'standalone', test_id: 'image_receive_stats_test',
+    standalone: {progress: {supported: false}}, status: 'running'});
+  assert.equal(element('monitor').dataset.standaloneStress, 'false');
+  assert.equal(report.classes.has('is-hidden'), true);
 });
 
 test('standard and GPU transport share columns and align single- and multi-camera rows', () => {

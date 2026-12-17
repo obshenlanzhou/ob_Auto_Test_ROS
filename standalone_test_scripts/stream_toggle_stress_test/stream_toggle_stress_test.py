@@ -10,12 +10,16 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from _stream_diagnostics import (
+    WINDOW_SECONDS, StreamDiagnostics, diagnose_missing_frames, format_rate,
+)
 from _test_protocol import (
     EventWriter,
     artifact_list,
@@ -227,11 +231,32 @@ def prepare_runtime_env(args) -> Dict[str, str]:
     return runtime_env
 
 
-def apply_python_paths(runtime_env: Dict[str, str]) -> None:
+def apply_runtime_env(runtime_env: Dict[str, str]) -> None:
+    # The UI exports both localhost settings before the setup files reveal ROS_DISTRO.
+    # Select the supported setting for both rclpy and the child launch process.
+    distro = runtime_env.get("ROS_DISTRO", "")
+    if (
+        runtime_env.get("ROS_VERSION") == "2"
+        and distro
+        and runtime_env.get("ROS_LOCALHOST_ONLY") == "1"
+        and runtime_env.get("ROS_AUTOMATIC_DISCOVERY_RANGE") == "LOCALHOST"
+    ):
+        if distro in {"ardent", "bouncy", "crystal", "dashing", "eloquent", "foxy", "galactic", "humble"}:
+            unused = ("ROS_AUTOMATIC_DISCOVERY_RANGE",)
+        else:
+            # The old localhost-only flag also disabled explicit remote peers.
+            unused = ("ROS_LOCALHOST_ONLY", "ROS_STATIC_PEERS")
+        for key in unused:
+            runtime_env.pop(key, None)
+            os.environ.pop(key, None)
     os.environ.update(runtime_env)
     for item in reversed(runtime_env.get("PYTHONPATH", "").split(os.pathsep)):
         if item and item not in sys.path:
             sys.path.insert(0, item)
+
+
+class LaunchExitedError(RuntimeError):
+    pass
 
 
 class LaunchSession:
@@ -279,7 +304,7 @@ class LaunchSession:
     def assert_running(self) -> None:
         code = self.poll()
         if code is not None:
-            raise RuntimeError(f"launch process exited unexpectedly with code {code}")
+            raise LaunchExitedError(f"launch process exited unexpectedly with code {code}")
 
     def stop(self, timeout: float = 10.0) -> None:
         if self.process is None or self.process.poll() is not None:
@@ -354,6 +379,10 @@ class StreamProfileSpec:
     height: int
     fps: int
     format: str
+
+    def display_value(self) -> str:
+        suffix = f":{self.format}" if self.format else ""
+        return f"{self.width}x{self.height}@{self.fps}{suffix}"
 
 
 @dataclass(frozen=True)
@@ -1191,7 +1220,8 @@ def _header_stamp_seconds(message: Any) -> Optional[float]:
 
 
 class StreamMonitor:
-    def __init__(self, harness: RosHarness, topics: Sequence[str]) -> None:
+    def __init__(self, harness: RosHarness, topics: Sequence[str], diagnostics=None) -> None:
+        self.diagnostics = diagnostics
         self.harness = harness
         self.topics = list(topics)
         self.lock = threading.Lock()
@@ -1199,7 +1229,7 @@ class StreamMonitor:
         self._capture_count = 0
         self._capture_skip_frames = 0
         self._capture_skipped: Dict[str, int] = {}
-        now = time.monotonic()
+        now = self.receive_start = time.monotonic()
         self.state: Dict[str, Dict[str, Any]] = {
             topic: {
                 "message_count": 0,
@@ -1209,6 +1239,8 @@ class StreamMonitor:
                 "height": 0,
                 "encoding": "",
                 "data_size": 0,
+                "arrivals": deque(maxlen=4096),
+                "invalid_images": 0,
                 "window_started_at": now,
                 "window_first_message_at": None,
                 "window_last_message_at": None,
@@ -1271,12 +1303,15 @@ class StreamMonitor:
 
     def _on_message(self, topic: str, message: Any) -> None:
         if not _valid_image(message):
+            with self.lock:
+                self.state[topic]["invalid_images"] += 1
             return
         now = time.monotonic()
         wall_now = time.time()
         header_stamp = _header_stamp_seconds(message)
         with self.lock:
             item = self.state[topic]
+            item["arrivals"].append(now)
             previous = item["window_last_message_at"]
             if previous is not None:
                 item["window_max_gap_seconds"] = max(
@@ -1320,9 +1355,14 @@ class StreamMonitor:
             item["data_size"] = len(getattr(message, "data", b"") or b"")
 
     def reset_window(self) -> None:
+        if self.diagnostics is not None:
+            self.diagnostics.begin_window()
         now = time.monotonic()
         with self.lock:
+            self.receive_start = now
             for item in self.state.values():
+                item["arrivals"].clear()
+                item["invalid_images"] = 0
                 item["window_started_at"] = now
                 item["window_first_message_at"] = None
                 item["window_last_message_at"] = None
@@ -1454,6 +1494,12 @@ class StreamMonitor:
             self._capture_skip_frames = 0
             self._capture_skipped = {}
 
+    def _recent_rate(self, arrivals, now):
+        start = max(self.receive_start, now - WINDOW_SECONDS)
+        if now <= start:
+            return None
+        return sum(start <= t <= now for t in arrivals) / (now - start)
+
     def snapshot(self, topics: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
         selected = list(topics) if topics is not None else self.topics
         now = time.monotonic()
@@ -1482,6 +1528,9 @@ class StreamMonitor:
                         "topic": topic,
                         "message_count": item["message_count"],
                         "window_message_count": item["window_message_count"],
+                        "invalid_images": item["invalid_images"],
+                        # Independent of candidate stability resets on long gaps.
+                        "recent_receive_fps": self._recent_rate(item["arrivals"], now),
                         "seconds_since_last_message": (
                             now - item["last_message_at"]
                             if item["last_message_at"] is not None
@@ -1543,6 +1592,7 @@ class StreamVerificationError(RuntimeError):
     def __init__(self, message: str, details: Dict[str, Any]) -> None:
         super().__init__(message)
         self.details = details
+        self.observed_at = time.time()
 
 
 class ImageSaveError(RuntimeError):
@@ -1715,70 +1765,56 @@ def wait_for_enabled_state_with_subscription_recovery(
     warnings: List[Dict[str, Any]],
     emit: StatusLogger,
 ) -> Dict[str, Any]:
-    monitor.reset_window()
-    subscription_recovery: Dict[str, Any] = {"attempted": False, "topics": []}
-    try:
-        state = wait_for_enabled_state(
-            session=session,
-            harness=harness,
-            monitor=monitor,
-            stable_seconds=stable_seconds,
-            max_gap_seconds=max_gap_seconds,
-            timeout=timeout,
+    def verify():
+        return wait_for_enabled_state(
+            session=session, harness=harness, monitor=monitor,
+            stable_seconds=stable_seconds, max_gap_seconds=max_gap_seconds, timeout=timeout,
         )
-    except StreamVerificationError as first_error:
-        stalled_topics = stalled_topics_from_verification(first_error)
-        if not stalled_topics:
-            raise
-        subscription_recovery = {
-            "attempted": True,
-            "topics": stalled_topics,
-            "initial_failure": first_error.details,
-        }
-        warning = {
-            "cycle": cycle_index,
-            "action": "recreate-stream-subscriptions",
-            "operation": operation_label,
-            "topics": stalled_topics,
-            "message": (
-                f"WARNING: cycle {cycle_index}: no frames received on "
-                f"{', '.join(stalled_topics)} after enabling {operation_label}; "
-                "recreated subscriptions and executor, retrying once"
-            ),
-        }
-        warnings.append(warning)
-        emit(warning["message"])
-        recovery_scope = monitor.recreate_subscriptions(stalled_topics)
-        subscription_recovery["scope"] = recovery_scope or "subscriptions"
-        try:
-            state = wait_for_enabled_state(
-                session=session,
-                harness=harness,
-                monitor=monitor,
-                stable_seconds=stable_seconds,
-                max_gap_seconds=max_gap_seconds,
-                timeout=timeout,
-            )
-        except StreamVerificationError as retry_error:
-            subscription_recovery["outcome"] = "failed"
-            warning["outcome"] = "failed"
-            warning["outcome_message"] = (
-                f"FAILED: cycle {cycle_index}: {operation_label} verification still "
-                f"failed for {', '.join(stalled_topics)} after recreating subscriptions "
-                "and retrying once"
-            )
-            retry_error.details["subscription_recovery"] = subscription_recovery
-            emit(warning["outcome_message"])
-            raise
-        subscription_recovery["outcome"] = "recovered"
-        warning["outcome"] = "recovered"
-        warning["outcome_message"] = (
-            f"RECOVERED: cycle {cycle_index}: frames resumed on "
-            f"{', '.join(stalled_topics)} after recreating subscriptions"
-        )
-        emit(warning["outcome_message"])
-    state["subscription_recovery"] = subscription_recovery
+
+    state, recovery = verify_with_recovery(
+        verify, monitor, cycle_index, warnings, emit, operation=operation_label
+    )
+    state["subscription_recovery"] = recovery
     return state
+
+
+def verify_with_recovery(verify, monitor, cycle, warnings, emit, **context):
+    monitor.reset_window()
+    try:
+        return verify(), {"attempted": False, "topics": []}
+    except StreamVerificationError as first_error:
+        topics = stalled_topics_from_verification(first_error)
+        if not topics:
+            raise
+        recovery = {"attempted": True, "topics": topics, "initial_failure": first_error.details}
+
+    label = f"Cycle={cycle}"
+    if len(topics) == 1 and topics[0].endswith("/image_raw"):
+        name, stream, _ = topics[0].rsplit("/", 2)
+        label += f" Camera={name.strip('/').replace('/', '_')} Stream={stream}"
+    else:
+        label += f" Topics={','.join(topics)}"
+    if context.get("profile_set"):
+        label += f" Profile={context['profile_set']}"
+    warning = {
+        "cycle": cycle, "topics": topics, "action": "recreate-stream-subscriptions",
+        "message": f"[WARN] {label} No frames received. Resubscribing.", **context,
+    }
+    warnings.append(warning)
+    emit(warning["message"], event="warning", cycle=cycle, topics=topics)
+    recovery["scope"] = monitor.recreate_subscriptions(topics) or "subscriptions"
+    try:
+        state = verify()
+    except StreamVerificationError as retry_error:
+        recovery["outcome"] = warning["outcome"] = "failed"
+        warning["outcome_message"] = f"{label} Verification failed after resubscribing."
+        retry_error.details["subscription_recovery"] = recovery
+        # The operation reports the actual failure once, including the retry outcome.
+        raise
+    recovery["outcome"] = warning["outcome"] = "recovered"
+    warning["outcome_message"] = f"[RECOVERED] {label} Frames resumed."
+    emit(warning["outcome_message"], cycle=cycle, topics=topics, outcome="recovered")
+    return state, recovery
 
 
 def expected_ros_encodings(spec: StreamProfileSpec) -> Tuple[str, ...]:
@@ -1856,7 +1892,6 @@ def wait_for_profile_state(
 ) -> Dict[str, Any]:
     started = time.monotonic()
     deadline = started + timeout
-    last_state: Dict[str, Any] = {"all_profiles_match": False, "profiles": []}
     while time.monotonic() < deadline:
         session.assert_running()
         harness.spin_once(0.1)
@@ -1872,12 +1907,13 @@ def wait_for_profile_state(
                 **last_state,
                 "topics": snapshot,
             }
+    snapshot = monitor.snapshot()
     raise StreamVerificationError(
         f"stream-profile verification timed out after {timeout:.1f}s",
         {
             "elapsed_seconds": time.monotonic() - started,
-            **last_state,
-            "topics": monitor.snapshot(),
+            **evaluate_profile_state(specs, snapshot),
+            "topics": snapshot,
         },
     )
 
@@ -1896,7 +1932,9 @@ def verify_profile_snapshot(
 
 
 class ProfileCallError(RuntimeError):
-    def __init__(self, message: str, attempts: List[Dict[str, Any]]) -> None:
+    def __init__(self, message, attempts, *, service):
+        self.service = service
+        self.topic = ""
         super().__init__(message)
         self.attempts = attempts
 
@@ -1954,7 +1992,7 @@ def call_profile_with_retry(
     raise ProfileCallError(
         f"failed to set stream profiles for {group.camera_namespace} after 2 service "
         f"attempts: {attempts[-1]['error']}",
-        attempts,
+        attempts, service=group.service,
     )
 
 
@@ -1988,22 +2026,11 @@ def apply_profile_set(
         call["service"] = group.service
         service_results.append(call)
         if call["retried"]:
-            if call.get("recovered_as_already_active"):
-                warning_message = (
-                    f"cycle {cycle_index} {group.camera_namespace}: profile set {label} "
-                    "service timed out; retry confirmed the requested profiles were "
-                    "already active"
-                )
-            elif call.get("had_timeout"):
-                warning_message = (
-                    f"cycle {cycle_index} {group.camera_namespace}: profile set {label} "
-                    "service timed out and succeeded on retry"
-                )
-            else:
-                warning_message = (
-                    f"cycle {cycle_index} {group.camera_namespace}: profile set {label} "
-                    "succeeded only after retry"
-                )
+            outcome = ("Retry confirmed active profile" if call.get("recovered_as_already_active")
+                       else "Retry succeeded")
+            warning_message = (
+                f"[WARN] Cycle={cycle_index} Service={group.service} Profile={label} {outcome}"
+            )
             warning = {
                 "cycle": cycle_index,
                 "camera_namespace": group.camera_namespace,
@@ -2017,70 +2044,16 @@ def apply_profile_set(
             }
             warnings.append(warning)
             emit(warning["message"])
-    monitor.reset_window()
-    subscription_recovery = {"attempted": False, "topics": []}
-    try:
-        state = wait_for_profile_state(
-            session=session,
-            harness=harness,
-            monitor=monitor,
-            specs=specs,
-            stable_seconds=stable_seconds,
-            max_gap_seconds=max_gap_seconds,
+    def verify():
+        return wait_for_profile_state(
+            session=session, harness=harness, monitor=monitor, specs=specs,
+            stable_seconds=stable_seconds, max_gap_seconds=max_gap_seconds,
             timeout=stream_timeout,
         )
-    except StreamVerificationError as first_error:
-        stalled_topics = stalled_topics_from_verification(first_error)
-        if not stalled_topics:
-            raise
-        subscription_recovery = {
-            "attempted": True,
-            "topics": stalled_topics,
-            "initial_failure": first_error.details,
-        }
-        warning = {
-            "cycle": cycle_index,
-            "action": "recreate-stream-subscriptions",
-            "profile_set": label,
-            "topics": stalled_topics,
-            "message": (
-                f"WARNING: cycle {cycle_index}: no frames received on "
-                f"{', '.join(stalled_topics)} during profile set {label} verification; "
-                "recreated subscriptions and executor, retrying once"
-            ),
-        }
-        warnings.append(warning)
-        emit(warning["message"])
-        recovery_scope = monitor.recreate_subscriptions(stalled_topics)
-        subscription_recovery["scope"] = recovery_scope or "subscriptions"
-        try:
-            state = wait_for_profile_state(
-                session=session,
-                harness=harness,
-                monitor=monitor,
-                specs=specs,
-                stable_seconds=stable_seconds,
-                max_gap_seconds=max_gap_seconds,
-                timeout=stream_timeout,
-            )
-        except StreamVerificationError as retry_error:
-            subscription_recovery["outcome"] = "failed"
-            warning["outcome"] = "failed"
-            warning["outcome_message"] = (
-                f"FAILED: cycle {cycle_index}: profile set {label} verification still "
-                f"failed for {', '.join(stalled_topics)} after recreating subscriptions "
-                "and retrying once"
-            )
-            retry_error.details["subscription_recovery"] = subscription_recovery
-            emit(warning["outcome_message"])
-            raise
-        subscription_recovery["outcome"] = "recovered"
-        warning["outcome"] = "recovered"
-        warning["outcome_message"] = (
-            f"RECOVERED: cycle {cycle_index}: frames resumed on "
-            f"{', '.join(stalled_topics)} during profile set {label} verification"
-        )
-        emit(warning["outcome_message"])
+
+    state, subscription_recovery = verify_with_recovery(
+        verify, monitor, cycle_index, warnings, emit, profile_set=label
+    )
     return {
         "profile_set": label,
         "services": service_results,
@@ -2090,7 +2063,9 @@ def apply_profile_set(
 
 
 class ToggleCallError(RuntimeError):
-    def __init__(self, message: str, *, enabled: bool, attempts: List[Dict[str, Any]]) -> None:
+    def __init__(self, message, *, enabled, attempts, service, topic):
+        self.service = service
+        self.topic = topic
         super().__init__(message)
         self.enabled = enabled
         self.attempts = attempts
@@ -2141,7 +2116,8 @@ def call_toggle_with_retry(
         f"failed to {action} {target.topic} after 2 service attempts: "
         f"{attempts[-1]['error']}",
         enabled=enabled,
-        attempts=attempts,
+        attempts=attempts, service=target.service,
+        topic=target.topic if isinstance(target, StreamTarget) else "",
     )
 
 
@@ -2561,7 +2537,7 @@ def build_stress_launch_args(
     return merge_launch_arg_overrides(launch_args, raw_launch_args)
 
 
-def build_result_statistics(result: Dict[str, Any]) -> Dict[str, int]:
+def build_result_statistics(result: Dict[str, Any]) -> Dict[str, Any]:
     cycles = [
         cycle
         for cycle in result.get("cycles", [])
@@ -2573,7 +2549,17 @@ def build_result_statistics(result: Dict[str, Any]) -> Dict[str, int]:
         if isinstance(warning, dict)
         and warning.get("action") == "recreate-stream-subscriptions"
     ]
+    stages, causes = Counter(), Counter()
+    for cycle in cycles:
+        if cycle.get("status") != "failed":
+            continue
+        # Multiple failed topics can describe the same incident in a cycle.
+        details = failed_cycle_details(cycle)
+        stages.update({d["stage"] for d in details if d.get("stage")})
+        causes.update({d.get("suspected_layer", d["code"]) for d in details if d.get("code")})
     return {
+        "failed_cycles_by_stage": dict(stages),
+        "failed_cycles_by_cause": dict(causes),
         "attempted_cycles": len(cycles),
         "passed_cycles": sum(cycle.get("status") == "passed" for cycle in cycles),
         "failed_cycles": sum(cycle.get("status") == "failed" for cycle in cycles),
@@ -2632,73 +2618,205 @@ def verification_failure_details(
         topic = str(row.get("topic") or row.get("name") or "")
         if not topic:
             continue
-        reasons: List[str] = []
-        window_count = int(row.get("window_message_count", 0) or 0)
-        total_count = int(row.get("message_count", 0) or 0)
-        seconds_since_last = row.get("seconds_since_last_message")
-        window_gap = float(row.get("window_max_gap_seconds", 0.0) or 0.0)
-        exceeded_gap = float(row.get("last_exceeded_gap_seconds", 0.0) or 0.0)
-        stable_for = float(row.get("window_stable_seconds", 0.0) or 0.0)
-
-        if disabled_target_topic and topic == disabled_target_topic:
-            if not verification.get("target_quiet", False):
-                reasons.append("stream still publishes frames while it should be disabled")
-        elif checking_disabled_state:
-            if topic not in quiet_topics:
-                reasons.append("stream still publishes frames while it should be disabled")
-        elif window_count == 0:
-            if total_count == 0:
-                reasons.append("no frames received")
-            elif seconds_since_last is not None:
-                reasons.append(
-                    "stream stalled; last frame was "
-                    f"{float(seconds_since_last):.1f}s ago"
-                )
-            else:
-                reasons.append("no frames received in the verification window")
-        else:
-            observed_gap = max(window_gap, exceeded_gap)
-            if observed_gap > max_gap_seconds:
-                reasons.append(
-                    f"frame gap {observed_gap:.2f}s exceeded {max_gap_seconds:.2f}s"
-                )
-            elif stable_for < stable_seconds:
-                reasons.append(
-                    f"stable for only {stable_for:.1f}s; required {stable_seconds:.1f}s"
-                )
-
+        count = int(row.get("window_message_count") or 0)
+        stable = float(row.get("window_stable_seconds") or 0)
+        gap = float(row.get("window_max_gap_seconds") or 0)
+        previous_gap = float(row.get("last_exceeded_gap_seconds") or 0)
         profile = profile_checks.get(topic)
-        if profile and not profile.get("passed", False):
-            reasons.append(
-                "profile resolution mismatch: expected "
-                f"{profile.get('expected_width', 0)}x{profile.get('expected_height', 0)}"
-                + ", actual "
-                f"{profile.get('actual_width', 0)}x{profile.get('actual_height', 0)}"
-                f" (requested {profile.get('expected_fps', 0)} fps, "
-                f"format {profile.get('expected_format', '') or 'any'}; "
-                f"ROS encoding {profile.get('actual_encoding', '') or 'unknown'})"
+        if checking_disabled_state or topic == disabled_target_topic:
+            if topic in quiet_topics or verification.get("target_quiet"):
+                continue
+            if count:
+                code = "STILL_PUBLISHING"
+                reason = f"FramesAfterDisable={count} RequiredQuiet={stable_seconds:g}s"
+            else:
+                code, reason = "QUIET_WINDOW", f"Quiet period shorter than {stable_seconds:g}s."
+        elif not count:
+            age = row.get("seconds_since_last_message")
+            if row.get("invalid_images"):
+                code = "INVALID_IMAGE"
+                reason = f"InvalidImages={row['invalid_images']} Check dimensions and data."
+            elif not row.get("message_count"):
+                code, reason = "NO_FRAMES", "No valid frames since subscription."
+            else:
+                code, reason = "STREAM_STALLED", "No frames in the verification window."
+                if age is not None:
+                    reason = f"Last frame was {age:.1f}s ago."
+        elif profile and not profile.get("passed"):
+            code = "PROFILE_MISMATCH"
+            reason = (
+                f"Expected={profile['expected_width']}x{profile['expected_height']} "
+                f"Actual={profile['actual_width']}x{profile['actual_height']}"
             )
-
-        if reasons:
-            details.append(
-                {
-                    "camera": target_cameras.get(topic, "") or "unknown",
-                    "topic": topic,
-                    "reason": "; ".join(dict.fromkeys(reasons)),
-                }
-            )
+        elif gap > max_gap_seconds or (stable < stable_seconds and previous_gap > max_gap_seconds):
+            code = "FRAME_GAP"
+            reason = f"Gap={max(gap, previous_gap):.2f}s Limit={max_gap_seconds:g}s"
+        elif stable < stable_seconds:
+            code = "UNSTABLE"
+            reason = f"Stable={stable:.1f}s Required={stable_seconds:g}s"
+        else:
+            continue
+        details.append({
+            "camera": target_cameras.get(topic) or "unknown", "topic": topic,
+            "code": code, "reason": reason,
+        })
     return details
 
 
-def emit_failure_details(
-    emit: StatusLogger, details: Sequence[Dict[str, str]]
-) -> None:
-    for detail in details:
-        emit(
-            "[STREAM][FAIL] "
-            f"camera={detail.get('camera', 'unknown')} "
-            f"topic={detail.get('topic', '')}: {detail.get('reason', 'verification failed')}"
-        )
+def sensor_failures(rows):
+    # A parsing error stops capture before unrelated streams can finish.
+    aborted = any(row.get("error") for row in rows)
+    for row in rows:
+        cloud = row["kind"] == "point_cloud"
+        received = row["message_count"]
+        expected = max(1, row.get("expected_count", 0))
+        completed = row.get("valid_message_count" if cloud else "completed_windows", 0)
+        if row.get("error"):
+            code = "SENSOR_ERROR"
+            if row["error"] == "point cloud has no finite XYZ points":
+                code = "INVALID_POINT_CLOUD"
+            reason = row["error"]
+        elif aborted or completed >= expected:
+            continue
+        elif not received:
+            code, reason = "NO_DATA", "Received=0"
+        elif row.get("skipped_count") == received:
+            code, reason = "SENSOR_WARMUP", f"Skipped={received}/{row['skip_frames']}"
+        else:
+            code, reason = "INCOMPLETE", f"Received={received} Completed={completed}/{expected}"
+        yield {
+            "stage": "POINT_CLOUD_VERIFY" if cloud else "IMU_VERIFY",
+            "topic": row["topic"], "camera": row.get("camera", ""),
+            "code": code, "reason": reason,
+        }
+
+
+def service_failure(exc):
+    last = exc.attempts[-1]
+    error = last["error"]
+    if last.get("message") or error == "service returned success=false":
+        code = "SERVICE_REJECTED"
+    elif error.startswith("service not available"):
+        code = "SERVICE_UNAVAILABLE"
+    elif "timed out" in error.lower():
+        code = "SERVICE_TIMEOUT"
+    elif error == "service returned no response":
+        code = "SERVICE_NO_RESPONSE"
+    else:
+        code = "SERVICE_ERROR"
+    return {
+        "camera": exc.service.rsplit("/", 1)[0].strip("/").replace("/", "_"),
+        "topic": exc.topic, "service": exc.service, "code": code,
+        "reason": f"Service={exc.service} Attempts={len(exc.attempts)} {error}",
+    }
+
+
+def describe_failure(exc, stage, targets, config, diagnostics):
+    if isinstance(exc, (ToggleCallError, ProfileCallError)):
+        return [service_failure(exc)]
+    if isinstance(exc, StreamVerificationError):
+        snapshot = exc.details
+        if "sensors" in snapshot:
+            details = list(sensor_failures(snapshot["sensors"]))
+        else:
+            details = verification_failure_details(
+                snapshot, targets,
+                stable_seconds=config["stream_off" if stage == "STREAM_OFF_VERIFY" else "stream_on_preview"],
+                max_gap_seconds=config["max_gap"],
+            )
+            topics = {d["topic"] for d in details if d["code"] != "PROFILE_MISMATCH"}
+            if topics and diagnostics:
+                evidence = diagnostics.evidence(topics, exc.observed_at)
+                rows = {r.get("topic") or r.get("name"): r for r in snapshot["topics"]}
+                for detail in details:
+                    data = evidence.get(detail["topic"])
+                    if data is None:
+                        continue
+                    row = rows[detail["topic"]]
+                    data["receive_fps"] = row.get("recent_receive_fps", row.get("window_receive_fps"))
+                    data["last_frame_age"] = row.get("seconds_since_last_message")
+                    detail["evidence"] = data
+                    if detail["code"] in ("STREAM_STALLED", "NO_FRAMES"):
+                        layer, reason = diagnose_missing_frames(data)
+                        detail["suspected_layer"] = layer
+                        if (layer == "UNKNOWN" and detail["code"] == "NO_FRAMES"
+                                and detail["topic"].endswith("/depth/image_raw")):
+                            registered = detail["topic"].rsplit("/", 2)[0] + "/depth_registered/image_raw"
+                            reason = f"No frames. If using hardware D2C, check {registered}."
+                        detail["reason"] = reason
+        if details:
+            return details
+    code = "ROS_DRIVER_PROCESS" if isinstance(exc, LaunchExitedError) else stage
+    if str(exc).startswith("hardware D2C disables "):
+        code = "D2C_TOPIC"
+    return [{"code": code, "reason": str(exc)}]
+
+
+def report_failure(emit, owner, exc, stage, targets, config, diagnostics, *,
+                   cycle=None, total=None, count_failure=False, continuing=False):
+    details = describe_failure(exc, stage, targets, config, diagnostics)
+    owner["failure_details"] = details
+    if isinstance(exc, StreamVerificationError):
+        owner["verification_failure"] = exc.details
+    for index, detail in enumerate(details):
+        parts = ["[FAIL]"]
+        if cycle is not None:
+            detail["cycle"] = cycle
+            parts.append(f"Cycle={cycle}")
+        if detail.get("camera"):
+            parts.append(f"Camera={detail['camera']}")
+        topic = detail.get("topic", "")
+        if topic.endswith("/image_raw"):
+            parts.append(f"Stream={topic.split('/')[-2]}")
+        elif topic:
+            parts.append(f"Topic={topic}")
+        detail.setdefault("stage", stage)
+        parts.append(f"Stage={detail['stage']}")
+        if owner.get("profile_set"):
+            parts.append(f"Profile={owner['profile_set']}")
+        if owner.get("topic") and owner["topic"] != topic:
+            detail["operation_topic"] = owner["topic"]
+            parts.append(f"Toggled={owner['topic']}")
+        recovery = owner.get("verification_failure", {}).get("subscription_recovery", {})
+        if recovery.get("outcome") == "failed":
+            parts.append("Resubscribe=FAIL")
+        if continuing:
+            parts.append("Action=CONTINUE")
+        fields = {"level": "error", "error": str(exc), **detail}
+        if count_failure and index == 0:
+            fields.update(event="failure", phase="failed-cycle", status="failed",
+                          current=cycle, total=total)
+        emit(" ".join(parts), **fields)
+        data = detail.get("evidence")
+        if data:
+            emit(f"[DATA] {format_evidence(data)}")
+        cause = detail.get("suspected_layer", detail["code"])
+        emit(f"[CAUSE] {cause} | {' '.join(detail['reason'].split())}")
+
+def format_evidence(data):
+    message = (
+        f"DriverFPS={format_rate(data['driver_fps'])} "
+        f"PublishFPS={format_rate(data['publish_fps'])} "
+        f"ReceiveFPS={format_rate(data['receive_fps'])}"
+    )
+    if data["last_frame_age"] is not None:
+        message += f" LastFrame={data['last_frame_age']:.1f}s"
+    return message
+
+
+def failure_summary(detail):
+    parts = []
+    if detail.get("stage"):
+        parts.append(detail["stage"])
+    if detail.get("code"):
+        parts.append(detail.get("suspected_layer", detail["code"]))
+    location = ", ".join(
+        f"{key} `{detail[key]}`" for key in ("camera", "topic") if detail.get(key)
+    )
+    parts.append((f"{location}: " if location else "") + detail.get("reason", ""))
+    if detail.get("evidence"):
+        parts.append(format_evidence(detail["evidence"]))
+    return " | ".join(parts)
 
 
 def failed_cycle_summary(cycle: Dict[str, Any]) -> str:
@@ -2733,8 +2851,8 @@ def failed_cycle_summary(cycle: Dict[str, Any]) -> str:
     return f"Cycle {cycle_index}{context}: {error}{topics_text}"
 
 
-def failed_cycle_details(cycle: Dict[str, Any]) -> List[Dict[str, str]]:
-    details: List[Dict[str, str]] = []
+def failed_cycle_details(cycle: Dict[str, Any]) -> List[Dict[str, Any]]:
+    details = list(cycle.get("failure_details", []))
     profile_switch = cycle.get("profile_switch")
     if isinstance(profile_switch, dict):
         details.extend(profile_switch.get("failure_details", []))
@@ -2819,24 +2937,23 @@ def build_summary(result: Dict[str, Any]) -> str:
         for cycle in result.get("cycles", [])
         if isinstance(cycle, dict) and cycle.get("status") == "failed"
     ]
+    for category in ("stage", "cause"):
+        counts = statistics[f"failed_cycles_by_{category}"]
+        if counts:
+            lines.extend(["", f"## Failed Cycles by {category.title()}", ""])
+            lines.extend(f"- {key}: {count}" for key, count in sorted(counts.items()))
     lines.extend(["", "## Failed Cycles", ""])
     if failed_cycles:
         for cycle in failed_cycles:
             lines.append(f"- {failed_cycle_summary(cycle)}")
             for detail in failed_cycle_details(cycle):
-                lines.append(
-                    f"  - camera `{detail.get('camera', 'unknown')}`, "
-                    f"topic `{detail.get('topic', '')}`: {detail.get('reason', '')}"
-                )
+                lines.append(f"  - {failure_summary(detail)}")
     else:
         lines.append("- None")
     if result.get("failure_details"):
         lines.extend(["", "## Failure Details", ""])
         for detail in result["failure_details"]:
-            lines.append(
-                f"- camera `{detail.get('camera', 'unknown')}`, "
-                f"topic `{detail.get('topic', '')}`: {detail.get('reason', '')}"
-            )
+            lines.append(f"- {failure_summary(detail)}")
     if result.get("warnings"):
         lines.extend(["", "## Warnings", ""])
         for warning in result["warnings"]:
@@ -2848,7 +2965,7 @@ def build_summary(result: Dict[str, Any]) -> str:
     if result.get("errors"):
         lines.extend(["", "## Errors", ""])
         lines.extend(f"- {error}" for error in dict.fromkeys(result["errors"]))
-    if result.get("error"):
+    if result.get("error") and result["error"] not in result.get("errors", []):
         lines.extend(["", "## Error", "", str(result["error"])])
     return "\n".join(lines) + "\n"
 
@@ -3011,7 +3128,7 @@ def run(args) -> int:
     signal.signal(signal.SIGINT, handle_sigint)
     config = validate_args(args)
     runtime_env = prepare_runtime_env(args)
-    apply_python_paths(runtime_env)
+    apply_runtime_env(runtime_env)
     environment = collect_test_environment(args)
 
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S_stream_toggle") + f"_v{TOOL_VERSION}"
@@ -3109,17 +3226,44 @@ def run(args) -> int:
         else None
     )
 
+    stage = "LAUNCH"
+    diagnostics = None
+    reported_error = None
+
+    def fail_cycle(exc, owner, *, fatal=False):
+        nonlocal reported_error
+        first = cycle["status"] != "failed"
+        owner.update(status="failed", error=str(exc))
+        cycle.update(status="failed", error=str(exc))
+        result["status"] = "failed"
+        result.setdefault("errors", []).append(str(exc))
+        report_failure(
+            emit, owner, exc, stage, targets, config, diagnostics, cycle=cycle_index,
+            total=args.run_count, count_failure=first, continuing=args.continue_on_failure and not fatal,
+        )
+        if not args.continue_on_failure:
+            reported_error = exc
+
+    def pass_cycle():
+        cycle["duration_seconds"] = time.monotonic() - cycle_started
+        cycle["status"] = "passed"
+        result["completed_cycles"] += 1
+        emit(
+            f"[PASS] Cycle={cycle_index} Duration={cycle['duration_seconds']:.2f}s",
+            event="progress", current=cycle_index, cycle=cycle_index,
+            total=args.run_count, phase="completed-cycle",
+        )
+
     try:
         if args.save_image_count > 0:
             image_writer = ImageWriter(results_dir / "images")
-        emit("test started", event="phase", phase="starting")
+        emit(
+            f"[INFO] Test started | Mode={args.toggle_mode.upper()} "
+            f"SaveCount={args.save_image_count} SkipFrames={config['skip_image_frames']}",
+            event="phase", phase="starting",
+        )
         emit(f"results dir: {results_dir}")
         emit("launch command: " + " ".join(shlex.quote(item) for item in command))
-        if args.save_image_count > 0:
-            emit(
-                f"save {args.save_image_count} image(s) per topic after skipping "
-                f"the first {config['skip_image_frames']} message(s) per artifact topic"
-            )
         session.start()
         with RosHarness(
             args.ros_version,
@@ -3130,6 +3274,7 @@ def run(args) -> int:
             if harness.rmw_implementation:
                 result["rmw_implementation"] = harness.rmw_implementation
                 emit(f"ROS2 middleware: {harness.rmw_implementation}")
+            stage = "PREFLIGHT"
             targets, skipped = discover_stream_targets(
                 session=session,
                 harness=harness,
@@ -3143,7 +3288,6 @@ def run(args) -> int:
             result["skipped_image_topics"] = skipped
             camera_count = len({target.camera_namespace for target in targets})
             result["camera_count"] = camera_count
-            emit(f"target cameras: {camera_count}")
             save_targets_by_topic: Dict[str, List[SaveImageTarget]] = {
                 target.topic: [] for target in targets
             }
@@ -3181,20 +3325,22 @@ def run(args) -> int:
                     label: [asdict(group) for group in profile_groups[label]]
                     for label in ("A", "B")
                 }
-                emit(
-                    "stream profile switching enabled: "
-                    + ", ".join(
-                        spec.topic for spec in config["profile_sets"]["A"]
+                profiles_b = {spec.topic: spec for spec in config["profile_sets"]["B"]}
+                for spec in config["profile_sets"]["A"]:
+                    emit(
+                        f"[INFO] Profile={spec.topic} A={spec.display_value()} "
+                        f"B={profiles_b[spec.topic].display_value()}"
                     )
-                )
             emit(
-                "target streams: " + ", ".join(target.topic for target in targets),
+                f"[INFO] Cameras={camera_count} Streams=" + ", ".join(t.topic for t in targets),
                 event="phase",
                 phase="preflight",
             )
             for item in skipped:
                 emit(f"skip image topic {item['topic']}: {item['reason']}")
-            monitor = StreamMonitor(harness, [target.topic for target in targets])
+            diagnostics = StreamDiagnostics(logs_dir / "camera.launch.log", targets)
+            diagnostics.subscribe(harness)
+            monitor = StreamMonitor(harness, [target.topic for target in targets], diagnostics)
             if image_writer is not None:
                 # Raw save topics are already subscribed by StreamMonitor. Reuse that
                 # message stream so image saving does not double the DDS traffic and
@@ -3205,6 +3351,7 @@ def run(args) -> int:
                     all_save_targets,
                     shared_monitor=monitor,
                 )
+            stage = "BASELINE"
             result["baseline"] = wait_for_initial_stability(
                 session=session,
                 harness=harness,
@@ -3213,6 +3360,8 @@ def run(args) -> int:
                 max_gap_seconds=config["max_gap"],
                 timeout=config["stream_timeout"],
             )
+            result["baseline_driver_fps"] = diagnostics.capture_baseline()
+            stage = "PREFLIGHT"
             camera_names = sorted({target.camera_name for target in targets})
             configured_point_cloud_topics = expand_topic_templates(
                 args.point_cloud_topic, camera_names
@@ -3233,10 +3382,6 @@ def run(args) -> int:
             )
             result["point_cloud_topics"] = point_cloud_topics
             result["imu_topics"] = imu_topics
-            emit(
-                f"sensor baseline: {len(point_cloud_topics)} point cloud, "
-                f"{len(imu_topics)} IMU topic(s)"
-            )
             sensor_monitor = (
                 SensorCaptureMonitor(
                     harness=harness,
@@ -3250,8 +3395,6 @@ def run(args) -> int:
                 if point_cloud_topics or imu_topics
                 else None
             )
-            if sensor_monitor is not None:
-                emit("persistent point cloud/IMU subscriptions are ready")
 
             def capture_on_state_sensors():
                 sensor_timeout = max(
@@ -3311,14 +3454,23 @@ def run(args) -> int:
                     operation.setdefault("image_save_failures", []).append(warning)
                     result["warnings"].append(warning)
                     emit(
-                        f"[IMAGE][WARN] cycle {cycle_index}: {exc}; "
-                        "continuing stress test",
+                        f"[WARN] Cycle={cycle_index} Topic={','.join(warning['topics'])} "
+                        "Stage=IMAGE_SAVE Action=CONTINUE",
                         event="warning",
                         cycle=cycle_index,
                         action="save-images",
                         topics=warning["topics"],
                         error=str(exc),
                     )
+                    timed_out = isinstance(exc, ImageSaveError) and not exc.failures
+                    code = "SAVE_TIMEOUT" if timed_out else "SAVE_ERROR"
+                    expected = args.save_image_count * len(selected_targets)
+                    cause = f"Saved={len(saved)}/{expected}"
+                    if code == "SAVE_TIMEOUT":
+                        cause += f" Timeout={config['save_image_timeout']:g}s"
+                    else:
+                        cause += f" {' '.join(str(exc).split())}"
+                    emit(f"[CAUSE] {code} | {cause}")
                     return saved
 
             profile_sequence = ("A", "B")
@@ -3337,7 +3489,10 @@ def run(args) -> int:
                     profile_sequence = ("A", "B")
                 else:
                     result["initial_profile_set"] = "unknown"
-            emit("all baseline streams are stable", event="phase", phase="running")
+            emit(
+                f"[PASS] Baseline verified | PointCloud={len(point_cloud_topics)} IMU={len(imu_topics)}",
+                event="phase", phase="running",
+            )
 
             cycle_index = 0
             stop_requested = False
@@ -3351,6 +3506,7 @@ def run(args) -> int:
                 ):
                     break
                 cycle_index += 1
+                cycle_started = time.monotonic()
                 cycle = {
                     "cycle": cycle_index,
                     "status": "running",
@@ -3364,13 +3520,14 @@ def run(args) -> int:
                     profile_label = profile_sequence[(cycle_index - 1) % 2]
                     active_profile_specs = config["profile_sets"][profile_label]
                     emit(
-                        f"cycle {cycle_index}: switch to stream profile set {profile_label}",
+                        f"[INFO] Cycle={cycle_index} Switch to profile set {profile_label}",
                         event="progress",
                         current=cycle_index,
                         total=args.run_count,
                         cycle=cycle_index,
                         phase="switching-stream-profile",
                     )
+                    stage = "PROFILE_SWITCH"
                     try:
                         cycle["profile_switch"] = apply_profile_set(
                             session=session,
@@ -3390,80 +3547,15 @@ def run(args) -> int:
                         )
                         cycle["profile_switch"]["status"] = "passed"
                         result["active_profile_set"] = profile_label
-                    except ProfileCallError as exc:
-                        cycle["profile_switch"] = {
-                            "profile_set": profile_label,
-                            "status": "failed",
-                            "error": str(exc),
-                            "attempts": exc.attempts,
-                        }
-                        cycle["status"] = "failed"
-                        cycle["error"] = str(exc)
+                    except (ProfileCallError, StreamVerificationError) as exc:
+                        switch = {"profile_set": profile_label}
+                        if isinstance(exc, ProfileCallError):
+                            switch.update(service=exc.service, attempts=exc.attempts)
+                        else:
+                            stage = "PROFILE_VERIFY"
+                        cycle["profile_switch"] = switch
+                        fail_cycle(exc, switch)
                         cycle["ended_at"] = iso_now()
-                        result["status"] = "failed"
-                        result.setdefault("errors", []).append(str(exc))
-                        emit(
-                            f"[PROFILE][FAIL] cycle={cycle_index} "
-                            f"profile_set={profile_label}: {exc}"
-                        )
-                        emit(
-                            f"cycle {cycle_index}: profile switch failed"
-                            + (
-                                "; continuing with the next cycle"
-                                if args.continue_on_failure
-                                else ""
-                            ),
-                            event="failure",
-                            status="failed",
-                            current=cycle_index,
-                            total=args.run_count,
-                            cycle=cycle_index,
-                            phase="failed-cycle",
-                            error=str(exc),
-                        )
-                        if not args.continue_on_failure:
-                            raise
-                        continue
-                    except StreamVerificationError as exc:
-                        failure_details = verification_failure_details(
-                            exc.details,
-                            targets,
-                            stable_seconds=config["stream_on_preview"],
-                            max_gap_seconds=config["max_gap"],
-                        )
-                        cycle["profile_switch"] = {
-                            "profile_set": profile_label,
-                            "status": "failed",
-                            "error": str(exc),
-                            "verification_failure": exc.details,
-                            "failure_details": failure_details,
-                        }
-                        cycle["status"] = "failed"
-                        cycle["error"] = str(exc)
-                        cycle["ended_at"] = iso_now()
-                        result["status"] = "failed"
-                        result.setdefault("errors", []).append(str(exc))
-                        emit_failure_details(emit, failure_details)
-                        if not failure_details:
-                            emit(
-                                f"[PROFILE][FAIL] cycle={cycle_index} "
-                                f"profile_set={profile_label}: {exc}"
-                            )
-                        emit(
-                            f"cycle {cycle_index}: profile verification failed"
-                            + (
-                                "; continuing with the next cycle"
-                                if args.continue_on_failure
-                                else ""
-                            ),
-                            event="failure",
-                            status="failed",
-                            current=cycle_index,
-                            total=args.run_count,
-                            cycle=cycle_index,
-                            phase="failed-cycle",
-                            error=str(exc),
-                        )
                         if not args.continue_on_failure:
                             raise
                         continue
@@ -3483,13 +3575,14 @@ def run(args) -> int:
                     }
                     cycle["operations"].append(operation)
                     emit(
-                        f"cycle {cycle_index}: disable all streams",
+                        f"[INFO] Cycle={cycle_index} Disable all streams",
                         event="progress",
                         current=cycle_index,
                         total=args.run_count,
                         cycle=cycle_index,
                         phase="disabling-all",
                     )
+                    stage = "STREAM_OFF_SERVICE"
                     try:
                         for group in groups:
                             disable = call_toggle_with_retry(
@@ -3509,12 +3602,12 @@ def run(args) -> int:
                                     "camera_namespace": group.camera_namespace,
                                     "action": "disable-all",
                                     "message": (
-                                        f"cycle {cycle_index} {group.camera_namespace}: "
-                                        "disable-all succeeded only after retry"
+                                        f"[WARN] Cycle={cycle_index} Service={group.service} Retry succeeded"
                                     ),
                                 }
                                 result["warnings"].append(warning)
                                 emit(warning["message"])
+                        stage = "STREAM_OFF_VERIFY"
                         monitor.reset_window()
                         operation["disabled_state"] = wait_for_all_disabled_state(
                             session=session,
@@ -3525,13 +3618,14 @@ def run(args) -> int:
                         )
 
                         emit(
-                            f"cycle {cycle_index}: enable all streams",
+                            f"[INFO] Cycle={cycle_index} Enable all streams",
                             event="progress",
                             current=cycle_index,
                             total=args.run_count,
                             cycle=cycle_index,
                             phase="enabling-all",
                         )
+                        stage = "STREAM_ON_SERVICE"
                         for group in groups:
                             enable = call_toggle_with_retry(
                                 session=session,
@@ -3550,8 +3644,7 @@ def run(args) -> int:
                                     "camera_namespace": group.camera_namespace,
                                     "action": "enable-all",
                                     "message": (
-                                        f"cycle {cycle_index} {group.camera_namespace}: "
-                                        "enable-all succeeded only after retry"
+                                        f"[WARN] Cycle={cycle_index} Service={group.service} Retry succeeded"
                                     ),
                                 }
                                 result["warnings"].append(warning)
@@ -3564,6 +3657,7 @@ def run(args) -> int:
                                 )
                                 operation["images"].extend(images)
                                 result["saved_image_count"] += len(images)
+                        stage = "STREAM_ON_VERIFY"
                         operation["enabled_state"] = (
                             wait_for_enabled_state_with_subscription_recovery(
                                 session=session,
@@ -3579,21 +3673,15 @@ def run(args) -> int:
                             )
                         )
                         if active_profile_specs:
+                            stage = "PROFILE_VERIFY"
                             operation["profile_state_after_toggle"] = verify_profile_snapshot(
                                 active_profile_specs,
                                 operation["enabled_state"]["topics"],
                             )
+                        stage = "SENSOR_VERIFY"
                         operation["sensors"] = capture_on_state_sensors()
                         operation["status"] = "passed"
                         result["completed_operations"] += len(targets)
-                        emit(
-                            f"cycle {cycle_index}: all streams passed",
-                            event="progress",
-                            current=cycle_index,
-                            total=args.run_count,
-                            cycle=cycle_index,
-                            phase="completed-all-streams",
-                        )
                     except BaseException as exc:
                         operation["status"] = (
                             "interrupted" if INTERRUPTED else "failed"
@@ -3606,58 +3694,20 @@ def run(args) -> int:
                                 {
                                     "success": False,
                                     "retried": True,
+                                    "service": exc.service,
                                     "attempts": exc.attempts,
                                 }
                             )
-                        if isinstance(exc, StreamVerificationError):
-                            operation["verification_failure"] = exc.details
-                            operation["failure_details"] = verification_failure_details(
-                                exc.details,
-                                targets,
-                                stable_seconds=config["stream_on_preview"],
-                                max_gap_seconds=config["max_gap"],
-                            )
                         if isinstance(exc, (KeyboardInterrupt, SystemExit)) or INTERRUPTED:
                             raise
-                        cycle["status"] = "failed"
-                        result["status"] = "failed"
-                        result.setdefault("errors", []).append(str(exc))
-                        emit_failure_details(emit, operation.get("failure_details", []))
-                        if not operation.get("failure_details"):
-                            emit(
-                                f"[STREAM][FAIL] cycle={cycle_index} "
-                                f"operation=all-streams: {exc}"
-                            )
-                        emit(
-                            f"cycle {cycle_index}: all-stream operation failed"
-                            + (
-                                "; continuing with the next cycle"
-                                if args.continue_on_failure
-                                else ""
-                            ),
-                            event="failure",
-                            status="failed",
-                            current=cycle_index,
-                            total=args.run_count,
-                            cycle=cycle_index,
-                            phase="failed-cycle",
-                            error=str(exc),
-                        )
+                        fail_cycle(exc, operation)
                         if not args.continue_on_failure:
                             raise
                     finally:
                         operation["ended_at"] = iso_now()
                     cycle["ended_at"] = iso_now()
                     if cycle["status"] == "running":
-                        cycle["status"] = "passed"
-                        result["completed_cycles"] += 1
-                        emit(
-                            f"cycle {cycle_index} completed",
-                            event="progress",
-                            current=cycle_index,
-                            total=args.run_count,
-                            phase="completed-cycle",
-                        )
+                        pass_cycle()
                     continue
                 for target_index, target in enumerate(targets, start=1):
                     if (
@@ -3680,14 +3730,14 @@ def run(args) -> int:
                     }
                     cycle["operations"].append(operation)
                     emit(
-                        f"cycle {cycle_index}, stream {target_index}/{len(targets)}: "
-                        f"disable {target.topic}",
+                        f"[INFO] Cycle={cycle_index} Disable {target.topic}",
                         event="progress",
                         **individual_progress_fields(
                             cycle_index, args.run_count, target_index, len(targets)
                         ),
                         phase="disabling",
                     )
+                    stage = "STREAM_OFF_SERVICE"
                     try:
                         disable = call_toggle_with_retry(
                             session=session,
@@ -3704,12 +3754,12 @@ def run(args) -> int:
                                 "topic": target.topic,
                                 "action": "disable",
                                 "message": (
-                                    f"cycle {cycle_index} {target.topic}: disable succeeded "
-                                    "only after retry"
+                                    f"[WARN] Cycle={cycle_index} Service={target.service} Retry succeeded"
                                 ),
                             }
                             result["warnings"].append(warning)
                             emit(warning["message"])
+                        stage = "STREAM_OFF_VERIFY"
                         monitor.reset_window()
                         operation["disabled_state"] = wait_for_disabled_state(
                             session=session,
@@ -3723,13 +3773,14 @@ def run(args) -> int:
                         )
 
                         emit(
-                            f"cycle {cycle_index}: enable {target.topic}",
+                            f"[INFO] Cycle={cycle_index} Enable {target.topic}",
                             event="progress",
                             **individual_progress_fields(
                                 cycle_index, args.run_count, target_index, len(targets)
                             ),
                             phase="enabling",
                         )
+                        stage = "STREAM_ON_SERVICE"
                         enable = call_toggle_with_retry(
                             session=session,
                             harness=harness,
@@ -3745,8 +3796,7 @@ def run(args) -> int:
                                 "topic": target.topic,
                                 "action": "enable",
                                 "message": (
-                                    f"cycle {cycle_index} {target.topic}: enable succeeded "
-                                    "only after retry"
+                                    f"[WARN] Cycle={cycle_index} Service={target.service} Retry succeeded"
                                 ),
                             }
                             result["warnings"].append(warning)
@@ -3757,6 +3807,7 @@ def run(args) -> int:
                                 save_targets_by_topic[target.topic],
                             )
                             result["saved_image_count"] += len(operation["images"])
+                        stage = "STREAM_ON_VERIFY"
                         operation["enabled_state"] = (
                             wait_for_enabled_state_with_subscription_recovery(
                                 session=session,
@@ -3772,21 +3823,15 @@ def run(args) -> int:
                             )
                         )
                         if active_profile_specs:
+                            stage = "PROFILE_VERIFY"
                             operation["profile_state_after_toggle"] = verify_profile_snapshot(
                                 active_profile_specs,
                                 operation["enabled_state"]["topics"],
                             )
+                        stage = "SENSOR_VERIFY"
                         operation["sensors"] = capture_on_state_sensors()
                         operation["status"] = "passed"
                         result["completed_operations"] += 1
-                        emit(
-                            f"cycle {cycle_index}: passed {target.topic}",
-                            event="progress",
-                            **individual_progress_fields(
-                                cycle_index, args.run_count, target_index, len(targets)
-                            ),
-                            phase="completed-stream",
-                        )
                     except BaseException as exc:
                         operation["status"] = (
                             "interrupted" if INTERRUPTED else "failed"
@@ -3800,58 +3845,16 @@ def run(args) -> int:
                                 "retried": True,
                                 "attempts": exc.attempts,
                             }
-                        if isinstance(exc, StreamVerificationError):
-                            operation["verification_failure"] = exc.details
-                            operation["failure_details"] = verification_failure_details(
-                                exc.details,
-                                targets,
-                                stable_seconds=config["stream_on_preview"],
-                                max_gap_seconds=config["max_gap"],
-                            )
                         if isinstance(exc, (KeyboardInterrupt, SystemExit)) or INTERRUPTED:
                             raise
-                        first_cycle_failure = cycle["status"] != "failed"
-                        cycle["status"] = "failed"
-                        result["status"] = "failed"
-                        result.setdefault("errors", []).append(str(exc))
-                        emit_failure_details(emit, operation.get("failure_details", []))
-                        if not operation.get("failure_details"):
-                            emit(
-                                f"[STREAM][FAIL] cycle={cycle_index} "
-                                f"camera={target.camera_name} topic={target.topic}: {exc}"
-                            )
-                        if first_cycle_failure:
-                            emit(
-                                f"cycle {cycle_index}: {target.topic} failed"
-                                + (
-                                    "; continuing with the remaining work"
-                                    if args.continue_on_failure
-                                    else ""
-                                ),
-                                event="failure",
-                                status="failed",
-                                current=cycle_index,
-                                total=args.run_count,
-                                cycle=cycle_index,
-                                phase="failed-cycle",
-                                error=str(exc),
-                            )
+                        fail_cycle(exc, operation)
                         if not args.continue_on_failure:
                             raise
                     finally:
                         operation["ended_at"] = iso_now()
                 cycle["ended_at"] = iso_now()
                 if cycle["status"] == "running":
-                    cycle["status"] = "passed"
-                    result["completed_cycles"] += 1
-                    emit(
-                        f"cycle {cycle_index} completed",
-                        event="progress",
-                        current=cycle_index,
-                        total=args.run_count,
-                        phase="completed-cycle",
-                    )
-            emit("test limits reached", event="phase", phase="stopping")
+                    pass_cycle()
     except KeyboardInterrupt:
         result["status"] = "interrupted"
         emit("test interrupted by user")
@@ -3867,21 +3870,13 @@ def run(args) -> int:
             result["error"] = str(exc)
             if isinstance(exc, StreamVerificationError):
                 result["verification_failure"] = exc.details
-                nested_failure_details = [
-                    detail
-                    for cycle in result.get("cycles", [])
-                    if isinstance(cycle, dict)
-                    for detail in failed_cycle_details(cycle)
-                ]
-                if not nested_failure_details:
-                    result["failure_details"] = verification_failure_details(
-                        exc.details,
-                        result.get("targets", []),
-                        stable_seconds=config["stream_on_preview"],
-                        max_gap_seconds=config["max_gap"],
-                    )
-                    emit_failure_details(emit, result["failure_details"])
-            emit(f"test failed: {exc}")
+            if exc is not reported_error:
+                active = result["cycles"][-1] if result["cycles"] else None
+                if active and active["status"] == "running":
+                    fail_cycle(exc, active, fatal=True)
+                    active["ended_at"] = iso_now()
+                else:
+                    report_failure(emit, result, exc, stage, result["targets"], config, diagnostics)
         if result["cycles"] and result["cycles"][-1]["status"] == "running":
             result["cycles"][-1]["status"] = result["status"]
             result["cycles"][-1]["ended_at"] = iso_now()
@@ -3901,7 +3896,7 @@ def run(args) -> int:
                 monitor.close()
             except Exception as exc:  # noqa: BLE001
                 result.setdefault("cleanup_errors", []).append(str(exc))
-        emit("stop launch")
+        emit("[INFO] Stopping camera", event="phase", phase="stopping")
         try:
             session.stop()
         except Exception as exc:  # noqa: BLE001
@@ -3909,11 +3904,23 @@ def run(args) -> int:
             if result["status"] == "passed":
                 result["status"] = "failed"
                 result["error"] = f"failed to stop launch cleanly: {exc}"
+            emit(f"[FAIL] Stage=CLEANUP Error={exc}", level="error")
         result["elapsed_seconds"] = time.monotonic() - test_started_monotonic
-        result["statistics"] = build_result_statistics(result)
+        stats = build_result_statistics(result)
+        result["statistics"] = stats
         (results_dir / "summary.md").write_text(build_summary(result), encoding="utf-8")
+        counts = (
+            f"[INFO] Total={stats['attempted_cycles']} Passed={stats['passed_cycles']} "
+            f"Failed={stats['failed_cycles']} Recovered={stats['recovery_successes']}"
+        )
+        if stats["partial_cycles"]:
+            counts += f" Partial={stats['partial_cycles']}"
+        if stats["interrupted_cycles"]:
+            counts += f" Interrupted={stats['interrupted_cycles']}"
+        emit(counts)
+        outcome = {"passed": "PASS", "failed": "FAIL", "interrupted": "INTERRUPTED"}[result["status"]]
         emit(
-            f"test finished with status {result['status']}",
+            f"[{outcome}] Test finished | Duration={result['elapsed_seconds']:.2f}s",
             event="completed",
             status=result["status"],
         )
@@ -4138,7 +4145,7 @@ def main() -> None:
     try:
         sys.exit(run(parse_args()))
     except ValueError as exc:
-        print(f"[{timestamp()}] argument error: {exc}", file=sys.stderr, flush=True)
+        print(f"[{timestamp()}] [FAIL] Stage=ARGUMENT Error={exc}", file=sys.stderr, flush=True)
         sys.exit(2)
     except KeyboardInterrupt:
         print(f"[{timestamp()}] test interrupted by user", flush=True)
@@ -4147,7 +4154,7 @@ def main() -> None:
         if INTERRUPTED:
             print(f"[{timestamp()}] test interrupted by user", flush=True)
             sys.exit(130)
-        print(f"[{timestamp()}] error: {exc}", file=sys.stderr, flush=True)
+        print(f"[{timestamp()}] [FAIL] Stage=SETUP Error={exc}", file=sys.stderr, flush=True)
         sys.exit(1)
 
 

@@ -1166,9 +1166,9 @@ def test_restart_stress_callers_pass_persistent_monitors():
     for test_id, image_monitor_argument in image_monitor_arguments.items():
         source = SCRIPTS[test_id].read_text(encoding="utf-8")
         assert image_monitor_argument in source
-        assert "persistent image subscriptions are ready" in source
+        assert "resources.callback(image_monitor.close)" in source
         assert "monitor=sensor_monitor" in source
-        assert "persistent point cloud/IMU subscriptions are ready" in source
+        assert "resources.callback(sensor_monitor.close)" in source
         assert "recreate-image-subscription" in source
         if test_id != "stream_toggle":
             assert "resubscribe_after_seconds=POINT_CLOUD_RESUBSCRIBE_AFTER_SECONDS" in source
@@ -2186,6 +2186,8 @@ def test_launch_param_failure_details_preserve_camera_and_topic():
 
     assert module.run_failure_details(run) == [
         {
+            "stage": "TOPIC_VERIFY",
+            "kind": "topic",
             "camera": "camera_02",
             "topic": "/camera_02/depth/image_raw",
             "reason": "no message within 20.0s",
@@ -2423,3 +2425,199 @@ def test_launch_param_package_includes_current_sdk_log_directory(tmp_path, snaps
         selected = {int(Path(name).parts[-3].removeprefix("test_"))
                     for name in archive.getnames() if name.endswith("/sdk/camera.log")}
         assert selected == {2, 3, 4, 5, 6}
+
+
+def test_stress_helpers_ship_identical_independent_copies():
+    stress = set(LIMITED_STRESS_SCRIPTS)
+    for name, scripts in (
+        ("_stress_log.py", stress - {"stream_toggle"}),
+        ("_stream_diagnostics.py", stress - {"firmware_update"}),
+    ):
+        assert len({(SCRIPTS[script].parent / name).read_bytes() for script in scripts}) == 1
+
+
+@pytest.mark.parametrize("script_name, stage, key", [
+    ("launch_restart", "STREAM_VERIFY", "attempts"),
+    ("export_load", "STREAM_VERIFY", "tests"),
+    ("export_load", "CONFIG_COMPARE", "tests"),
+    ("export_load", "EXPORT_FILE", "tests"),
+    ("export_load", "EXPORT_SERVICE", "tests"),
+    ("launch_restart", "LAUNCH_EXIT", "attempts"),
+    ("preset_upgrade", "PRESET_VERIFY", "tests"),
+    ("preset_upgrade", "PRESET_UPGRADE", "tests"),
+    ("firmware_update", "FIRMWARE_VERIFY", "tests"),
+    ("firmware_update", "FIRMWARE_UPDATE", "tests"),
+    ("launch_param_load", "PARAMETER_VERIFY", "runs"),
+    ("launch_param_load", "TOPIC_VERIFY", "runs"),
+])
+def test_stress_failure_console_and_event_contract(
+    script_name, stage, key, tmp_path, capsys
+):
+    from contextlib import nullcontext
+
+    module = load_script(SCRIPTS[script_name])
+    module.prepare_runtime_env = lambda _: {}
+    module.collect_test_environment = lambda _: {}
+    module.install_terminal_log = lambda _: None
+    config = tmp_path / "config.json"
+    config.write_text('{"parameters": {}}')
+    topic = "/camera/color/image_raw"
+    args = ["--ros-version", "2", "--run-count", "1", "--results-dir", str(tmp_path)]
+    if script_name == "firmware_update":
+        args.extend(["--firmware", str(config)])
+        module.run_command_to_log = lambda *a: (0 if stage == "FIRMWARE_VERIFY" else 1, "")
+    else:
+        harness = SimpleNamespace(ros_version="1")
+        module.RosHarness = module.RosImageHarness = lambda *a: nullcontext(harness)
+        module.LaunchSession.start = lambda self: None
+        module.LaunchSession.stop = lambda self: None
+        module.LaunchSession.poll = lambda self: 0
+        if stage == "LAUNCH_EXIT":
+            module.LaunchSession.start = lambda self: self.assert_running()
+        module.ImageSaver = lambda *a, **kw: SimpleNamespace(close=lambda: None)
+        module.save_images = lambda **kw: (True, [], "")
+        module.wait_for_stable_streams = lambda **kw: (
+            False, [{"name": topic, "message_count": 0}], "stream timeout"
+        )
+        args.extend(["--launch-file", "mock.launch.py", "--save-image-count", "0"])
+        if script_name == "launch_param_load":
+            args.extend(["--camera", f"name=camera,config-file-path={config}", "--skip-service-check"])
+            module.resolve_launch_file_path = lambda **kw: config
+            module.discover_supported_params = lambda *a: (set(), "")
+            module.load_yaml_file = lambda _: {"enable_color": True}
+            module.wait_for_launch_start = lambda *a, **kw: None
+            module.check_params = lambda **kw: [] if stage == "TOPIC_VERIFY" else [
+                {"name": "enable_color", "status": "failed", "message": "expected true, got false"}
+            ]
+            module.topic_has_message = lambda **kw: (stage != "TOPIC_VERIFY", "no message within 5.0s")
+            module.discover_sensor_topics = lambda **kw: ([], [], {})
+            module.capture_sensor_artifacts = lambda **kw: (True, [], "")
+        elif script_name == "preset_upgrade":
+            args.extend(["--preset-a-path", str(config), "--preset-b-path", str(config)])
+            module.run_command_to_log = lambda *a: 1 if stage == "PRESET_UPGRADE" else 0
+            module.wait_for_launch_log = lambda **kw: (False, "Preset not loaded")
+        else:
+            args.extend(["--image-topic", topic, "--continue-on-failure", "--restart-delay", "0.01"])
+            if script_name == "export_load":
+                args.extend(["--config-json", str(config), "--config-json", str(config)])
+                if stage in {"CONFIG_COMPARE", "EXPORT_FILE", "EXPORT_SERVICE"}:
+                    module.wait_for_stable_streams = lambda **kw: (True, [], "stable")
+                    module.discover_sensor_topics = lambda **kw: ([], [], {})
+                    module.capture_sensor_artifacts = lambda **kw: (True, [], "")
+
+                    def export(*args, request_data, **kwargs):
+                        if stage == "CONFIG_COMPARE":
+                            Path(request_data["data"]).write_text('{"parameters": {"color_fps": 30}}')
+                        elif stage == "EXPORT_FILE":
+                            Path(request_data["data"]).write_text("invalid JSON")
+                        return SimpleNamespace(success=stage != "EXPORT_SERVICE", message="")
+
+                    harness.call_service = export
+    assert module.run(module.parse_args(args)) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert any(f"[FAIL] Cycle=1 " in line and f"Stage={stage}" in line for line in lines), lines
+    assert not any("Cycle=1/" in line for line in lines)
+    assert "[INFO] Total=1 Passed=0 Failed=1" in lines[-2]
+    assert "[FAIL] Test finished | Duration=" in lines[-1]
+    result = json.loads((tmp_path / "result.json").read_text())
+    detail = result["details"][key][0]["failure_details"][0]
+    assert detail["stage"] == stage
+    assert f"- {stage}: 1" in (tmp_path / "summary.md").read_text()
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert sum(event["event"] == "failure" for event in events) == 1
+    assert events[-1]["event"] == "completed"
+    if stage in {"STREAM_VERIFY", "TOPIC_VERIFY"}:
+        assert detail["suspected_layer"] == "UNKNOWN"
+        assert any("[DATA] DriverFPS=N/A PublishFPS=N/A ReceiveFPS=0.00" in line for line in lines)
+
+
+def test_launch_diagnostics_isolate_camera_topic_and_restart_window(tmp_path, monkeypatch):
+    module = load_script(SCRIPTS["launch_restart"])
+    harness = SimpleNamespace(ros_version="1")
+    diagnostics = module.LaunchDiagnostics(harness)
+    topics = [f"/{cam}/depth_registered/image_raw" for cam in ("cam1", "cam2")]
+    logs = {cam: tmp_path / f"{cam}.log" for cam in ("cam1", "cam2")}
+    for path in logs.values():
+        path.touch()
+    monkeypatch.setattr(module.time, "time", lambda: 100)
+    diagnostics.begin(topics, logs)
+    for name, path in logs.items():
+        path.write_text("".join(
+            f"[DEBUG] [{t}] [{name}.camera]: Depth FPS 30\n" for t in (101, 102, 103)
+        ))
+    monkeypatch.setattr(module.time, "time", lambda: 104)
+    diagnostics.capture_baseline(topics)
+    next_log = tmp_path / "next.log"
+    next_log.touch()
+    diagnostics.begin(topics, {**logs, "cam2": next_log})
+    next_log.write_text("".join(
+        f"[DEBUG] [{t}] [cam2.camera]: Depth FPS 15\n" for t in (107, 108, 109)
+    ))
+    for topic in topics:
+        namespace = topic.rsplit("/", 2)[0]
+        for t in (107, 108, 109):
+            msg = SimpleNamespace(
+                header=SimpleNamespace(stamp=SimpleNamespace(sec=t, nanosec=0)),
+                device_online=True,
+                streams=[SimpleNamespace(topic_name=topic, has_subscribers=True, publish_rate_hz=0)],
+            )
+            diagnostics.sources[namespace].record_status(namespace, msg)
+    monkeypatch.setattr(module.time, "time", lambda: 110)
+    details = [{"topic": topic} for topic in topics]
+    diagnostics.explain(details, topics, [topics[0]])
+    assert details[0]["resubscribe"] == "failed"
+    assert details[0]["suspected_layer"] == "DEVICE_OR_SDK"
+    assert details[0]["evidence"]["driver_fps"] == "NO_OUTPUT"
+    assert details[1]["evidence"]["driver_fps"] == 15
+    assert details[1]["suspected_layer"] == "ROS_DRIVER"
+    assert "resubscribe" not in details[1]
+    stalled = [{"topic": topics[0]}]
+    diagnostics.explain(stalled, [])
+    assert "evidence" not in stalled[0]
+
+
+def test_firmware_safe_stop_keeps_passed_cycle_and_final_interruption(tmp_path, capsys):
+    module = load_script(SCRIPTS["firmware_update"])
+    module.prepare_runtime_env = lambda _: {}
+    module.collect_test_environment = lambda _: {}
+    module.install_terminal_log = lambda _: None
+    firmware = tmp_path / "mock.bin"
+    firmware.touch()
+
+    def update(*args):
+        module.INTERRUPTED = True
+        return 0, "Firmware tool completed successfully. Updated 1/1 target device(s)."
+
+    module.run_command_to_log = update
+    args = module.parse_args(["--firmware", str(firmware), "--run-count", "3",
+                              "--results-dir", str(tmp_path)])
+    assert module.run(args) == 130
+    lines = capsys.readouterr().out.splitlines()
+    assert sum("[PASS] Cycle=1 Duration=" in line for line in lines) == 1
+    assert "[INFO] Total=1 Passed=1 Failed=0" in lines[-2]
+    assert "[INTERRUPTED] Test finished | Duration=" in lines[-1]
+    assert not any("Cycle=2" in line for line in lines)
+
+
+def test_stress_recovery_preserves_log_order_and_one_failure_per_cycle(tmp_path, capsys):
+    module = load_script(SCRIPTS["launch_restart"])
+    path = tmp_path / "events.jsonl"
+    emit = module.StatusLogger(module.EventWriter(path))
+    emit.begin(1, "STREAM_VERIFY")
+    record = {"status": "failed"}
+    emit.failure(record, "No images", [
+        {"topic": "/camera/color/image_raw", "reason": "No color frames"},
+        {"topic": "/camera/depth/image_raw", "reason": "No depth frames"},
+    ])
+    module.emit_failed_attempt(emit, "Failed", attempt_index=1, run_count=2)
+    emit.begin(2, "LAUNCH")
+    emit("Launch succeeded", event="progress", phase="completed-cycle", current=2, total=2)
+    emit.finish({"status": "failed", "elapsed_seconds": 8}, [record, {"status": "passed"}])
+    lines = capsys.readouterr().out.splitlines()
+    assert sum("[FAIL] Cycle=1" in line for line in lines) == 2
+    assert "[PASS] Cycle=2 Duration=" in lines[-3]
+    assert "[INFO] Total=2 Passed=1 Failed=1" in lines[-2]
+    assert "[FAIL] Test finished | Duration=8.00s" in lines[-1]
+    assert module.failure_summary([record]).count("- STREAM_VERIFY: 1") == 1
+    events = [json.loads(line) for line in path.read_text().splitlines()]
+    assert sum(event["event"] == "failure" for event in events) == 1

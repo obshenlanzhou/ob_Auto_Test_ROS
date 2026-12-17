@@ -6,6 +6,38 @@ English: [README.md](README.md)
 `orbbec_camera_auto_test` 自动化测试框架，尽量只依赖 ROS、Orbbec 相机驱动工作空间
 以及 Python 标准库。
 
+## 压测日志与报告
+
+单独交付时请复制整个脚本目录，保留同目录的 Python 辅助文件。六个按轮次运行的压测脚本
+统一使用英文日志。测试结束后，监控区保留运行时间、当前轮次、成功和失败次数，
+点击“查看完整报告”可查看详情。界面显示计划总轮数和短时间戳，
+完整日期、UI 启动命令和退出码保存在 `ui_stdout.log`。
+
+```text
+[INFO] Cycle=7 Start launch
+[PASS] Cycle=7 Duration=8.32s
+[INFO] Cycle=8 Start launch
+[FAIL] Cycle=8 Stage=STREAM_VERIFY Camera=camera Topic=/camera/color/image_raw Error=no frames received
+[DATA] DriverFPS=30.00 PublishFPS=0.00 ReceiveFPS=0.00
+[CAUSE] ROS_DRIVER | Driver received frames but no publishing activity was detected.
+```
+
+`Stage` 指向检测出异常的步骤，`CAUSE` 提示排查方向。零帧超时时，结合对应相机
+DEBUG 或 INFO 日志中的帧率和 ROS 2 `device_status` 中目标话题的发布速率判断。
+缺少测量值时显示 `N/A`，证据不足时显示 `UNKNOWN`。原本只告警的保存图片异常仍按告警处理。
+
+| 压测 | 常见异常阶段 |
+| --- | --- |
+| Launch 重启 | 进程退出 `LAUNCH_EXIT`、话题发现 `TOPIC_DISCOVERY`、稳定性 `STREAM_VERIFY`、点云或 IMU 采集 `SENSOR_CAPTURE` |
+| Launch 参数 | 启动就绪 `LAUNCH_READY`、参数 `PARAMETER_VERIFY`、话题 `TOPIC_VERIFY`、服务 `SERVICE_VERIFY` |
+| 配置导入导出 | 读取配置 `CONFIG_LOAD`、导出服务 `EXPORT_SERVICE`、导出文件 `EXPORT_FILE`、参数比较 `CONFIG_COMPARE` |
+| Preset | 升级命令 `PRESET_UPGRADE`、加载确认 `PRESET_VERIFY`、传感器采集 `SENSOR_CAPTURE` |
+| 固件升级 | 升级命令异常 `FIRMWARE_UPDATE`、成功标志缺失或数量不符 `FIRMWARE_VERIFY` |
+| 开关流 | 详见[开关流压测说明](stream_toggle_stress_test/README.zh-CN.md) |
+
+Preset A、B 共用轮次编号，各自计入 `Total`。控制台输出保存在 `terminal.log`，
+阶段统计在 `summary.md` 中，每次失败的详细信息在 `result.json` 的 `failure_details` 中。
+
 ## D2C 压测的话题选择
 
 反复启动、Launch 参数加载、配置导入导出、Preset 升级和开关流压测按相机分别选择深度话题。

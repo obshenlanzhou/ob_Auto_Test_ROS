@@ -1958,9 +1958,13 @@ function renderResultSummary(snapshot, detail = {}) {
   panel.classList.remove("is-hidden");
 }
 
+function isStandaloneStressRun(snapshot) {
+  return snapshot.runner_type === "standalone" && snapshot.standalone?.progress?.supported === true;
+}
+
 async function updateResultSummary(snapshot) {
   state.currentSnapshot = snapshot;
-  if (!TERMINAL_RUN_STATUSES.has(snapshot.status) || !snapshot.run_id) {
+  if (isStandaloneStressRun(snapshot) || !TERMINAL_RUN_STATUSES.has(snapshot.status) || !snapshot.run_id) {
     state.resultSummary = null;
     return;
   }
@@ -2124,10 +2128,11 @@ function renderTransportTable(samples, configured, status) {
   }
 }
 
-function updateMonitorLogs(payload, transport) {
+function updateMonitorLogs(payload, transport, standaloneStress) {
   const logs = $("monitorLogs");
   const run = JSON.stringify([payload.run_id || "", transport]);
-  if (logs.dataset.run !== run || (!transport && payload.status === "failed" && logs.dataset.status !== "failed")) {
+  const justFailed = payload.status === "failed" && logs.dataset.status !== "failed";
+  if (logs.dataset.run !== run || (!transport && !standaloneStress && justFailed)) {
     logs.open = !transport;
     logs.dataset.run = run;
   }
@@ -2292,11 +2297,16 @@ function formatStandaloneCount(progress = {}, key) {
 
 function renderMonitor(payload = {}) {
   const standalone = payload.runner_type === "standalone";
+  const standaloneStress = isStandaloneStressRun(payload);
   const performance = payload.performance || {};
   const transport = !standalone && payload.status !== "idle"
     && (Boolean(performance.transport) || payload.mode === TRANSPORT_MODE);
-  updateMonitorLogs(payload, transport);
-  if (payload.status === "idle" || (!transport && ACTIVE_RUN_STATUSES.has(payload.status))) {
+  updateMonitorLogs(payload, transport, standaloneStress);
+  $("monitorEmpty").closest(".monitor").dataset.standaloneStress = String(standaloneStress);
+  const report = $("viewStressReport");
+  report.classList.toggle("is-hidden", !standaloneStress);
+  report.disabled = !payload.run_id || !TERMINAL_RUN_STATUSES.has(payload.status);
+  if (standaloneStress || payload.status === "idle" || (!transport && ACTIVE_RUN_STATUSES.has(payload.status))) {
     $("runResultSummary").classList.add("is-hidden");
   }
   $("frameworkMonitor").dataset.transport = String(transport);
@@ -2307,6 +2317,9 @@ function renderMonitor(payload = {}) {
   const subtitle = $("monitorDescription");
   if (transport) {
     subtitle.textContent = "";
+  } else if (standaloneStress) {
+    const test = state.standaloneTests.find((item) => item.id === payload.test_id);
+    subtitle.textContent = `${test?.title || "独立压测"} · ${statusLabel}`;
   } else {
     const description = standalone ? "独立脚本进度与实时日志" : "进程资源、数据流与实时日志";
     subtitle.textContent = [description, statusLabel].filter(Boolean).join(" · ");
@@ -4902,7 +4915,7 @@ async function init() {
       $("logOutput").scrollTop = $("logOutput").scrollHeight;
     }
   });
-  $("viewCurrentReport").addEventListener("click", async (event) => {
+  async function openCurrentReport(event) {
     if (event.currentTarget.dataset.action === "logs") {
       const logs = $("monitorLogs");
       logs.open = true;
@@ -4914,7 +4927,9 @@ async function init() {
     if (!runId) return;
     await loadRunDetail(runId);
     document.querySelector(".history-section")?.scrollIntoView({ behavior: "smooth" });
-  });
+  }
+  $("viewCurrentReport").addEventListener("click", openCurrentReport);
+  $("viewStressReport").addEventListener("click", openCurrentReport);
   $("followLogs").addEventListener("change", () => {
     if ($("followLogs").checked) {
       $("logOutput").scrollTop = $("logOutput").scrollHeight;

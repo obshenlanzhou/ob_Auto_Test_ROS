@@ -124,6 +124,7 @@ Each run creates:
 export_load_stress_test/results/YYYYMMDD_HHMMSS_export_load_v2.3.1/
 ├── summary.md       # Final result and per-test pass/fail status
 ├── result.json      # Full machine-readable result
+├── terminal.log     # Terminal output
 ├── events.jsonl     # Structured lifecycle and progress events
 ├── images/          # Raw color/IR PNG, colorized depth PNG, and byte-for-byte CompressedImage JPG files
 │   ├── camera_01/color/image_0001.png

@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from _stress_log import StatusLogger, failure_summary
 from _test_protocol import (
     EventWriter,
     artifact_list,
@@ -89,16 +90,6 @@ def normalize_firmware_paths(values: List[str]) -> List[Path]:
         if not path.is_file():
             raise FileNotFoundError(f"firmware file not found: {path}")
     return paths
-
-
-class StatusLogger:
-    def __init__(self, events: Optional[EventWriter] = None) -> None:
-        self.events = events
-
-    def __call__(self, message: str, *, event: str = "log", **fields: Any) -> None:
-        print(f"[{timestamp()}] {message}", flush=True)
-        if self.events is not None:
-            self.events.emit(event, message, **fields)
 
 
 def emit_cycle_outcome(
@@ -344,6 +335,7 @@ def build_summary(result: Dict[str, Any]) -> str:
                 )
             if test.get("log"):
                 lines.append(f"  - log: {test['log']}")
+    lines.extend(failure_summary(result.get("tests", [])))
     return "\n".join(lines) + "\n"
 
 
@@ -408,10 +400,9 @@ def run(args) -> int:
         "elapsed_seconds": 0.0,
     }
 
-    emit(f"tool version: {TOOL_VERSION}")
+    emit(f"[INFO] Test started | Firmware update v{TOOL_VERSION}", event="phase", phase="starting")
     emit(f"results dir: {results_dir}")
     emit(f"firmwares: {', '.join(path.name for path in firmwares)}")
-    emit("test started", event="phase", phase="starting")
     if serial_numbers:
         emit(f"target serial numbers: {','.join(serial_numbers)}")
     elif usb_port:
@@ -420,7 +411,6 @@ def run(args) -> int:
         emit(f"target device ip: {device_ip}")
     else:
         emit("target selector: default device")
-    emit(f"run count: {run_count if run_count is not None else 'duration-limited'}")
 
     start_monotonic = time.monotonic()
     deadline = (
@@ -448,7 +438,7 @@ def run(args) -> int:
             firmware_path = firmwares[test_index % len(firmwares)]
             test_index += 1
             test_name = f"test_{test_index:04d}"
-            progress_label = f"{test_index}/{run_count if run_count is not None else 'duration'}"
+            emit.begin(test_index, "FIRMWARE_UPDATE")
             log_file = results_dir / "logs" / test_name / "update.log"
             command = build_update_command(
                 ros_version=args.ros_version,
@@ -478,7 +468,7 @@ def run(args) -> int:
             result["tests"].append(test_record)
 
             emit(
-                f"{test_name} ({progress_label}): update firmware from {firmware_path.name}",
+                f"[INFO] Cycle={test_index} Update firmware {firmware_path.name}",
                 event="progress",
                 current=test_index,
                 total=run_count,
@@ -493,21 +483,23 @@ def run(args) -> int:
                 )
             except Exception as exc:  # noqa: BLE001
                 returncode, output = None, ""
-                command_error = f"{test_name}: update command failed: {exc}"
+                command_error = f"Update command failed: {exc}"
             test_record["returncode"] = returncode
             success_log = parse_success_log(output)
             test_record["success_log"] = success_log
 
+            if not command_error and returncode == 0:
+                emit.stage = "FIRMWARE_VERIFY"
             failure_message = command_error
             if not failure_message and returncode != 0:
                 failure_message = (
-                    f"{test_name}: firmware_update_tool exited with {returncode}"
+                    f"firmware_update_tool exited with {returncode}"
                 )
             elif not failure_message and success_log is None:
-                failure_message = f"{test_name}: success log was not found"
+                failure_message = "Success log was not found"
             elif not failure_message and success_log["updated"] != success_log["total"]:
                 failure_message = (
-                    f"{test_name}: success log updated {success_log['updated']}/"
+                    f"Success log updated {success_log['updated']}/"
                     f"{success_log['total']} targets"
                 )
             elif (
@@ -516,14 +508,13 @@ def run(args) -> int:
                 and success_log["total"] != len(serial_numbers)
             ):
                 failure_message = (
-                    f"{test_name}: success log target count {success_log['total']} does not "
+                    f"Success log target count {success_log['total']} does not "
                     f"match serial count {len(serial_numbers)}"
                 )
 
             if failure_message:
                 failure_detail = {
                     "target": test_record["target"],
-                    "topic": "firmware update",
                     "reason": failure_message,
                 }
                 test_record["failure_details"] = [failure_detail]
@@ -532,23 +523,17 @@ def run(args) -> int:
                 test_record["ended_at"] = datetime.now().isoformat(timespec="seconds")
                 result["status"] = "failed"
                 result.setdefault("errors", []).append(failure_message)
-                emit(
-                    f"[FAIL] target={test_record['target']}: {failure_message}"
-                )
+                emit.failure(test_record, failure_message, [failure_detail])
                 emit_cycle_outcome(
                     emit,
-                    f"{test_name} ({progress_label}): failed",
+                    f"Cycle={test_index} failed",
                     current=test_index,
                     total=run_count,
                     status="failed",
                 )
                 if not args.continue_on_failure:
-                    emit(
-                        "stopping after failed update "
-                        "(use --continue-on-failure to continue)"
-                    )
                     break
-                emit(f"{test_name}: continuing after failure")
+                emit(f"[INFO] {emit.context} Action=CONTINUE")
                 if restart_delay > 0 and (
                     run_count is None or test_index < run_count
                 ):
@@ -563,7 +548,7 @@ def run(args) -> int:
             result["passed_tests"] += 1
             emit_cycle_outcome(
                 emit,
-                f"{test_name} ({progress_label}): passed, "
+                f"Cycle={test_index} passed, "
                 f"updated {success_log['updated']}/{success_log['total']}",
                 current=test_index,
                 total=run_count,
@@ -584,14 +569,14 @@ def run(args) -> int:
                 time.sleep(restart_delay)
     except KeyboardInterrupt:
         result["status"] = "interrupted"
-        emit("test interrupted by user")
+        emit("[INTERRUPTED] Stop requested")
         if result["tests"] and result["tests"][-1].get("status") == "running":
             result["tests"][-1]["status"] = "interrupted"
             result["tests"][-1]["message"] = "interrupted by user"
     except Exception as exc:  # noqa: BLE001
         if INTERRUPTED:
             result["status"] = "interrupted"
-            emit("test interrupted by user")
+            emit("[INTERRUPTED] Stop requested")
             if result["tests"] and result["tests"][-1].get("status") == "running":
                 result["tests"][-1]["status"] = "interrupted"
                 result["tests"][-1]["message"] = "interrupted by user"
@@ -599,14 +584,11 @@ def run(args) -> int:
             result["status"] = "failed"
             result["error"] = str(exc)
             target = firmware_target_label(serial_numbers, usb_port, device_ip)
-            emit(f"[FAIL] target={target}: {exc}")
-            emit(f"test failed: {exc}")
+            owner = result["tests"][-1] if result["tests"] and result["tests"][-1]["status"] == "running" else result
+            emit.failure(owner, exc, [{"target": target, "reason": str(exc)}])
             if result["tests"] and result["tests"][-1].get("status") == "running":
                 result["tests"][-1]["status"] = "failed"
                 result["tests"][-1]["message"] = str(exc)
-                result["tests"][-1]["failure_details"] = [
-                    {"target": target, "topic": "firmware update", "reason": str(exc)}
-                ]
                 emit_cycle_outcome(
                     emit,
                     f"test_{test_index:04d}: failed",
@@ -620,11 +602,7 @@ def run(args) -> int:
             if not test.get("ended_at"):
                 test["ended_at"] = datetime.now().isoformat(timespec="seconds")
         (results_dir / "summary.md").write_text(build_summary(result), encoding="utf-8")
-        emit(
-            f"test finished with status {result['status']}",
-            event="completed",
-            status=result["status"],
-        )
+        emit.finish(result, result["tests"])
         payload = contract_result(
             test_id=TEST_ID,
             run_id=run_id,
@@ -642,7 +620,6 @@ def run(args) -> int:
         signal.signal(signal.SIGINT, previous_sigint_handler)
 
     if result["status"] == "passed":
-        emit(f"test finished successfully, passed_tests={result['passed_tests']}")
         return 0
     if result["status"] == "interrupted":
         return 130
@@ -726,14 +703,17 @@ def parse_args(argv=None):
 def main() -> None:
     try:
         sys.exit(run(parse_args()))
+    except ValueError as exc:
+        print(f"[{timestamp()}] [FAIL] Stage=ARGUMENT Error={exc}", file=sys.stderr, flush=True)
+        sys.exit(2)
     except KeyboardInterrupt:
-        print(f"[{timestamp()}] test interrupted by user", flush=True)
+        print(f"[{timestamp()}] [INTERRUPTED] Stop requested", flush=True)
         sys.exit(130)
     except Exception as exc:  # noqa: BLE001
         if INTERRUPTED:
-            print(f"[{timestamp()}] test interrupted by user", flush=True)
+            print(f"[{timestamp()}] [INTERRUPTED] Stop requested", flush=True)
             sys.exit(130)
-        print(f"[{timestamp()}] error: {exc}", file=sys.stderr, flush=True)
+        print(f"[{timestamp()}] [FAIL] Stage=SETUP Error={exc}", file=sys.stderr, flush=True)
         sys.exit(1)
 
 

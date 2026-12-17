@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from _stress_log import LaunchExitedError, StatusLogger, failure_summary
+from _stream_diagnostics import LaunchDiagnostics
 from _test_protocol import (
     EventWriter,
     artifact_list,
@@ -36,6 +38,7 @@ from _sensor_artifacts import (
     SensorCaptureMonitor,
     SensorArtifactPathSequence,
     capture_sensor_artifacts,
+    sensor_failure_details,
     discover_sensor_topics,
     expand_topic_templates,
 )
@@ -131,16 +134,6 @@ Config file verification map
 
 def timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
-class StatusLogger:
-    def __init__(self, events: Optional[EventWriter] = None) -> None:
-        self.events = events
-
-    def __call__(self, message: str, *, event: str = "log", **fields: Any) -> None:
-        print(f"[{timestamp()}] {message}", flush=True)
-        if self.events is not None:
-            self.events.emit(event, message, **fields)
 
 
 def emit_cycle_outcome(
@@ -410,7 +403,7 @@ class LaunchSession:
     def assert_running(self) -> None:
         code = self.poll()
         if code is not None:
-            raise RuntimeError(f"launch process exited unexpectedly with code {code}")
+            raise LaunchExitedError(f"launch process exited unexpectedly with code {code}")
 
     def stop(self, timeout: float = 10.0) -> None:
         if self.process is None:
@@ -424,7 +417,7 @@ class LaunchSession:
             try:
                 self.process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                self.emit("launch did not stop after SIGINT, sending SIGTERM")
+                self.emit("[WARN] Stage=CLEANUP Launch did not stop after SIGINT, sending SIGTERM")
                 try:
                     os.killpg(os.getpgid(self.process.pid), signal.SIGTERM)
                 except ProcessLookupError:
@@ -432,7 +425,7 @@ class LaunchSession:
                 try:
                     self.process.wait(timeout=5.0)
                 except subprocess.TimeoutExpired:
-                    self.emit("launch did not stop after SIGTERM, sending SIGKILL")
+                    self.emit("[WARN] Stage=CLEANUP Launch did not stop after SIGTERM, sending SIGKILL")
                     try:
                         os.killpg(os.getpgid(self.process.pid), signal.SIGKILL)
                     except ProcessLookupError:
@@ -636,7 +629,7 @@ def check_params(
                 timeout=timeout,
             )
             if bulk_ok and attempt > 1:
-                emit(f"[PARAM][WARN] camera={camera_name}: bulk query recovered on retry")
+                emit(f"[RECOVERED] Stage=PARAMETER_VERIFY Camera={camera_name}: bulk query recovered on retry")
             break
         except subprocess.TimeoutExpired as exc:
             bulk_ok, all_params, bulk_err = False, {}, param_timeout_message(exc)
@@ -645,7 +638,7 @@ def check_params(
                 f"{bulk_err}; "
                 + ("retrying in 1s" if attempt == 1 else "falling back to per-param queries")
             )
-            emit(f"[PARAM][WARN] {message}")
+            emit(f"[WARN] Stage=PARAMETER_VERIFY {message}")
             if warnings is not None:
                 warnings.append({
                     "camera": camera_name,
@@ -656,7 +649,7 @@ def check_params(
             if attempt == 1:
                 time.sleep(1.0)
     if not bulk_ok:
-        emit(f"[PARAM] bulk query failed ({bulk_err}), falling back to per-param queries")
+        emit(f"[WARN] Stage=PARAMETER_VERIFY bulk query failed ({bulk_err}), falling back to per-param queries")
 
     rows = []
     for key, expected in sorted(yaml_params.items()):
@@ -664,7 +657,6 @@ def check_params(
         if declaration_filter_enabled and key not in supported_params:
             row["status"] = "skipped"
             row["message"] = "not declared by launch file"
-            emit(f"[PARAM][SKIPPED] {key}: not declared by launch file")
             rows.append(row)
             continue
         if bulk_ok:
@@ -687,15 +679,12 @@ def check_params(
         if not ok:
             row["status"] = "failed"
             row["message"] = message or "parameter query failed"
-            emit(f"[PARAM][FAIL] camera={camera_name} parameter={key}: {row['message']}")
         elif values_match(expected, actual):
             row["status"] = "passed"
             row["message"] = "matches"
-            emit(f"[PARAM][PASS] {key}: {actual!r}")
         else:
             row["status"] = "failed"
             row["message"] = f"expected {expected!r}, got {actual!r}"
-            emit(f"[PARAM][FAIL] camera={camera_name} parameter={key}: {row['message']}")
         rows.append(row)
     return rows
 
@@ -727,6 +716,7 @@ def check_topics(
     camera_name: str,
     env: Dict[str, str],
     timeout: float,
+    diagnostics: Optional[LaunchDiagnostics] = None,
     emit: StatusLogger,
 ) -> List[Dict[str, Any]]:
     rows = []
@@ -742,6 +732,8 @@ def check_topics(
             "status": "pending",
             "message": "",
         }
+        if diagnostics and expected_enabled:
+            diagnostics.begin_topic(topic)
         has_message, message = topic_has_message(
             ros_version=ros_version,
             topic=topic,
@@ -751,22 +743,20 @@ def check_topics(
         if expected_enabled and has_message:
             row["status"] = "passed"
             row["message"] = "received message"
-            emit(f"[TOPIC][PASS] {topic}: received message")
         elif expected_enabled:
             row["status"] = "failed"
             row["message"] = message
-            emit(f"[TOPIC][FAIL] camera={camera_name} topic={topic}: {message}")
         elif has_message:
             row["status"] = "failed"
             row["message"] = "received message although stream is disabled"
-            emit(
-                f"[TOPIC][FAIL] camera={camera_name} topic={topic}: "
-                "disabled but received message"
-            )
         else:
             row["status"] = "passed"
             row["message"] = "no message observed while disabled"
-            emit(f"[TOPIC][PASS] {topic}: disabled, no message observed")
+        if expected_enabled and diagnostics:
+            if has_message:
+                diagnostics.capture_baseline([topic])
+            elif message.startswith("no message within "):
+                diagnostics.explain_timeout(row)
         rows.append(row)
     return rows
 
@@ -1393,10 +1383,6 @@ def save_topic_images(
     harness: Optional[RosImageHarness] = None,
     monitor: Optional[ImageCaptureMonitor] = None,
 ) -> tuple[List[str], List[str], str]:
-    emit(
-        f"[IMAGE] saving up to {save_images_count} image(s) per topic for "
-        f"{camera_name} after skipping {skip_frames} frame(s)"
-    )
     node_name = f"launch_param_load_stress_{camera_name}".replace("-", "_")
     image_topics: List[str] = []
     saved: List[str] = []
@@ -1418,14 +1404,13 @@ def save_topic_images(
                     )
                     for topic_template in image_topic_templates
                 ]
-                emit(f"[IMAGE] configured topics for {camera_name}: {', '.join(image_topics)}")
             else:
                 image_topics = discover_image_topics(
                     harness=harness,
                     camera_name=camera_name,
                     timeout=timeout,
                 )
-                emit(f"[IMAGE] discovered topics for {camera_name}: {', '.join(image_topics)}")
+                emit(f"[INFO] Discovered topics for {camera_name}: {', '.join(image_topics)}")
             owns_monitor = monitor is None
             if monitor is None:
                 monitor = ImageCaptureMonitor(
@@ -1465,7 +1450,7 @@ def save_topic_images(
                         recovery_attempted_topics.update(recreated)
                         if recreated:
                             emit(
-                                f"[IMAGE][WARN] {camera_name}: no messages from "
+                                f"[WARN] Stage=IMAGE_CAPTURE Camera={camera_name} no messages from "
                                 f"{', '.join(recreated)} after {elapsed:.1f}s; "
                                 "recreated subscription(s)"
                             )
@@ -1485,15 +1470,14 @@ def save_topic_images(
                 saved = monitor.saved_files()
                 if monitor.resubscribed_image_topics:
                     emit(
-                        f"[IMAGE][WARN] {camera_name}: recovered after subscription "
+                        f"[RECOVERED] Stage=IMAGE_CAPTURE Camera={camera_name} recovered after subscription "
                         f"recreation: {', '.join(sorted(set(monitor.resubscribed_image_topics)))}"
                     )
-                emit(f"[IMAGE] saved {len(saved)} image(s) for {camera_name}")
                 return saved, image_topics, ""
             finally:
                 monitor.end_capture()
     except Exception as exc:  # noqa: BLE001
-        emit(f"[IMAGE][WARN] image saving failed for {camera_name}: {exc}")
+        emit(f"[WARN] Stage=IMAGE_CAPTURE Camera={camera_name} Error={exc}")
         return saved, image_topics, str(exc)
 
 
@@ -1574,13 +1558,11 @@ def check_services(
         if is_placeholder_value(expected):
             row["status"] = "skipped"
             row["message"] = "placeholder value uses device default or auto selection"
-            emit(f"[SERVICE][SKIPPED] {service_name}: placeholder value")
             rows.append(row)
             continue
         if service_name not in advertised:
             row["status"] = "unsupported"
             row["message"] = "service is not advertised"
-            emit(f"[SERVICE][UNSUPPORTED] {service_name}: not advertised")
             rows.append(row)
             continue
         ok, actual, message = call_getter_service(
@@ -1594,20 +1576,12 @@ def check_services(
         if not ok:
             row["status"] = "failed"
             row["message"] = message
-            emit(
-                f"[SERVICE][FAIL] camera={camera_name} service={service_name}: {message}"
-            )
         elif values_match(expected, actual):
             row["status"] = "passed"
             row["message"] = "matches"
-            emit(f"[SERVICE][PASS] {service_name}: {actual!r}")
         else:
             row["status"] = "failed"
             row["message"] = f"expected {expected!r}, got {actual!r}"
-            emit(
-                f"[SERVICE][FAIL] camera={camera_name} service={service_name}: "
-                f"{row['message']}"
-            )
         rows.append(row)
     return rows
 
@@ -1631,7 +1605,6 @@ def wait_for_launch_start(
 ) -> None:
     ready_marker = "Initialize device cost:"
     deadline = time.monotonic() + startup_timeout
-    emit(f"waiting for {camera_count} camera(s) to print '{ready_marker}' (timeout {startup_timeout:.1f}s)")
     log_line = 0
     while time.monotonic() < deadline:
         session.assert_running()
@@ -1689,8 +1662,8 @@ def failed_run_reason(run: Dict[str, Any]) -> str:
     return "; ".join(reasons) or "run failed"
 
 
-def run_failure_details(run: Dict[str, Any]) -> List[Dict[str, str]]:
-    details: List[Dict[str, str]] = []
+def run_failure_details(run: Dict[str, Any]) -> List[Dict[str, Any]]:
+    details: List[Dict[str, Any]] = []
     for camera in run.get("cameras", []):
         camera_name = str(camera.get("camera", "") or "unknown")
         for group, kind in (
@@ -1709,15 +1682,23 @@ def run_failure_details(run: Dict[str, Any]) -> List[Dict[str, str]]:
                 )
                 details.append(
                     {
+                        "kind": kind,
+                        "stage": f"{kind.upper()}_VERIFY",
+                        **{k: check[k] for k in ("evidence", "suspected_layer", "hint") if k in check},
                         "camera": camera_name,
                         "topic": target,
                         "reason": str(check.get("message") or f"{kind} check failed"),
                     }
                 )
-    if not details and run.get("error"):
-        details.append(
-            {"camera": "unknown", "topic": "run", "reason": str(run["error"])}
-        )
+    if run.get("error"):
+        stage = run.get("error_stage", "RUN")
+        sensors = sensor_failure_details(run.get("sensors", [])) if stage == "SENSOR_CAPTURE" else []
+        if sensors:
+            details.extend({**row, "stage": stage} for row in sensors)
+        else:
+            details.append({
+                "camera": run.get("error_camera", ""), "stage": stage, "reason": str(run["error"])
+            })
     return details
 
 
@@ -1788,6 +1769,7 @@ def build_summary(result: Dict[str, Any]) -> str:
             lines.append(f"| {run_idx} | {reason} | {log_path} |")
     else:
         lines.append("- None")
+    lines.extend(failure_summary(result.get("runs", [])))
     return "\n".join(lines) + "\n"
 
 
@@ -1811,6 +1793,7 @@ def _check_one_camera(
     auto_discover_image_topics: Optional[bool] = None,
     image_harness: Optional[RosImageHarness] = None,
     image_monitor: Optional[ImageCaptureMonitor] = None,
+    diagnostics: Optional[LaunchDiagnostics] = None,
     emit: StatusLogger,
 ) -> Dict[str, Any]:
     cam: Dict[str, Any] = {
@@ -1849,6 +1832,8 @@ def _check_one_camera(
             cam["resubscribed_image_topics"] = sorted(
                 set(image_monitor.resubscribed_image_topics)
             )
+    if diagnostics:
+        emit.stage = "PARAMETER_VERIFY"
     cam["param_checks"] = check_params(
         yaml_params=yaml_params,
         supported_params=supported_params,
@@ -1863,17 +1848,22 @@ def _check_one_camera(
     if skip_topic_check:
         pass
     else:
+        if diagnostics:
+            emit.stage = "TOPIC_VERIFY"
         cam["topic_checks"] = check_topics(
             yaml_params=yaml_params,
             ros_version=ros_version,
             camera_name=camera_name,
             env=runtime_env,
             timeout=topic_timeout,
+            diagnostics=diagnostics,
             emit=emit,
         )
     if skip_service_check:
         pass
     else:
+        if diagnostics:
+            emit.stage = "SERVICE_VERIFY"
         cam["service_checks"] = check_services(
             yaml_params=yaml_params,
             ros_version=ros_version,
@@ -2003,21 +1993,12 @@ def run(args) -> int:
         "elapsed_seconds": 0.0,
     }
 
-    emit("test started", event="phase", phase="starting")
-    emit(f"tool version: {TOOL_VERSION}")
+    emit(f"[INFO] Test started | Launch parameters v{TOOL_VERSION} "
+         f"Save={save_images_count} Skip={skip_image_frames}", event="phase", phase="starting")
     emit(f"results dir: {results_dir}")
-    emit(f"cameras: {', '.join(c.name for c in cameras)}")
-    emit(f"run count: {run_count if run_count is not None else 'duration-limited'}")
-    emit(f"SDK log level: {args.sdk_log_level}")
-    if save_images_count > 0:
-        emit(
-            f"save {save_images_count} image(s) per topic after skipping the first "
-            f"{skip_image_frames} message(s) per artifact topic"
-        )
+    emit(f"Cameras={','.join(c.name for c in cameras)} SDKLog={args.sdk_log_level}")
     if image_topic_templates:
-        emit(f"save image topics: {', '.join(image_topic_templates)}")
-    else:
-        emit("save image topics: auto-discover all published image streams")
+        emit(f"Topics={','.join(image_topic_templates)}")
 
     test_start_monotonic = time.monotonic()
     deadline = (
@@ -2032,6 +2013,7 @@ def run(args) -> int:
         stream_harness = resources.enter_context(
             RosImageHarness(args.ros_version, "launch_param_load_stress_streams")
         )
+        diagnostics = LaunchDiagnostics(stream_harness)
         run_index = 0
         while run_count is None or run_index < run_count:
             if deadline is not None and time.monotonic() >= deadline:
@@ -2039,14 +2021,14 @@ def run(args) -> int:
             if INTERRUPTED:
                 break
             run_index += 1
+            emit.begin(run_index, "LAUNCH")
             emit(
-                f"--- run {run_index}/{run_count if run_count is not None else 'duration'} ---",
+                f"[INFO] Cycle={run_index} Launch and verify parameters",
                 event="progress",
                 current=run_index,
                 total=run_count,
                 phase="running",
             )
-            test_name = f"test_{run_index:04d}"
             run_dir = ensure_dir(run_log_directory(results_dir, run_index))
             run_result: Dict[str, Any] = {
                 "run": run_index,
@@ -2058,6 +2040,7 @@ def run(args) -> int:
             try:
                 # Start all camera launches
                 for index, camera in enumerate(cameras):
+                    emit.camera = camera.name
                     sdk_log_file_name = f"{camera.name}.log"
                     launch_args = _build_camera_launch_args(common_launch_args, camera, shared_config_path)
                     launch_args["log_level"] = args.sdk_log_level
@@ -2079,7 +2062,8 @@ def run(args) -> int:
                         log_path=log_path,
                         emit=emit,
                     )
-                    emit(f"launch {camera.name}: " + " ".join(shlex.quote(a) for a in command))
+                    if run_index == 1:
+                        emit(f"launch {camera.name}: " + " ".join(shlex.quote(a) for a in command))
                     session.start()
                     sessions.append(session)
                     if index < len(cameras) - 1:
@@ -2087,16 +2071,25 @@ def run(args) -> int:
 
                 # Wait for each camera to be ready
                 for camera, session in zip(cameras, sessions):
-                    emit(f"waiting for {camera.name} to start...")
+                    emit.stage = "LAUNCH_READY"
+                    emit.camera = camera.name
                     try:
                         wait_for_launch_start(session, startup_timeout, emit=emit)
+                    except LaunchExitedError:
+                        raise
                     except Exception as exc:
                         raise RuntimeError(f"camera={camera.name}: {exc}") from exc
 
                 # Check each camera
                 images_dir = results_dir / "images" if save_images_count > 0 else None
                 for camera, session, yaml_params in zip(cameras, sessions, yaml_params_list):
-                    emit(f"checking camera: {camera.name}")
+                    emit.camera = camera.name
+                    emit.stage = "TOPIC_DISCOVERY"
+                    if not args.skip_topic_check:
+                        diagnostics.begin(
+                            [template.format(camera=camera.name) for template in STREAM_TOPIC_MAP.values()],
+                            {camera.name: session.log_path},
+                        )
                     camera_image_topics = image_topics_for_camera(
                         configured_image_topics,
                         image_topic_cameras,
@@ -2110,7 +2103,7 @@ def run(args) -> int:
                                 timeout=topic_timeout,
                             )
                             emit(
-                                f"[IMAGE] discovered topics for {camera.name}: "
+                                f"[INFO] Discovered topics for {camera.name}: "
                                 + ", ".join(camera_image_topics)
                             )
                         image_monitor = ImageCaptureMonitor(
@@ -2125,7 +2118,7 @@ def run(args) -> int:
                         )
                         image_monitors[camera.name] = image_monitor
                         resources.callback(image_monitor.close)
-                        emit(f"persistent image subscriptions are ready for {camera.name}")
+                    emit.stage = "IMAGE_CAPTURE"
                     cam = _check_one_camera(
                         camera_name=camera.name,
                         yaml_params=yaml_params,
@@ -2145,9 +2138,15 @@ def run(args) -> int:
                         auto_discover_image_topics=False,
                         image_harness=stream_harness,
                         image_monitor=image_monitors.get(camera.name),
+                        diagnostics=diagnostics,
                         emit=emit,
                     )
                     run_result["cameras"].append(cam)
+                    skipped = sum(row["status"] == "skipped" for row in cam["param_checks"])
+                    unsupported = sum(row["status"] == "unsupported" for row in cam["service_checks"])
+                    if run_index == 1 and (skipped or unsupported):
+                        emit(f"[INFO] Camera={camera.name} SkippedParams={skipped} "
+                             f"UnsupportedServices={unsupported}")
                     for camera_warning in cam.get("warnings", []):
                         warning = {**camera_warning, "run": run_index}
                         run_result.setdefault("warnings", []).append(warning)
@@ -2180,6 +2179,8 @@ def run(args) -> int:
                         run_result.setdefault("warnings", []).append(warning)
                         result.setdefault("warnings", []).append(warning)
 
+                emit.camera = ""
+                emit.stage = "SENSOR_DISCOVERY"
                 if sensor_baseline is None:
                     sensor_baseline = discover_sensor_topics(
                         harness=stream_harness,
@@ -2194,7 +2195,7 @@ def run(args) -> int:
                     result["point_cloud_topics"] = sensor_baseline[0]
                     result["imu_topics"] = sensor_baseline[1]
                     emit(
-                        f"sensor baseline: {len(sensor_baseline[0])} point cloud, "
+                        f"[INFO] Sensors: {len(sensor_baseline[0])} point cloud, "
                         f"{len(sensor_baseline[1])} IMU topic(s)"
                     )
                 point_cloud_topics, imu_topics, sensor_topic_cameras = sensor_baseline
@@ -2211,7 +2212,6 @@ def run(args) -> int:
                         path_sequence=sensor_paths,
                     )
                     resources.callback(sensor_monitor.close)
-                    emit("persistent point cloud/IMU subscriptions are ready")
                 sensor_timeout = max(
                     topic_timeout,
                     2.0 * max(save_images_count, 1) + 5.0,
@@ -2220,12 +2220,10 @@ def run(args) -> int:
 
                 def log_point_cloud_resubscribe(topics, elapsed: float) -> None:
                     resubscribed_point_cloud_topics.extend(topics)
-                    emit(
-                        f"[POINT_CLOUD][WARN] run {run_index}: no messages from "
-                        f"{', '.join(topics)} after {elapsed:.1f}s; "
-                        "recreating subscription(s)"
-                    )
+                    emit(f"[WARN] {emit.context} Stage=SENSOR_CAPTURE Topics={','.join(topics)} "
+                         f"No messages for {elapsed:.1f}s. Resubscribing.")
 
+                emit.stage = "SENSOR_CAPTURE"
                 sensor_ok, sensor_snapshot, sensor_message = (
                     capture_sensor_artifacts(
                         harness=stream_harness,
@@ -2262,15 +2260,11 @@ def run(args) -> int:
                     }
                     run_result.setdefault("warnings", []).append(warning)
                     result.setdefault("warnings", []).append(warning)
-                    emit(
-                        f"[POINT_CLOUD][WARN] run {run_index}: "
-                        f"{'recovered' if recovered else 'failed'} after subscription "
-                        f"recreation: {', '.join(recovered_topics)}"
-                        + ("; accepting run" if recovered else "")
-                    )
+                    tag = "RECOVERED" if recovered else "WARN"
+                    emit(f"[{tag}] {emit.context} Stage=SENSOR_CAPTURE Topics={','.join(recovered_topics)} "
+                         f"Resubscribe={'PASS' if recovered else 'FAIL'}")
                 if not sensor_ok:
                     raise RuntimeError(sensor_message)
-                emit(sensor_message)
 
                 failed = any(
                     status_has_failure(cam[k])
@@ -2279,15 +2273,16 @@ def run(args) -> int:
                 )
                 run_result["status"] = "failed" if failed else "passed"
                 if failed:
-                    run_result["failure_details"] = run_failure_details(run_result)
+                    emit.failure(run_result, "Verification failed", run_failure_details(run_result))
             except KeyboardInterrupt:
                 run_result["status"] = "interrupted"
                 emit("run interrupted by user")
             except Exception as exc:  # noqa: BLE001
                 run_result["status"] = "failed"
                 run_result["error"] = str(exc)
-                run_result["failure_details"] = run_failure_details(run_result)
-                emit(f"run failed: {exc}")
+                run_result["error_stage"] = "LAUNCH_EXIT" if isinstance(exc, LaunchExitedError) else emit.stage
+                run_result["error_camera"] = emit.camera
+                emit.failure(run_result, exc, run_failure_details(run_result))
             finally:
                 for session in sessions:
                     session.stop()
@@ -2295,11 +2290,7 @@ def run(args) -> int:
             result["runs"].append(run_result)
             if run_result["status"] == "passed":
                 result["runs_passed"] += 1
-            outcome_message = (
-                f"run {run_index}/"
-                f"{run_count if run_count is not None else 'duration'}: "
-                f"{run_result['status']}"
-            )
+            outcome_message = f"Cycle={run_index} Status={run_result['status']}"
             if run_result["status"] in {"passed", "failed"}:
                 emit_cycle_outcome(
                     emit,
@@ -2313,7 +2304,6 @@ def run(args) -> int:
             if INTERRUPTED:
                 break
             if run_result["status"] == "failed" and not args.continue_on_failure:
-                emit("stopping after failed run (use --continue-on-failure to continue)")
                 break
 
         if INTERRUPTED:
@@ -2325,16 +2315,12 @@ def run(args) -> int:
             )
     except KeyboardInterrupt:
         result["status"] = "interrupted"
-        emit("test interrupted by user")
+        emit("[INTERRUPTED] Stop requested")
     finally:
         resources.close()
         result["elapsed_seconds"] = time.monotonic() - test_start_monotonic
         (results_dir / "summary.md").write_text(build_summary(result), encoding="utf-8")
-        emit(
-            f"test finished with status {result['status']}",
-            event="completed",
-            status=result["status"],
-        )
+        emit.finish(result, result["runs"])
         payload = contract_result(
             test_id=TEST_ID,
             run_id=run_id,
@@ -2351,8 +2337,6 @@ def run(args) -> int:
         atomic_write_json(results_dir / "result.json", payload)
         signal.signal(signal.SIGINT, previous_sigint_handler)
 
-    passed = result["runs_passed"]
-    emit(f"finished: {passed}/{len(result['runs'])} completed runs passed")
     if result["status"] == "passed":
         return 0
     if result["status"] == "interrupted":
@@ -2511,14 +2495,17 @@ def main() -> None:
             print(build_verification_map_text(), end="")
             sys.exit(0)
         sys.exit(run(args))
+    except ValueError as exc:
+        print(f"[{timestamp()}] [FAIL] Stage=ARGUMENT Error={exc}", file=sys.stderr, flush=True)
+        sys.exit(2)
     except KeyboardInterrupt:
-        print(f"[{timestamp()}] test interrupted by user", flush=True)
+        print(f"[{timestamp()}] [INTERRUPTED] Stop requested", flush=True)
         sys.exit(130)
     except Exception as exc:  # noqa: BLE001
         if INTERRUPTED:
-            print(f"[{timestamp()}] test interrupted by user", flush=True)
+            print(f"[{timestamp()}] [INTERRUPTED] Stop requested", flush=True)
             sys.exit(130)
-        print(f"[{timestamp()}] error: {exc}", file=sys.stderr, flush=True)
+        print(f"[{timestamp()}] [FAIL] Stage=SETUP Error={exc}", file=sys.stderr, flush=True)
         sys.exit(1)
 
 

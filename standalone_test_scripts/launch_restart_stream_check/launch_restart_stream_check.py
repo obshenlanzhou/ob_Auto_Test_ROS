@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import shlex
@@ -18,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+from _stress_log import LaunchExitedError, StatusLogger, failure_summary
+from _stream_diagnostics import LaunchDiagnostics
 from _test_protocol import (
     EventWriter,
     artifact_list,
@@ -33,7 +34,7 @@ from _test_protocol import (
 from _sensor_artifacts import (
     is_hidden_topic,
     select_depth_images,
-    sensor_capture_progress,
+    sensor_failure_details,
     SensorCaptureMonitor,
     SensorArtifactPathSequence,
     capture_sensor_artifacts,
@@ -133,17 +134,6 @@ def _image_topic_kind(type_name: str) -> Optional[str]:
     if _is_compressed_image_type(type_name):
         return "compressed"
     return None
-
-
-class StatusLogger:
-    def __init__(self, events: Optional[EventWriter] = None) -> None:
-        self.events = events
-
-    def __call__(self, message: str, *, event: str = "log", **fields: Any) -> None:
-        line = f"[{timestamp()}] {message}"
-        print(line, flush=True)
-        if self.events is not None:
-            self.events.emit(event, message, **fields)
 
 
 def emit_failed_attempt(
@@ -293,7 +283,7 @@ class LaunchSession:
     def assert_running(self) -> None:
         code = self.poll()
         if code is not None:
-            raise RuntimeError(f"launch process exited unexpectedly with code {code}")
+            raise LaunchExitedError(f"launch process exited unexpectedly with code {code}")
 
     def stop(self, timeout: float = 10.0) -> None:
         if self.process is None:
@@ -309,7 +299,7 @@ class LaunchSession:
         try:
             self.process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            self.emit("launch did not stop after SIGINT, sending SIGTERM")
+            self.emit("[WARN] Stage=CLEANUP Launch did not stop after SIGINT, sending SIGTERM")
             try:
                 os.killpg(os.getpgid(self.process.pid), signal.SIGTERM)
             except ProcessLookupError:
@@ -317,7 +307,7 @@ class LaunchSession:
             try:
                 self.process.wait(timeout=5.0)
             except subprocess.TimeoutExpired:
-                self.emit("launch did not stop after SIGTERM, sending SIGKILL")
+                self.emit("[WARN] Stage=CLEANUP Launch did not stop after SIGTERM, sending SIGKILL")
                 try:
                     os.killpg(os.getpgid(self.process.pid), signal.SIGKILL)
                 except ProcessLookupError:
@@ -606,7 +596,6 @@ def wait_for_stable_streams(
     started_at = time.monotonic()
     deadline = started_at + timeout
     attempted_recovery_topics = set(recovery_attempted_topics or [])
-    streams_detected_logged = False
     try:
         while time.monotonic() < deadline:
             session.assert_running()
@@ -629,9 +618,6 @@ def wait_for_stable_streams(
                     attempted_recovery_topics.update(recreated)
                     if recreated and on_resubscribe is not None:
                         on_resubscribe(recreated, elapsed)
-            if not streams_detected_logged and monitor.all_streams_detected():
-                emit(f"streams detected, checking {stable_seconds:.1f}s stability")
-                streams_detected_logged = True
             if monitor.stable_for(stable_seconds, max_gap_seconds):
                 return True, snapshot(), "image streams are stable"
         return False, snapshot(), f"image streams were not stable within {timeout:.1f}s"
@@ -1243,38 +1229,6 @@ def stream_failure_details(
     return details
 
 
-def sensor_failure_details(snapshot: Sequence[Dict[str, Any]]) -> List[Dict[str, str]]:
-    details: List[Dict[str, str]] = []
-    for row in snapshot:
-        expected = max(int(row.get("expected_count", 0) or 0), 1)
-        kind = str(row.get("kind", "sensor"))
-        completed = (
-            int(row.get("valid_message_count", 0) or 0)
-            if kind == "point_cloud"
-            else int(row.get("completed_windows", 0) or 0)
-        )
-        error = str(row.get("error", "") or "")
-        if error or completed < expected:
-            details.append(
-                {
-                    "camera": str(row.get("camera", "") or "unknown"),
-                    "topic": str(row.get("topic") or row.get("name") or ""),
-                    "reason": error or (sensor_capture_progress(row) +
-                                       f"; completed {completed}/{expected} required {kind} output(s)"),
-                }
-            )
-    return details
-
-
-def emit_failure_details(emit: StatusLogger, details: Sequence[Dict[str, str]]) -> None:
-    for detail in details:
-        emit(
-            "[FAIL] "
-            f"camera={detail.get('camera', 'unknown')} "
-            f"topic={detail.get('topic', '')}: {detail.get('reason', 'check failed')}"
-        )
-
-
 def build_summary(result: Dict[str, Any]) -> str:
     command = result.get("command", [])
     command_text = " ".join(shlex.quote(str(item)) for item in command) if command else ""
@@ -1394,6 +1348,7 @@ def build_summary(result: Dict[str, Any]) -> str:
         )
     if result.get("error"):
         lines.extend(["", "## Error", "", str(result.get("error", ""))])
+    lines.extend(failure_summary(result.get("attempts", [])))
     return "\n".join(lines) + "\n"
 
 
@@ -1514,20 +1469,10 @@ def run(args) -> int:
         "attempts": [],
     }
 
-    emit("test started", event="phase", phase="starting")
-    emit(f"tool version: {TOOL_VERSION}")
+    emit(f"[INFO] Test started | Launch restart v{TOOL_VERSION} "
+         f"Save={save_image_count} Skip={skip_image_frames}", event="phase", phase="starting")
     emit(f"results dir: {results_dir}")
     emit("launch command: " + " ".join(shlex.quote(item) for item in command))
-    if save_image_count > 0:
-        emit(
-            f"save {save_image_count} image(s) per topic after skipping the first "
-            f"{skip_image_frames} message(s) per artifact topic"
-        )
-    emit(
-        f"planned duration: {duration_seconds:.1f}s"
-        if duration_seconds is not None
-        else "planned duration: unlimited"
-    )
     if auto_discover_topics:
         emit("monitor topics: auto discover on first launch")
     else:
@@ -1549,10 +1494,12 @@ def run(args) -> int:
         with RosImageHarness(
             args.ros_version, "launch_restart_stream_check", args.queue_size
         ) as harness, ExitStack() as resources:
+            diagnostics = LaunchDiagnostics(harness)
             while deadline is None or time.monotonic() < deadline:
                 if run_count is not None and attempt_index >= run_count:
                     break
                 attempt_index += 1
+                emit.begin(attempt_index, "LAUNCH")
                 attempt_dir = ensure_dir(results_dir / "logs" / f"test_{attempt_index:04d}")
                 attempt_env = dict(runtime_env)
                 attempt_env["ORBBEC_LOG_DIR"] = str(
@@ -1583,13 +1530,14 @@ def run(args) -> int:
                 result["launch_attempts"] = attempt_index
 
                 emit(
-                    f"attempt {attempt_index}: start launch",
+                    f"[INFO] Cycle={attempt_index} Start launch",
                     event="progress",
                     current=attempt_index,
                     total=run_count,
                     phase="launching",
                 )
                 session.start()
+                emit.stage = "TOPIC_DISCOVERY"
                 if auto_discover_topics and not monitored_topics:
                     monitored_topics = discover_image_topics(
                         session=session,
@@ -1604,8 +1552,7 @@ def run(args) -> int:
                         f"monitor topics: {', '.join(monitored_topics)} "
                         f"(stable {stable_seconds:.1f}s, timeout {stream_timeout:.1f}s per launch)"
                     )
-                elif auto_discover_topics:
-                    pass
+                emit.stage = "IMAGE_CAPTURE"
                 if image_monitor is None:
                     image_monitor = ImageSaver(
                         harness,
@@ -1617,7 +1564,6 @@ def run(args) -> int:
                         active=False,
                     )
                     resources.callback(image_monitor.close)
-                    emit("persistent image subscriptions are ready")
                 resubscribed_image_topics: List[str] = []
 
                 def log_image_resubscribe(
@@ -1625,8 +1571,8 @@ def run(args) -> int:
                 ) -> None:
                     resubscribed_image_topics.extend(topics)
                     emit(
-                        f"[IMAGE][WARN] attempt {attempt_index}: no messages from "
-                        f"{', '.join(topics)} after {elapsed:.1f}s; recreating subscription(s)"
+                        f"[WARN] {emit.context} Stage={emit.stage} Topics={','.join(topics)} "
+                        f"No messages for {elapsed:.1f}s. Resubscribing."
                     )
 
                 image_ok, image_snapshot, image_message = save_images(
@@ -1656,14 +1602,13 @@ def run(args) -> int:
                     attempt["image_save_message"] = image_message
                     attempt.setdefault("warnings", []).append(warning)
                     result.setdefault("warnings", []).append(warning)
-                    emit(
-                        f"[IMAGE][WARN] attempt {attempt_index}: {image_message}; "
-                        "continuing stress test"
-                    )
+                    emit(f"[WARN] {emit.context} Stage=IMAGE_CAPTURE Error={image_message}")
                 else:
                     attempt["image_save_status"] = "passed"
                     attempt["image_save_message"] = image_message
 
+                emit.stage = "STREAM_VERIFY"
+                diagnostics.begin(monitored_topics, {template_camera_name: session.log_path})
                 ok, snapshot, message = wait_for_stable_streams(
                     session=session,
                     harness=harness,
@@ -1699,11 +1644,9 @@ def run(args) -> int:
                     }
                     attempt.setdefault("warnings", []).append(warning)
                     result.setdefault("warnings", []).append(warning)
-                    emit(
-                        f"[IMAGE][WARN] attempt {attempt_index}: {outcome} after "
-                        f"subscription recreation: {', '.join(recovered_topics)}"
-                        + ("; accepting attempt" if ok else "")
-                    )
+                    tag = "RECOVERED" if ok else "WARN"
+                    emit(f"[{tag}] {emit.context} Stage=STREAM_VERIFY Topics={','.join(recovered_topics)} "
+                         f"Resubscribe={'PASS' if ok else 'FAIL'}")
                 attempt["stable_seconds"] = min(
                     (item.get("stable_seconds", 0.0) or 0.0 for item in snapshot),
                     default=0.0,
@@ -1714,8 +1657,9 @@ def run(args) -> int:
                         stable_seconds=stable_seconds,
                         max_gap_seconds=max_gap_seconds,
                     )
-                    attempt["failure_details"] = failure_details
-                    emit_failure_details(emit, failure_details)
+                    missing = [row["name"] for row in snapshot if row.get("message_count") == 0]
+                    diagnostics.explain(failure_details, missing, resubscribed_image_topics)
+                    emit.failure(attempt, message, failure_details)
                     attempt["status"] = "failed"
                     result["status"] = "failed"
                     result.setdefault("errors", []).append(
@@ -1753,18 +1697,13 @@ def run(args) -> int:
                         "until manual stream check finished"
                     )
                     keep_launch_running = True
-                    emit(
-                        f"attempt {attempt_index}: streams not stable within "
-                        f"{stream_timeout:.1f}s, launch kept running for manual check"
-                    )
-                    emit(
-                        "please manually check whether image streams are publishing, "
-                        "press Ctrl+C to stop launch and finish"
-                    )
+                    emit("[WARN] Launch kept running for manual inspection. Press Ctrl+C to finish.")
                     while session.poll() is None:
                         time.sleep(1.0)
                     break
 
+                diagnostics.capture_baseline(monitored_topics)
+                emit.stage = "SENSOR_DISCOVERY"
                 if sensor_baseline is None:
                     camera_names = sorted(
                         {_image_topic_parts(topic)[0] for topic in monitored_topics}
@@ -1786,7 +1725,7 @@ def run(args) -> int:
                     result["point_cloud_topics"] = sensor_baseline[0]
                     result["imu_topics"] = sensor_baseline[1]
                     emit(
-                        f"sensor baseline: {len(sensor_baseline[0])} point cloud, "
+                        f"[INFO] Sensors: {len(sensor_baseline[0])} point cloud, "
                         f"{len(sensor_baseline[1])} IMU topic(s)"
                     )
                 point_cloud_topics, imu_topics, sensor_topic_cameras = sensor_baseline
@@ -1803,7 +1742,6 @@ def run(args) -> int:
                         path_sequence=sensor_paths,
                     )
                     resources.callback(sensor_monitor.close)
-                    emit("persistent point cloud/IMU subscriptions are ready")
                 sensor_timeout = max(
                     save_image_timeout,
                     2.0 * max(save_image_count, 1) + 5.0,
@@ -1815,10 +1753,11 @@ def run(args) -> int:
                 ) -> None:
                     resubscribed_point_cloud_topics.extend(topics)
                     emit(
-                        f"[POINT_CLOUD][WARN] attempt {attempt_index}: no messages from "
-                        f"{', '.join(topics)} after {elapsed:.1f}s; recreating subscription(s)"
+                        f"[WARN] {emit.context} Stage=SENSOR_CAPTURE Topics={','.join(topics)} "
+                        f"No messages for {elapsed:.1f}s. Resubscribing."
                     )
 
+                emit.stage = "SENSOR_CAPTURE"
                 sensor_ok, sensor_snapshot, sensor_message = capture_sensor_artifacts(
                     harness=harness,
                     point_cloud_topics=point_cloud_topics,
@@ -1848,15 +1787,12 @@ def run(args) -> int:
                     }
                     attempt.setdefault("warnings", []).append(warning)
                     result.setdefault("warnings", []).append(warning)
-                    emit(
-                        f"[POINT_CLOUD][WARN] attempt {attempt_index}: recovered after "
-                        f"subscription recreation: {', '.join(recovered_topics)}; "
-                        "accepting attempt"
-                    )
+                    tag = "RECOVERED" if sensor_ok else "WARN"
+                    emit(f"[{tag}] {emit.context} Stage=SENSOR_CAPTURE Topics={','.join(recovered_topics)} "
+                         f"Resubscribe={'PASS' if sensor_ok else 'FAIL'}")
                 if not sensor_ok:
                     failure_details = sensor_failure_details(sensor_snapshot)
-                    attempt["failure_details"] = failure_details
-                    emit_failure_details(emit, failure_details)
+                    emit.failure(attempt, sensor_message, failure_details)
                     attempt["status"] = "failed"
                     attempt["message"] = sensor_message
                     attempt["ended_at"] = datetime.now().isoformat(timespec="seconds")
@@ -1887,7 +1823,7 @@ def run(args) -> int:
                 attempt["ended_at"] = datetime.now().isoformat(timespec="seconds")
                 result["successful_restarts"] += 1
                 emit(
-                    f"attempt {attempt_index}: passed, stop launch",
+                    f"[PASS] Cycle={attempt_index}",
                     event="progress",
                     current=attempt_index,
                     total=run_count,
@@ -1909,7 +1845,7 @@ def run(args) -> int:
             keep_launch_running = False
         else:
             result["status"] = "interrupted"
-            emit("test interrupted by user")
+            emit("[INTERRUPTED] Stop requested")
         if current_attempt is not None:
             if not result.get("manual_confirmation_required"):
                 current_attempt["status"] = "interrupted"
@@ -1920,25 +1856,17 @@ def run(args) -> int:
             if current_attempt is not None:
                 current_attempt["status"] = "interrupted"
                 current_attempt["message"] = "interrupted by user"
-            emit("test interrupted by user")
+            emit("[INTERRUPTED] Stop requested")
         else:
             result["status"] = "failed"
             result["error"] = str(exc)
-            if current_attempt is not None:
+            if current_attempt is None:
+                emit.failure(result, exc)
+            elif current_attempt["status"] != "failed":
+                emit.failure(current_attempt, exc)
+                emit_failed_attempt(emit, str(exc), attempt_index=attempt_index, run_count=run_count)
                 current_attempt["status"] = "failed"
                 current_attempt["message"] = str(exc)
-                current_attempt.setdefault(
-                    "failure_details",
-                    [
-                        {
-                            "camera": template_camera_name or "unknown",
-                            "topic": "launch/topic discovery",
-                            "reason": str(exc),
-                        }
-                    ],
-                )
-                emit_failure_details(emit, current_attempt["failure_details"])
-            emit(f"test failed: {exc}")
     finally:
         if active_session is not None and not keep_launch_running:
             emit("stop launch")
@@ -1950,11 +1878,7 @@ def run(args) -> int:
         summary_text = build_summary(result)
         (results_dir / "summary.md").write_text(summary_text, encoding="utf-8")
         ended_at = iso_now()
-        emit(
-            f"test finished with status {result['status']}",
-            event="completed",
-            status=result["status"],
-        )
+        emit.finish(result, result["attempts"])
         payload = contract_result(
             test_id=TEST_ID,
             run_id=run_id,
@@ -1972,7 +1896,6 @@ def run(args) -> int:
         signal.signal(signal.SIGINT, previous_sigint_handler)
 
     if result["status"] == "passed":
-        emit(f"test finished successfully, successful restarts={result['successful_restarts']}")
         return 0
     if result["status"] == "interrupted":
         return 130
@@ -2106,14 +2029,17 @@ def parse_args(argv=None):
 def main() -> None:
     try:
         sys.exit(run(parse_args()))
+    except ValueError as exc:
+        print(f"[{timestamp()}] [FAIL] Stage=ARGUMENT Error={exc}", file=sys.stderr, flush=True)
+        sys.exit(2)
     except KeyboardInterrupt:
-        print(f"[{timestamp()}] test interrupted by user", flush=True)
+        print(f"[{timestamp()}] [INTERRUPTED] Stop requested", flush=True)
         sys.exit(130)
     except Exception as exc:  # noqa: BLE001
         if INTERRUPTED:
-            print(f"[{timestamp()}] test interrupted by user", flush=True)
+            print(f"[{timestamp()}] [INTERRUPTED] Stop requested", flush=True)
             sys.exit(130)
-        print(f"[{timestamp()}] error: {exc}", file=sys.stderr, flush=True)
+        print(f"[{timestamp()}] [FAIL] Stage=SETUP Error={exc}", file=sys.stderr, flush=True)
         sys.exit(1)
 
 

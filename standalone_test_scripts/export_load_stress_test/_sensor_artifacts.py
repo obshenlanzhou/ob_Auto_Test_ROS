@@ -80,6 +80,31 @@ def sensor_capture_progress(row: Dict[str, Any]) -> str:
             f"message(s), parsed {parsed}, saved {saved} file(s)")
 
 
+def sensor_failure_details(snapshot: Sequence[Dict[str, Any]]) -> List[Dict[str, str]]:
+    details: List[Dict[str, str]] = []
+    for row in snapshot:
+        expected = max(int(row.get("expected_count", 0) or 0), 1)
+        kind = str(row.get("kind", "sensor"))
+        completed = (
+            int(row.get("valid_message_count", 0) or 0)
+            if kind == "point_cloud"
+            else int(row.get("completed_windows", 0) or 0)
+        )
+        error = str(row.get("error", "") or "")
+        if error or completed < expected:
+            details.append(
+                {
+                    "camera": str(row.get("camera", "") or "unknown"),
+                    "topic": str(row.get("topic") or row.get("name") or ""),
+                    "reason": error or (
+                        f"{sensor_capture_progress(row)}; completed {completed}/{expected} "
+                        f"required {kind} output(s)"
+                    ),
+                }
+            )
+    return details
+
+
 def _topic_has_type(type_names: Sequence[str], accepted: set[str]) -> bool:
     return any(type_name in accepted for type_name in type_names)
 

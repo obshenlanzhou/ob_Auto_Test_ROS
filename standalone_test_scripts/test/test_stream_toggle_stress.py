@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import threading
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -585,7 +587,7 @@ def test_profile_timeout_recovery_is_reported_as_warning(monkeypatch):
         max_gap_seconds=1.5,
         stream_timeout=30.0,
         warnings=warnings,
-        emit=emitted.append,
+        emit=lambda message, **fields: emitted.append(message),
     )
 
     assert result["services"][0]["success"] is True
@@ -598,8 +600,8 @@ def test_profile_timeout_recovery_is_reported_as_warning(monkeypatch):
             "reason": "service-timeout",
             "recovered_as_already_active": True,
             "message": (
-                "cycle 1761 /camera: profile set A service timed out; retry confirmed "
-                "the requested profiles were already active"
+                "[WARN] Cycle=1761 Service=/camera/set_stream_profile "
+                "Profile=A Retry confirmed active profile"
             ),
         }
     ]
@@ -1204,18 +1206,18 @@ def test_profile_verification_recreates_zero_frame_subscriptions_once(monkeypatc
         max_gap_seconds=1.0,
         stream_timeout=20.0,
         warnings=warnings,
-        emit=emitted.append,
+        emit=lambda message, **fields: emitted.append(message),
     )
 
     assert len(verification_calls) == 2
     assert monitor.recreated == [[color_topic]]
     assert warnings[0]["action"] == "recreate-stream-subscriptions"
     assert warnings[0]["topics"] == [color_topic]
-    assert "retrying once" in emitted[0]
+    assert emitted[0].startswith("[WARN] Cycle=") and "Resubscribing" in emitted[0]
     assert result["subscription_recovery"]["attempted"] is True
     assert result["subscription_recovery"]["outcome"] == "recovered"
     assert warnings[0]["outcome"] == "recovered"
-    assert emitted[-1].startswith("RECOVERED:")
+    assert emitted[-1].startswith("[RECOVERED]")
 
 
 def test_profile_verification_does_not_recreate_when_frames_were_received(monkeypatch):
@@ -1311,7 +1313,7 @@ def test_enabled_verification_recreates_stalled_subscriptions_once(monkeypatch):
         cycle_index=2,
         operation_label=color_topic,
         warnings=warnings,
-        emit=emitted.append,
+        emit=lambda message, **fields: emitted.append(message),
     )
 
     assert len(verification_calls) == 2
@@ -1321,8 +1323,8 @@ def test_enabled_verification_recreates_stalled_subscriptions_once(monkeypatch):
     assert result["subscription_recovery"]["attempted"] is True
     assert result["subscription_recovery"]["outcome"] == "recovered"
     assert warnings[0]["outcome"] == "recovered"
-    assert "retrying once" in emitted[0]
-    assert emitted[-1].startswith("RECOVERED:")
+    assert emitted[0].startswith("[WARN] Cycle=") and "Resubscribing" in emitted[0]
+    assert emitted[-1].startswith("[RECOVERED]")
 
 
 def test_enabled_verification_does_not_recreate_when_streams_are_stable(monkeypatch):
@@ -1396,7 +1398,7 @@ def test_enabled_verification_preserves_recovery_details_after_retry_failure(
             cycle_index=4,
             operation_label=topic,
             warnings=warnings,
-            emit=emitted.append,
+            emit=lambda message, **fields: emitted.append(message),
         )
 
     recovery = raised.value.details["subscription_recovery"]
@@ -1404,7 +1406,8 @@ def test_enabled_verification_preserves_recovery_details_after_retry_failure(
     assert recovery["topics"] == [topic]
     assert recovery["outcome"] == "failed"
     assert warnings[0]["outcome"] == "failed"
-    assert emitted[-1].startswith("FAILED:")
+    assert len(emitted) == 1 and emitted[0].startswith("[WARN]")
+    assert "failed after resubscribing" in warnings[0]["outcome_message"]
 
 
 def test_result_statistics_and_summary_distinguish_recovery_outcomes():
@@ -1495,12 +1498,14 @@ def test_verification_failure_details_identify_camera_topic_and_reason():
         {
             "camera": "camera_01",
             "topic": "/camera_01/color/image_raw",
-            "reason": "no frames received",
+            "code": "NO_FRAMES",
+            "reason": "No valid frames since subscription.",
         },
         {
             "camera": "camera_02",
             "topic": "/camera_02/depth/image_raw",
-            "reason": "stream stalled; last frame was 18.4s ago",
+            "code": "STREAM_STALLED",
+            "reason": "Last frame was 18.4s ago.",
         },
     ]
 
@@ -1795,3 +1800,227 @@ def test_stream_monitor_rebuilds_executor_after_subscription_recovery():
     assert harness.destroyed == [original_color]
     assert monitor.subscriptions[0] != original_color
     assert len(harness.created) == 3
+
+
+def device_status(stamp, topic, rate, *, online=True, subscribed=True):
+    return SimpleNamespace(
+        header=SimpleNamespace(stamp=SimpleNamespace(sec=stamp, nanosec=0)),
+        device_online=online,
+        streams=[SimpleNamespace(topic_name=topic, publish_rate_hz=rate, has_subscribers=subscribed)],
+    )
+
+
+@pytest.mark.parametrize("rate,expected", [(0, "ROS_DRIVER"), (30, "TRANSPORT_OR_RECEIVER")])
+def test_driver_evidence_is_scoped_to_attempt_camera_and_topic(tmp_path, monkeypatch, rate, expected):
+    module = load_script()
+    log = tmp_path / "camera.launch.log"
+    ns = "/rig/camera"
+    raw = ns + "/depth/image_raw"
+    registered = ns + "/depth_registered/image_raw"
+    targets = [module.stream_target_from_topic(t) for t in (registered, raw)]
+    monkeypatch.setattr(module.time, "time", lambda: 100)
+    log.write_text("[DEBUG] [102.0] [rig.camera.camera]: Depth FPS 90\n")
+    diag = module.StreamDiagnostics(log, targets)
+    with log.open("a") as file:
+        for stamp, fps in [(101, 1), (102, 60), (107, 29), (108, 31), (109, 30)]:
+            file.write(f"[camera-1] \x1b[32m[DEBUG] [{stamp}.5] [rig.camera.camera]: Depth FPS {fps}\x1b[0m\n")
+            file.write(f"[INFO] [{stamp}] [rig.camera_2.camera]: Depth FPS 60\n")
+            file.write(f"[INFO] [{stamp}] [rig.camera.camera]: Color FPS 50\n")
+            diag.record_status(ns, device_status(stamp, registered, rate))
+    data = diag.evidence([registered, raw], 110)
+    assert data[registered]["driver_fps"] == 30
+    assert data[registered]["driver_samples"] == [29, 31, 30]
+    assert data[registered]["publish_fps"] == rate
+    assert data[raw]["publish_fps"] is None
+    monkeypatch.setattr(module.time, "time", lambda: 110)
+    exc = module.StreamVerificationError("timeout", {
+        "topics": [{"topic": registered, "message_count": 120, "recent_receive_fps": 0}],
+    })
+    emit = Mock()
+    owner = {}
+    module.report_failure(
+        emit, owner, exc, "STREAM_ON_VERIFY", targets,
+        {"stream_on_preview": 4, "max_gap": 1.5}, diag, cycle=7, total=100, count_failure=True,
+    )
+    lines = [call.args[0] for call in emit.call_args_list]
+    assert lines[0] == "[FAIL] Cycle=7 Camera=rig_camera Stream=depth_registered Stage=STREAM_ON_VERIFY"
+    assert lines[1] == f"[DATA] DriverFPS=30.00 PublishFPS={rate:.2f} ReceiveFPS=0.00"
+    assert lines[2].startswith(f"[CAUSE] {expected} |")
+    assert owner["failure_details"][0]["suspected_layer"] == expected
+    assert emit.call_args_list[0].kwargs["total"] == 100
+    assert emit.call_args_list[0].kwargs["event"] == "failure"
+
+
+def test_no_output_requires_a_baseline_complete_log_and_fresh_status(monkeypatch, tmp_path):
+    module = load_script()
+    ns = "/cam"
+    topic = ns + "/left_ir/image_raw"
+    target = module.stream_target_from_topic(topic)
+    log = tmp_path / "camera.launch.log"
+    log.touch()
+    monkeypatch.setattr(module.time, "time", lambda: 100)
+    diag = module.StreamDiagnostics(log, [target])
+    assert diag.evidence([topic], 110)[topic]["driver_fps"] is None
+    log.write_text("[INFO] [101.0] [cam.cam]: Left Ir FPS 1\n"
+                   "[INFO] [102.0] [cam.cam]: Left Ir FPS 30\n")
+    monkeypatch.setattr(module.time, "time", lambda: 103)
+    assert diag.capture_baseline() == {topic: 30}
+    diag.begin_window()
+    assert diag.evidence([topic], 104)[topic]["driver_fps"] is None
+    for sec in (104, 106, 107, 108):
+        diag.record_status(ns, device_status(sec, topic, 0))
+    data = diag.evidence([topic], 109)[topic]
+    assert data["driver_fps"] == "NO_OUTPUT"
+    assert module.diagnose_missing_frames(dict(data, receive_fps=0))[0] == "DEVICE_OR_SDK"
+    stale = diag.evidence([topic], 114)[topic]
+    assert stale["publish_fps"] is None
+    assert module.diagnose_missing_frames(dict(stale, receive_fps=0))[0] == "UNKNOWN"
+    log.unlink()
+    assert diag.evidence([topic], 109)[topic]["driver_fps"] is None
+
+
+def test_status_offline_no_subscriber_and_invalid_rate(tmp_path, monkeypatch):
+    module = load_script()
+    topic = "/cam/depth/image_raw"
+    monkeypatch.setattr(module.time, "time", lambda: 100)
+    diag = module.StreamDiagnostics(tmp_path / "missing", [module.stream_target_from_topic(topic)])
+    for sec, kwargs, expected in [
+        (101, {"online": False}, "DEVICE_CONNECTION"),
+        (102, {"subscribed": False}, "SUBSCRIPTION"),
+        (103, {}, "UNKNOWN"),
+    ]:
+        rate = 0 if kwargs else float("nan")
+        diag.record_status("/cam", device_status(sec, topic, rate, **kwargs))
+        data = diag.evidence([topic], sec)[topic]
+        assert module.diagnose_missing_frames(dict(data, receive_fps=0))[0] == expected
+    assert data["publish_fps"] is None
+    assert module.format_rate(data["publish_fps"]) == "N/A"
+
+
+def test_disable_failure_uses_off_window_and_ignores_recovered_sibling():
+    module = load_script()
+    a, b = "/cam/color/image_raw", "/cam/depth/image_raw"
+    exc = module.StreamVerificationError("timeout", {
+        "disabled_target_topic": a, "target_quiet": False,
+        "topics": [
+            {"topic": a, "window_message_count": 1},
+            {"topic": b, "window_message_count": 30, "window_stable_seconds": 2.5,
+             "last_exceeded_gap_seconds": 2.0},
+        ],
+    })
+    details = module.describe_failure(
+        exc, "STREAM_OFF_VERIFY", [module.stream_target_from_topic(t) for t in (a, b)],
+        {"stream_on_preview": 4, "stream_off": 2, "max_gap": 1.5}, None,
+    )
+    assert [d["topic"] for d in details] == [a]
+    assert details[0]["code"] == "STILL_PUBLISHING"
+    assert "RequiredQuiet=2s" in details[0]["reason"]
+
+
+def test_sensor_failure_identifies_the_affected_topic():
+    module = load_script()
+    cloud = dict(camera="cam", topic="/cam/depth/points", kind="point_cloud",
+                 message_count=13, skipped_count=13, skip_frames=30)
+    imu = dict(camera="cam", topic="/cam/imu", kind="imu", message_count=0)
+    details = list(module.sensor_failures([cloud, imu, dict(imu, completed_windows=1)]))
+    assert [d["code"] for d in details] == ["SENSOR_WARMUP", "NO_DATA"]
+    assert "13/30" in details[0]["reason"]
+    cloud.update(message_count=31, skipped_count=30, error="point cloud has no finite XYZ points")
+    details = list(module.sensor_failures([cloud, imu]))
+    assert [d["topic"] for d in details] == [cloud["topic"]]
+    assert details[0]["stage"] == "POINT_CLOUD_VERIFY"
+
+
+@pytest.mark.parametrize("fail", [True, False])
+def test_run_counts_each_cycle_once_and_keeps_total_out_of_logs(monkeypatch, tmp_path, fail):
+    module = load_script()
+    launch = MagicMock()
+    launch.return_value.assert_running = Mock()
+    harness = MagicMock()
+    ros = harness.return_value.__enter__.return_value
+    ros.rmw_implementation = ""
+    ros.ros_version = "1"
+    if fail:
+        ros.call_set_bool.side_effect = TimeoutError("service call timed out after 15.0s")
+    else:
+        ros.call_set_bool.return_value = {"success": True}
+    topics = ["/camera/depth/image_raw", "/camera/color/image_raw"]
+    targets = [module.stream_target_from_topic(t) for t in topics]
+    monkeypatch.setattr(module, "LaunchSession", launch)
+    monkeypatch.setattr(module, "RosHarness", harness)
+    monkeypatch.setattr(module, "StreamMonitor", MagicMock())
+    monkeypatch.setattr(module, "install_terminal_log", Mock())
+    monkeypatch.setattr(module, "prepare_runtime_env", Mock(return_value={}))
+    monkeypatch.setattr(module, "collect_test_environment", Mock(return_value={"os": "test"}))
+    monkeypatch.setattr(module, "discover_stream_targets", Mock(return_value=(targets, [])))
+    monkeypatch.setattr(module, "discover_sensor_topics", Mock(return_value=([], [], {})))
+    monkeypatch.setattr(module, "wait_for_initial_stability", Mock(return_value=[]))
+    monkeypatch.setattr(module, "wait_for_disabled_state", Mock(return_value={}))
+    monkeypatch.setattr(module, "wait_for_enabled_state", Mock(return_value={}))
+    args = module.parse_args([
+        "--toggle-mode", "individual", "--run-count", "1", "--save-image-count", "0",
+        "--continue-on-failure", "--service-retry-delay", "0", "--ros-version", "1",
+        "--launch-file", "example.launch", "--results-dir", str(tmp_path),
+    ])
+    assert module.run(args) == int(fail)
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    messages = [e["message"] for e in events]
+    assert messages[:2] == [
+        "[INFO] Test started | Mode=INDIVIDUAL SaveCount=0 SkipFrames=0",
+        f"results dir: {tmp_path}",
+    ]
+    assert messages[2].startswith("launch command: roslaunch ")
+    assert messages[3:5] == [
+        "[INFO] Cameras=1 Streams=/camera/depth/image_raw, /camera/color/image_raw",
+        "[PASS] Baseline verified | PointCloud=0 IMU=0",
+    ]
+    assert messages[-3] == "[INFO] Stopping camera"
+    assert messages[-2] == f"[INFO] Total=1 Passed={int(not fail)} Failed={int(fail)} Recovered=0"
+    outcome = "FAIL" if fail else "PASS"
+    assert messages[-1].startswith(f"[{outcome}] Test finished | Duration=")
+    assert all("Cycle=1/" not in e["message"] for e in events)
+    assert sum(e["event"] == "failure" for e in events) == int(fail)
+    result = json.loads((tmp_path / "result.json").read_text())
+    assert result["summary"]["failed_cycles"] == int(fail)
+    if fail:
+        errors = [e for e in events if e.get("level") == "error"]
+        assert [e["topic"] for e in errors] == topics
+        stats = result["details"]["statistics"]
+        assert stats["failed_cycles_by_stage"] == {"STREAM_OFF_SERVICE": 1}
+        assert stats["failed_cycles_by_cause"] == {"SERVICE_TIMEOUT": 1}
+        summary = (tmp_path / "summary.md").read_text()
+        assert "- STREAM_OFF_SERVICE: 1" in summary and "- SERVICE_TIMEOUT: 1" in summary
+        assert all(e["code"] == "SERVICE_TIMEOUT" and e["stage"] == "STREAM_OFF_SERVICE" for e in errors)
+        assert not any("[PASS] Cycle=" in e["message"] for e in events)
+    else:
+        lines = [e["message"] for e in events if e["event"] == "progress"]
+        assert lines[0] == "[INFO] Cycle=1 Disable /camera/depth/image_raw"
+        assert lines[1] == "[INFO] Cycle=1 Enable /camera/depth/image_raw"
+        assert lines[-1].startswith("[PASS] Cycle=1 Duration=")
+
+
+@pytest.mark.parametrize("distro,unused", [
+    ("jazzy", "ROS_LOCALHOST_ONLY"),
+    ("humble", "ROS_AUTOMATIC_DISCOVERY_RANGE"),
+])
+def test_local_discovery_uses_one_setting_for_node_and_launch(monkeypatch, distro, unused):
+    module = load_script()
+    env = dict(ROS_VERSION="2", ROS_DISTRO=distro, ROS_LOCALHOST_ONLY="1",
+               ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST", ROS_STATIC_PEERS="example")
+    monkeypatch.setattr(module.os, "environ", dict(env))
+    expected = dict(env)
+    del expected[unused]
+    if distro == "jazzy":
+        del expected["ROS_STATIC_PEERS"]
+    module.apply_runtime_env(env)
+    assert module.os.environ == env == expected
+
+
+def test_nonlocal_discovery_settings_are_unchanged(monkeypatch):
+    module = load_script()
+    env = dict(ROS_VERSION="2", ROS_DISTRO="jazzy",
+               ROS_AUTOMATIC_DISCOVERY_RANGE="SUBNET", ROS_LOCALHOST_ONLY="0",
+               ROS_STATIC_PEERS="example")
+    monkeypatch.setattr(module.os, "environ", {})
+    module.apply_runtime_env(dict(env))
+    assert module.os.environ == env

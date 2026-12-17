@@ -7,6 +7,42 @@ This directory contains customer-facing test scripts that can run without the
 should only depend on ROS, the Orbbec camera driver workspace, and standard
 Python modules where possible.
 
+## Stress logs and reports
+
+Distribute the entire tool directory, including the local Python helpers.
+All six cycle-based tools use compact English logs. The live monitor retains
+elapsed time, cycle, pass and failure counts at completion. Open the full
+report manually. The UI shows the requested total and short timestamps.
+See `ui_stdout.log` for full dates, the UI command and process exit status.
+
+```text
+[INFO] Cycle=7 Start launch
+[PASS] Cycle=7 Duration=8.32s
+[INFO] Cycle=8 Start launch
+[FAIL] Cycle=8 Stage=STREAM_VERIFY Camera=camera Topic=/camera/color/image_raw Error=no frames received
+[DATA] DriverFPS=30.00 PublishFPS=0.00 ReceiveFPS=0.00
+[CAUSE] ROS_DRIVER | Driver received frames but no publishing activity was detected.
+```
+
+`Stage` identifies the failed check. A cause is a diagnostic hint. For a
+zero-frame timeout, check the matching camera's DEBUG or INFO FPS logs and
+the exact topic in ROS 2 `device_status`. Missing measurements appear as
+`N/A`. Insufficient evidence yields `UNKNOWN`. A failed image save that the
+tool treats as a warning remains a warning.
+
+| Test | Stages to check |
+| --- | --- |
+| Launch restart | `LAUNCH_EXIT`, `TOPIC_DISCOVERY`, `STREAM_VERIFY`, `SENSOR_CAPTURE` |
+| Launch parameters | `LAUNCH_READY`, `PARAMETER_VERIFY`, `TOPIC_VERIFY`, `SERVICE_VERIFY` |
+| Config export | `CONFIG_LOAD`, `EXPORT_SERVICE`, `EXPORT_FILE`, `CONFIG_COMPARE` |
+| Preset | `PRESET_UPGRADE`, `PRESET_VERIFY`, `SENSOR_CAPTURE` |
+| Firmware | `FIRMWARE_UPDATE` for command errors, `FIRMWARE_VERIFY` for missing or inconsistent success output |
+| Stream toggle | See [stream toggle diagnostics](stream_toggle_stress_test/README.md#reading-the-logs) |
+
+Preset A and B share a cycle number. Each preset has its own result and counts
+toward `Total`. Check `terminal.log` for console output, `summary.md` for
+stage counts and `result.json` for per-record `failure_details`.
+
 ## Depth topics during D2C stress tests
 
 Launch restart, launch parameter load, export/load, preset upgrade and stream toggle

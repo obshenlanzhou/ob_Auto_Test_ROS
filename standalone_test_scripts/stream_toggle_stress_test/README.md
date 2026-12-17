@@ -142,6 +142,60 @@ independent. Point clouds are saved as binary little-endian PLY files containing
 all finite XYZ points and optional RGB; IMU PNGs contain adaptive acceleration
 and angular-velocity plots.
 
+## Reading the logs
+
+Startup shows the toggle mode, save and skip counts, results directory, full
+launch command and selected image topics. ROS 2 includes the middleware name
+and, in all-stream mode, the service names. Each profile line lists the requested
+A/B values for one topic. The baseline line includes point cloud and IMU counts.
+
+The live UI shows time of day. For full dates, the UI command, run ID and exit
+code, see `ui_stdout.log` in the UI run directory. The final `Total` counts
+attempted cycles. `Recovered` counts successful subscription recoveries.
+
+The terminal shows the current cycle. The UI retains the requested total.
+Each action appears before the call, followed by one pass line on success.
+
+```text
+[INFO] Cycle=156 Disable all streams
+[INFO] Cycle=156 Enable all streams
+[PASS] Cycle=156 Duration=8.32s
+```
+
+If an enable or profile check sees a zero-frame window, the tool resubscribes
+once. A successful retry produces `[RECOVERED]`. An example failed retry follows.
+
+```text
+[WARN] Cycle=156 Camera=camera_01 Stream=depth No frames received. Resubscribing.
+[FAIL] Cycle=156 Camera=camera_01 Stream=depth Stage=STREAM_ON_VERIFY Resubscribe=FAIL
+[DATA] DriverFPS=30.01 PublishFPS=0.00 ReceiveFPS=0.00 LastFrame=24.2s
+[CAUSE] ROS_DRIVER | Driver received frames but no publishing activity was detected.
+```
+
+`Stage` identifies where the test detected the error. `Toggled` identifies the
+operation target if a different topic failed. The suspected layer is a diagnostic
+hint. Check the raw logs before assigning a root cause.
+
+- `DriverFPS` comes from matching DEBUG or INFO lines in `logs/camera.launch.log`
+  for the camera namespace and physical stream. For depth this counter runs
+  after depth filtering.
+- `PublishFPS` comes from the exact topic in ROS 2 `/<namespace>/device_status`.
+  The driver counts frames before handing them to the publisher.
+- `ReceiveFPS` counts valid images on the existing test subscription.
+
+The tool examines up to the last five seconds of the current attempt and skips
+the first driver and status intervals after a switch. `N/A` indicates missing
+or stale evidence. `NO_OUTPUT` requires a valid FPS baseline and five seconds
+without matching output in a complete log window. Reads are capped at 8 MiB.
+Missing diagnostics on ROS 1 and older drivers leave test criteria unchanged.
+
+`DEVICE_OR_SDK` points to the device, SDK or driver input callback.
+`ROS_DRIVER` indicates frames inside the driver and no activity at the target
+publisher. `TRANSPORT_OR_RECEIVER` indicates publish activity with no frames at
+the receiver. Insufficient evidence yields `UNKNOWN`.
+See `failure_details` in `result.json` for the available measurements. Each failed
+cycle counts once per distinct stage or cause in the summary.
+
 ## Result files
 
 Each run creates:
@@ -152,6 +206,7 @@ stream_toggle_stress_test/results/YYYYMMDD_HHMMSS_stream_toggle_v2.3.1/
 ├── logs/sdk/                  # SDK logs
 ├── images/                    # Raw color/IR, colorized depth, point-cloud, and IMU artifacts
 ├── summary.md                 # Test summary
+├── terminal.log               # Terminal output
 ├── events.jsonl               # Structured run events
 └── result.json                # Per-cycle, per-stream, and image results
 ```

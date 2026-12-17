@@ -158,6 +158,7 @@ launch_param_load_stress/results/YYYYMMDD_HHMMSS_launch_param_load_stress_v2.3.1
 │   ├── camera_01/imu_gyro_accel/image_0001.png
 │   └── camera_02/ir_left/image_0001.png
 ├── summary.md             # Final result plus failed runs and reasons
+├── terminal.log           # Terminal output
 ├── events.jsonl           # Structured lifecycle and progress events
 └── result.json            # Machine-readable result for all runs
 ```

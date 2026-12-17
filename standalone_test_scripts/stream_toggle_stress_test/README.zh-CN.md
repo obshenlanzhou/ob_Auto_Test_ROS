@@ -135,6 +135,60 @@ A、B 两组必须配置相同的话题，且配置内容必须不同。
 关流阶段不统一断言它们是否静默：点云通常依赖深度流，IMU 可能独立运行。
 点云生成 XY/XZ/YZ 三视图，IMU 根据 accel、gyro 或同步话题生成曲线。
 
+## 运行日志与故障定位
+
+启动时显示开关模式、存图和跳帧数量、结果目录、完整 launch 命令及实际图像话题。
+ROS 2 会显示中间件，整体开关模式还会显示服务名。启用规格切换时，每个配置话题显示一行 A/B 目标值，例如
+`[INFO] Profile=/camera/color/image_raw A=1280x720@15 B=1280x720@30`。
+基线通过后显示点云和 IMU 话题数量。
+
+UI 实时日志只显示时分秒。完整日期、UI 启动命令、运行 ID 和退出码保存在结果目录的
+`ui_stdout.log`。结束时的 `Total` 是实际尝试的轮次，`Recovered` 是重建订阅后恢复成功的次数。
+
+脚本在调用服务前打印 `[INFO]`。如果测试卡住，可以从最后一条动作日志确认执行位置。
+终端只显示当前轮次，UI 进度仍保留总轮次。以下为整体开关流示例。
+
+```text
+[INFO] Cycle=156 Disable all streams
+[INFO] Cycle=156 Enable all streams
+[PASS] Cycle=156 Duration=8.32s
+```
+
+若图像验证窗口内没有有效帧，开流或规格切换验证会重建订阅并重试一次。恢复后打印
+`[RECOVERED]`。以下为重试仍然失败的模拟输出。
+
+```text
+[WARN] Cycle=156 Camera=camera_01 Stream=depth No frames received. Resubscribing.
+[FAIL] Cycle=156 Camera=camera_01 Stream=depth Stage=STREAM_ON_VERIFY Resubscribe=FAIL
+[DATA] DriverFPS=30.01 PublishFPS=0.00 ReceiveFPS=0.00 LastFrame=24.2s
+[CAUSE] ROS_DRIVER | Driver received frames but no publishing activity was detected.
+```
+
+`Stage` 标明检测到异常的位置，如 `STREAM_OFF_SERVICE` 表示关流服务调用失败，
+`STREAM_ON_VERIFY` 表示开流后的数据验证失败。逐路测试中，若故障话题与开关对象不同，
+`Toggled` 单独指出所操作的话题。服务异常和规格不符等能直接解释的错误省略帧率行。
+
+| 指标 | 数据来源 |
+|---|---|
+| `DriverFPS` | 从 `logs/camera.launch.log` 匹配同一相机、同一物理流的 DEBUG 或 INFO 帧率。深度流计数点在驱动深度滤波之后。 |
+| `PublishFPS` | ROS 2 的 `/<相机命名空间>/device_status` 中，与完整话题名匹配的 `publish_rate_hz`。计数发生在交给发布器之前。 |
+| `ReceiveFPS` | 压测脚本现有图像订阅实际收到的有效帧数除以观察时长。 |
+
+统计范围为本次验证最后至多 5 秒。重试会重置窗口，驱动与状态采样跳过跨越切换边界的首个区间。
+`0.00` 表示测得零帧率，`N/A` 表示数据不可用或已过期。只有基线有有效 FPS、当前验证覆盖完整
+5 秒且这 5 秒没有对应日志时，才会标记 `NO_OUTPUT`。每次最多读取 8 MiB 日志，截断时不推断停帧。
+多相机 launch 可能覆盖默认的 `debug`，请确认基线期间能看到每台相机的 FPS。
+
+`[CAUSE]` 是排查线索。设备在线且存在订阅者时，可结合以下提示定位断流。
+
+- `DEVICE_OR_SDK` 提示驱动帧率输出停止，优先检查设备、SDK 和驱动输入回调。
+- `ROS_DRIVER` 提示驱动仍在处理帧，目标话题发布前计数为零。检查滤波、D2C 和发布条件。
+- `TRANSPORT_OR_RECEIVER` 提示发布前有帧，压测端未收到。检查发布器、DDS、QoS 和接收端负载。
+- `UNKNOWN` 表示证据不足。ROS 1 或旧驱动缺少状态数据时，原有校验和通过标准不变。
+
+同轮多路异常只计一个失败轮次。报告按阶段和原因分别统计，每轮在同一分类内只计一次。
+`result.json` 的 `failure_details` 中保留故障码、阶段、疑似模块和可用的采样数据。
+
 ## 结果文件
 
 每次运行会创建结果目录：
@@ -145,6 +199,7 @@ stream_toggle_stress_test/results/YYYYMMDD_HHMMSS_stream_toggle_v2.3.1/
 ├── logs/sdk/                  # SDK 日志
 ├── images/                    # raw 彩色/IR、彩色深度、点云和 IMU 证据
 ├── summary.md                 # 测试摘要
+├── terminal.log               # 英文终端日志
 ├── events.jsonl               # 结构化运行事件
 └── result.json                # 每轮、每路流及存图结果
 ```

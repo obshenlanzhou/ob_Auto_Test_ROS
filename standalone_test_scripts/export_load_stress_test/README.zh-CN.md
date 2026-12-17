@@ -116,6 +116,7 @@ export_load_stress_test/config/Gemini_336L_2.json
 export_load_stress_test/results/YYYYMMDD_HHMMSS_export_load_v2.3.1/
 ├── summary.md       # 最终结果和每次压测通过/失败状态
 ├── result.json      # 完整机器可读结果
+├── terminal.log     # 控制台日志
 ├── events.jsonl     # 结构化生命周期和进度事件
 ├── images/          # raw 彩色/IR 为无损 PNG，raw 深度为彩色渲染 PNG；CompressedImage 原始字节为 JPG
 │   ├── camera_01/color/image_0001.png

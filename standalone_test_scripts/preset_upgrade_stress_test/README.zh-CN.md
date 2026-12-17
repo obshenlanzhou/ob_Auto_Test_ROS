@@ -129,6 +129,7 @@ config/g336x_K_High_Accuracy_0.0.2.bin   → device_preset: K High Accuracy
 preset_upgrade_stress_test/results/YYYYMMDD_HHMMSS_preset_upgrade_v2.3.1/
 ├── summary.md                              # 最终摘要
 ├── result.json                             # 完整机器可读结果
+├── terminal.log                            # 控制台日志
 ├── events.jsonl                            # 结构化生命周期和进度事件
 ├── logs/test_XXXX/<camera>/upgrade.log     # firmware_update_tool 输出
 ├── logs/test_XXXX/<camera>/<camera>.launch.log  # launch 输出
