@@ -61,7 +61,7 @@ def write_transport(root, run_id, *, gpu=False, qos="best_effort", scope="proces
     return result
 
 
-def test_comparison_recommends_latest_compatible_completed_opposite_backend(tmp_path):
+def test_comparison_prefers_matching_receiver_and_can_filter_for_cross_receiver(tmp_path):
     write_transport(tmp_path, "01")
     write_transport(tmp_path, "02")
     write_transport(tmp_path, "03", qos="reliable")
@@ -71,13 +71,16 @@ def test_comparison_recommends_latest_compatible_completed_opposite_backend(tmp_
 
     data = compare_transport_runs(tmp_path, "06")
     assert [(row["run_id"], row["compatible"]) for row in data["candidates"]] == [
-        ("03", False), ("02", True), ("01", True),
+        ("04", True), ("03", False), ("02", True), ("01", True),
     ]
+    assert data["selected"]["run_id"] == "04"
+    data = compare_transport_runs(tmp_path, "06", scope="standard")
+    assert [item["run_id"] for item in data["candidates"]] == ["03", "02", "01"]
     assert data["selected"]["run_id"] == "02"
     row, = data["comparison"]["rows"]
     assert (row["camera"], row["stream"]) == ("camera", "color")
-    assert row["standard"]["resolution"] == "1280 × 720"
-    assert row["gpu"]["fps"] == 29.9
+    assert row["baseline"]["resolution"] == "1280 × 720"
+    assert row["current"]["fps"] == 29.9
     assert row["fps_change"] == -0.1
     assert row["latency_change_ms"] == -3
     assert row["latency_change_percent"] == -7.5
@@ -106,17 +109,18 @@ def test_comparison_reports_numeric_changes_for_a_manual_qos_mismatch(tmp_path):
     write_transport(tmp_path, "02", gpu=True)
     assert compare_transport_runs(tmp_path, "02")["comparison"] is None
     manual = compare_transport_runs(tmp_path, "01", baseline_run_id="02")["comparison"]
-    assert manual["standard"]["reliability"] == "reliable"
-    assert manual["gpu"]["reliability"] == "best_effort"
+    assert manual["baseline"]["reliability"] == "best_effort"
+    assert manual["current"]["reliability"] == "reliable"
     assert manual["differences"] == [
-        {"label": "订阅 QoS", "standard": "reliable", "gpu": "best_effort", "kind": "qos"},
+        {"label": "订阅 QoS", "baseline": "best_effort", "current": "reliable", "kind": "qos"},
     ]
     row, = manual["rows"]
-    assert row["standard"]["latency_ms"] == 40
-    assert row["gpu"]["latency_ms"] == 37
-    assert row["latency_change_ms"] == -3
-    assert row["latency_change_percent"] == -7.5
-    assert [row["difference"] for row in manual["resources"]] == [-3, 7, 50]
+    assert row["baseline"]["latency_ms"] == 37
+    assert row["current"]["latency_ms"] == 40
+    assert row["latency_change_ms"] == 3
+    assert row["latency_change_percent"] == pytest.approx(300 / 37)
+    assert row["fps_change"] == 0.1
+    assert [row["difference"] for row in manual["resources"]] == [3, -7, -50]
 
 
 def test_comparison_records_both_install_paths_and_sdk_hashes(tmp_path):
@@ -134,11 +138,13 @@ def test_comparison_records_both_install_paths_and_sdk_hashes(tmp_path):
         env["loaded_sdk"] = [{"sha256": digest}]
         (tmp_path / run / "result.json").write_text(json.dumps(result))
 
-    data = compare_transport_runs(tmp_path, "02", baseline_run_id="01")
-    assert data["comparison"]["differences"] == [
-        {"label": "相机驱动安装路径", "standard": cpu_path, "gpu": gpu_path, "kind": "path"},
-        {"label": "SDK 库文件不同", "standard": {"versions": ["2.11.2"], "hashes": ["a" * 64]},
-         "gpu": {"versions": ["2.11.2"], "hashes": ["b" * 64]}, "kind": "sdk"},
+    data = compare_transport_runs(tmp_path, "02")
+    assert data["selected"]["run_id"] == "01"
+    assert data["comparison"]["differences"] == []
+    assert data["comparison"]["version_differences"] == [
+        {"label": "相机驱动安装路径", "baseline": cpu_path, "current": gpu_path, "kind": "path"},
+        {"label": "SDK 库文件不同", "baseline": {"versions": ["2.11.2"], "hashes": ["a" * 64]},
+         "current": {"versions": ["2.11.2"], "hashes": ["b" * 64]}, "kind": "sdk"},
     ]
 
 
@@ -147,8 +153,8 @@ def test_comparison_keeps_process_and_device_gpu_usage_separate(tmp_path):
     write_transport(tmp_path, "02", gpu=True)
     comparison = compare_transport_runs(tmp_path, "02")["comparison"]
     gpu_rows = {row["scope"]: row for row in comparison["resources"] if row["metric"] == "gpu"}
-    assert gpu_rows["device"]["standard"] == 5 and gpu_rows["device"]["gpu"] is None
-    assert gpu_rows["process"]["gpu"] == 12 and gpu_rows["process"]["standard"] is None
+    assert gpu_rows["device"]["baseline"] == 5 and gpu_rows["device"]["current"] is None
+    assert gpu_rows["process"]["current"] == 12 and gpu_rows["process"]["baseline"] is None
     assert all(row["difference"] is None for row in gpu_rows.values())
 
 
@@ -160,11 +166,65 @@ def test_comparison_selects_iterations_and_guards_old_latency_basis(tmp_path):
                                   baseline_report="iteration_01")
     assert data["selected"]["report"] == "iteration_01"
     assert data["comparison"]["differences"] == [
-        {"label": "端到端时延记录", "standard": "1/1 路", "gpu": None, "kind": "text"},
+        {"label": "端到端时延记录", "baseline": "1/1 路", "current": None, "kind": "text"},
     ]
-    assert data["comparison"]["rows"][0]["gpu"]["latency_ms"] is None
+    assert data["comparison"]["rows"][0]["current"]["latency_ms"] is None
     assert data["comparison"]["rows"][0]["latency_change_ms"] is None
     with pytest.raises(ValueError, match="基线已不可用"):
         compare_transport_runs(tmp_path, "02", baseline_run_id="01", baseline_report="missing")
     with pytest.raises(FileNotFoundError):
         compare_transport_runs(tmp_path, "../other")
+
+
+@pytest.mark.parametrize("gpu", [False, True])
+def test_same_receiver_versions_are_recommended_despite_newer_opposite_run(tmp_path, gpu):
+    for run_id, version, latency in (("01", "2.11.2", 40), ("03", "2.11.3", 35)):
+        result = write_transport(tmp_path, run_id, gpu=gpu)
+        result["environment"]["camera"].update(
+            ros_sdk_version=version, ob_sdk_version=version, firmware_version="FW" + run_id,
+        )
+        if gpu:
+            result["gpu_transport_summary"][0]["latency_ms"] = latency
+        else:
+            result["transport_summary"]["/camera/color/image_raw"]["latency_avg_ms"] = latency
+        (tmp_path / run_id / "result.json").write_text(json.dumps(result))
+    write_transport(tmp_path, "02", gpu=not gpu)
+    data = compare_transport_runs(tmp_path, "03")
+    assert data["selected"]["run_id"] == "01"
+    assert data["anchor"]["driver_versions"] == ["2.11.3"]
+    assert data["selected"]["sdk_versions"] == ["2.11.2"]
+    assert data["anchor"]["firmware_versions"] == ["FW03"]
+    pair = data["comparison"]
+    assert pair["current"]["run_id"] == "03"
+    assert pair["baseline"]["receiver"] == pair["current"]["receiver"]
+    assert pair["differences"] == []
+    assert {d["label"] for d in pair["version_differences"]} == {
+        "Orbbec SDK 库信息", "camera 相机驱动版本", "camera 固件版本",
+    }
+    row, = pair["rows"]
+    assert row["latency_change_ms"] == -5
+    assert row["latency_change_percent"] == -12.5
+
+
+def test_scope_and_manual_selection_cannot_use_self_or_wrong_receiver(tmp_path):
+    write_transport(tmp_path, "01")
+    write_transport(tmp_path, "02", gpu=True)
+    data = compare_transport_runs(tmp_path, "02", scope="gpu")
+    assert data["candidates"] == []
+    assert data["selected"] is data["comparison"] is None
+    with pytest.raises(ValueError, match="基线已不可用"):
+        compare_transport_runs(tmp_path, "02", scope="gpu", baseline_run_id="01")
+    with pytest.raises(ValueError, match="基线已不可用"):
+        compare_transport_runs(tmp_path, "02", baseline_run_id="02")
+    with pytest.raises(ValueError, match="对比范围"):
+        compare_transport_runs(tmp_path, "02", scope="invalid")
+
+
+def test_gpu_backend_mismatch_requires_manual_selection(tmp_path):
+    write_transport(tmp_path, "01", gpu=True, gpu_backend="NITROS_GXF")
+    write_transport(tmp_path, "02", gpu=True)
+    assert compare_transport_runs(tmp_path, "02", scope="gpu")["selected"] is None
+    pair = compare_transport_runs(tmp_path, "02", scope="gpu", baseline_run_id="01")["comparison"]
+    assert pair["differences"] == [{
+        "label": "GPU 接收后端", "kind": "text", "baseline": "NITROS_GXF", "current": "NITROS_BUFFER",
+    }]

@@ -1,4 +1,4 @@
-"""Compare recorded standard ROS and GPU transport measurements."""
+"""Compare a transport report (B) against a selected baseline (A)."""
 
 from dataclasses import dataclass
 from decimal import Decimal
@@ -31,8 +31,22 @@ class TransportResult:
     def gpu(self) -> bool:
         return self.result.get("transport_receiver") == "gpu"
 
+    @property
+    def receiver(self) -> str:
+        return "gpu" if self.gpu else "standard"
+
     def reference(self) -> dict[str, Any]:
+        env = self.result.get("environment", {})
+        cameras = env.get("cameras") or {"": env.get("camera", {})}
+
+        def versions(key: str) -> list[str]:
+            return sorted({str(cam[key]) for cam in cameras.values() if cam.get(key)})
+
         return {
+            "receiver": self.receiver,
+            "driver_versions": versions("ros_sdk_version"),
+            "sdk_versions": versions("ob_sdk_version"),
+            "firmware_versions": versions("firmware_version"),
             "run_id": self.run_id,
             "report": self.report,
             "started_at": self.started_at,
@@ -139,11 +153,12 @@ def _sdk_details(env: dict[str, Any]) -> dict[str, list[str]]:
     }
 
 
-def _configuration_differences(standard: TransportResult, gpu: TransportResult) -> list[dict[str, Any]]:
+def _configuration_differences(baseline: TransportResult, current: TransportResult) -> list[dict[str, Any]]:
+    """Differences in test conditions block automatic selection, but allow manual comparison."""
     differences = []
 
     def add(label: str, first: Any, second: Any, kind: str = "text") -> None:
-        differences.append({"label": label, "standard": first, "gpu": second, "kind": kind})
+        differences.append({"label": label, "baseline": first, "current": second, "kind": kind})
 
     def compare(label: str, first: Any, second: Any, kind: str = "text") -> None:
         if first in (None, "") or second in (None, "") or first != second:
@@ -155,50 +170,69 @@ def _configuration_differences(standard: TransportResult, gpu: TransportResult) 
         ("duration_seconds", "采样时长", "duration"),
         ("warmup_frames", "预热帧数", "text"),
     ):
-        compare(label, standard.result.get(key), gpu.result.get(key), kind)
-    first_env = standard.result.get("environment", {})
-    second_env = gpu.result.get("environment", {})
+        compare(label, baseline.result.get(key), current.result.get(key), kind)
+    if baseline.gpu and current.gpu:
+        compare("GPU 接收后端", baseline.result.get("gpu_backend"), current.result.get("gpu_backend"))
+    first_env = baseline.result.get("environment", {})
+    second_env = current.result.get("environment", {})
     for key, label in (("hostname", "测试主机"), ("ros_distro", "ROS 版本")):
         compare(label, first_env.get("host", {}).get(key), second_env.get("host", {}).get(key))
     compare("RMW", first_env.get("rmw_implementation") or "default",
             second_env.get("rmw_implementation") or "default")
-    compare("相机驱动安装路径", first_env.get("driver_share"), second_env.get("driver_share"), "path")
-    first_sdk, second_sdk = _sdk_details(first_env), _sdk_details(second_env)
-    if first_sdk != second_sdk:
-        hashes_differ = first_sdk["hashes"] and second_sdk["hashes"] and first_sdk["hashes"] != second_sdk["hashes"]
-        add("SDK 库文件不同" if hashes_differ else "Orbbec SDK 库信息", first_sdk, second_sdk, "sdk")
-
     latency_coverage = []
-    for run in (standard, gpu):
+    for run in (baseline, current):
         valid = sum(row["latency_ms"] is not None for row in run.streams.values())
         latency_coverage.append((valid, len(run.streams)))
     if any(valid != total for valid, total in latency_coverage):
         add("端到端时延记录", *(f"{valid}/{total} 路" if valid else None for valid, total in latency_coverage))
 
-    if standard.streams.keys() != gpu.streams.keys():
+    if baseline.streams.keys() != current.streams.keys():
         add("相机与测试流", *(sorted("/".join(filter(None, key)) for key in run.streams)
-                         for run in (standard, gpu)), kind="list")
-    common = standard.streams.keys() & gpu.streams.keys()
+                         for run in (baseline, current)), kind="list")
+    common = baseline.streams.keys() & current.streams.keys()
     for camera in sorted({camera for camera, _ in common}):
-        first, second = _camera_data(standard, camera), _camera_data(gpu, camera)
-        for key, label in (("serial_number", "相机序列号"), ("camera_model", "相机型号"),
-                           ("ros_sdk_version", "相机驱动版本"), ("firmware_version", "固件版本")):
+        first, second = _camera_data(baseline, camera), _camera_data(current, camera)
+        for key, label in (("serial_number", "相机序列号"), ("camera_model", "相机型号")):
             compare(f"{camera} {label}".strip(), first.get(key), second.get(key))
-    compare("相机 Launch 参数", _camera_parameters(standard), _camera_parameters(gpu), "details")
+    compare("相机 Launch 参数", _camera_parameters(baseline), _camera_parameters(current), "details")
     for camera, stream in sorted(common):
-        first, second = standard.streams[camera, stream], gpu.streams[camera, stream]
+        first, second = baseline.streams[camera, stream], current.streams[camera, stream]
         label = "/".join(filter(None, (camera, stream)))
         compare(f"{label} 格式", first["format"], second["format"])
         if stream not in _CLOUD_FORMATS:
             compare(f"{label} 分辨率", first["resolution"], second["resolution"])
             compare(f"{label} 配置帧率", first["configured_fps"], second["configured_fps"])
     if any(stream in _CLOUD_FORMATS for _, stream in common):
-        compare("点云输入图像配置", _image_profiles(standard) or None, _image_profiles(gpu) or None, "details")
+        compare("点云输入图像配置", _image_profiles(baseline) or None, _image_profiles(current) or None, "details")
     return differences
 
 
-def _resource_rows(standard: TransportResult, gpu: TransportResult) -> list[dict[str, Any]]:
-    first, second = (run.result.get("system_summary", {}) for run in (standard, gpu))
+def _version_differences(baseline: TransportResult, current: TransportResult) -> list[dict[str, Any]]:
+    """Keep build provenance visible even when it is the variable under test."""
+    differences = []
+
+    def compare(label: str, first: Any, second: Any, kind: str = "text") -> None:
+        if first != second:
+            differences.append({"label": label, "baseline": first, "current": second, "kind": kind})
+
+    first_env, second_env = (run.result.get("environment", {}) for run in (baseline, current))
+    compare("相机驱动安装路径", first_env.get("driver_share"), second_env.get("driver_share"), "path")
+    first_sdk, second_sdk = _sdk_details(first_env), _sdk_details(second_env)
+    if first_sdk != second_sdk:
+        hashes_differ = first_sdk["hashes"] and second_sdk["hashes"] and first_sdk["hashes"] != second_sdk["hashes"]
+        compare("SDK 库文件不同" if hashes_differ else "Orbbec SDK 库信息", first_sdk, second_sdk, "sdk")
+
+    for camera in sorted({name for name, _ in baseline.streams.keys() & current.streams.keys()}):
+        first, second = _camera_data(baseline, camera), _camera_data(current, camera)
+        for key, label in (("ros_sdk_version", "相机驱动版本"), ("firmware_version", "固件版本")):
+            compare(f"{camera} {label}".strip(), first.get(key), second.get(key))
+        if first_env.get("cameras") or second_env.get("cameras"):
+            compare(f"{camera} SDK 版本".strip(), first.get("ob_sdk_version"), second.get("ob_sdk_version"))
+    return differences
+
+
+def _resource_rows(baseline: TransportResult, current: TransportResult) -> list[dict[str, Any]]:
+    first, second = (run.result.get("system_summary", {}) for run in (baseline, current))
     rows = []
     for metric, key, scope in (
         ("cpu", "avg_cpu_percent", None),
@@ -215,52 +249,56 @@ def _resource_rows(standard: TransportResult, gpu: TransportResult) -> list[dict
         } for summary, value in zip((first, second), values)] if scope else None
         a, b = values
         rows.append({
-            "metric": metric, "scope": scope, "standard": a, "gpu": b,
-            "difference": b - a if a is not None and b is not None else None,
+            "metric": metric, "scope": scope, "baseline": a, "current": b,
+            "difference": _difference(a, b),
             "samples": samples,
         })
     if not any(row["metric"] == "gpu" for row in rows):
-        rows.insert(1, {"metric": "gpu", "scope": None, "standard": None, "gpu": None,
+        rows.insert(1, {"metric": "gpu", "scope": None, "baseline": None, "current": None,
                         "difference": None, "samples": [
                             {"valid": 0, "total": summary.get("gpu_poll_count")} for summary in (first, second)
                         ]})
     return rows
 
 
-def _pair(standard: TransportResult, gpu: TransportResult, differences: list[dict[str, Any]]) -> dict[str, Any]:
+def _pair(baseline: TransportResult, current: TransportResult, differences: list[dict[str, Any]]) -> dict[str, Any]:
     rows = []
-    for camera, stream in dict.fromkeys([*standard.streams, *gpu.streams]):
-        first = standard.streams.get((camera, stream))
-        second = gpu.streams.get((camera, stream))
+    for camera, stream in dict.fromkeys([*baseline.streams, *current.streams]):
+        first = baseline.streams.get((camera, stream))
+        second = current.streams.get((camera, stream))
         a, b = (entry.get("latency_ms") if entry else None for entry in (first, second))
-        change = _stream_difference(a, b)
+        change = _difference(a, b)
         first_fps, second_fps = (entry.get("fps") if entry else None for entry in (first, second))
         rows.append({
-            "camera": camera, "stream": stream, "standard": first, "gpu": second,
+            "camera": camera, "stream": stream, "baseline": first, "current": second,
             "latency_change_ms": change,
             "latency_change_percent": 100 * change / a if change is not None and a > 0 else None,
-            "fps_change": _stream_difference(first_fps, second_fps),
+            "fps_change": _difference(first_fps, second_fps),
         })
     return {
-        "standard": standard.reference(), "gpu": gpu.reference(),
-        "differences": differences, "rows": rows,
-        "resources": _resource_rows(standard, gpu),
+        "baseline": baseline.reference(), "current": current.reference(),
+        "differences": differences, "version_differences": _version_differences(baseline, current),
+        "rows": rows,
+        "resources": _resource_rows(baseline, current),
     }
 
 
-def _stream_difference(standard: float | None, gpu: float | None) -> float | None:
-    if standard is None or gpu is None:
+def _difference(baseline: float | None, current: float | None) -> float | None:
+    if baseline is None or current is None:
         return None
     # Match the recorded decimal precision when subtracting the two measurements.
-    return float(Decimal(str(gpu)) - Decimal(str(standard)))
+    return float(Decimal(str(current)) - Decimal(str(baseline)))
 
 
 def compare_transport_runs(
     root: Path, run_id: str, *, report: str = "", baseline_run_id: str = "", baseline_report: str = "",
+    scope: str = "all",
 ) -> dict[str, Any]:
     root = root.resolve()
     if not run_id or Path(run_id).name != run_id:
         raise FileNotFoundError(run_id)
+    if scope not in {"all", "standard", "gpu"}:
+        raise ValueError("无效的传输对比范围。")
     anchors = _load_run(root, root / run_id)
     anchor = next((item for item in anchors if not report or item.report == report), None)
     if anchor is None:
@@ -271,10 +309,9 @@ def compare_transport_runs(
         if path.name == run_id:
             continue
         for candidate in _load_run(root, path):
-            if candidate.gpu == anchor.gpu:
+            if scope != "all" and candidate.receiver != scope:
                 continue
-            standard, gpu = (candidate, anchor) if anchor.gpu else (anchor, candidate)
-            differences = _configuration_differences(standard, gpu)
+            differences = _configuration_differences(candidate, anchor)
             candidates.append((candidate, differences))
     candidates.sort(key=lambda item: (item[0].started_at, item[0].run_id, item[0].report), reverse=True)
 
@@ -284,12 +321,11 @@ def compare_transport_runs(
         if selected is None:
             raise ValueError("所选基线已不可用，请重新选择。")
     else:
-        selected = next((item for item in candidates if not item[1]), None)
-    comparison = None
-    if selected:
-        candidate, differences = selected
-        standard, gpu = (candidate, anchor) if anchor.gpu else (anchor, candidate)
-        comparison = _pair(standard, gpu, differences)
+        # Candidates are newest first. Prefer the same receiver for version regressions.
+        compatible = [item for item in candidates if not item[1]]
+        selected = next((item for item in compatible if item[0].gpu == anchor.gpu),
+                        compatible[0] if compatible else None)
+    comparison = _pair(selected[0], anchor, selected[1]) if selected else None
     return {
         "anchor": anchor.reference(),
         "reports": [item.reference() for item in anchors],

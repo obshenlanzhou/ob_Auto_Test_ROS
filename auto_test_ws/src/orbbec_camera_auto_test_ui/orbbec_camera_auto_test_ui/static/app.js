@@ -3699,14 +3699,26 @@ let transportComparisonRequest = null;
 
 function comparisonReferenceLabel(run) {
   const date = run.started_at ? run.started_at.replace("T", " ").slice(0, 19) : run.run_id;
-  return [
-    date,
-    run.report === "result" ? "" : run.report,
-    transportBackendLabel(run.backend),
+  const receiver = run.receiver === "gpu" ? "GPU" : "标准 ROS";
+  const driver = run.driver_versions.join("、") || "未记录";
+  return [receiver, "驱动 " + driver, date, run.report === "result" ? "" : run.report]
+    .filter(Boolean).join(" · ");
+}
+
+function renderComparisonRun(role, run) {
+  const summary = $("comparison" + role + "Run");
+  const report = $("comparison" + role + "Report");
+  report.disabled = !run;
+  report.dataset.runId = run?.run_id || "";
+  report.dataset.report = run?.report || "";
+  summary.textContent = run ? [
+    run.receiver === "gpu" ? transportBackendLabel(run.backend) : "",
     TRANSPORT_COMMUNICATION[run.mode],
     TRANSPORT_RELIABILITY[run.reliability],
     formatSamplingDuration(run.duration_seconds),
-  ].filter(Boolean).join(" · ");
+    "SDK " + (run.sdk_versions.join("、") || "未记录"),
+    "固件 " + (run.firmware_versions.join("、") || "未记录"),
+  ].filter(Boolean).join(" · ") : "";
 }
 
 function comparisonNumber(value, digits, unit = "") {
@@ -3823,34 +3835,34 @@ function comparisonConfigCell(value, other, kind) {
   return cell;
 }
 
+function renderComparisonDifferences(id, title, rows) {
+  const panel = $(id);
+  $(id + "Title").textContent = title + " · " + rows.length + " 项";
+  $(id + "Rows").replaceChildren(...rows.map(({label, baseline, current, kind}) =>
+    comparisonTableRow([label, comparisonConfigCell(baseline, current, kind),
+      comparisonConfigCell(current, baseline, kind)])
+  ));
+  panel.open = true;
+  panel.classList.toggle("is-hidden", !rows.length);
+}
+
 function renderTransportComparison(comparison) {
   $("comparisonData").classList.toggle("is-hidden", !comparison);
   if (!comparison) return;
-  for (const [role, run] of [["Standard", comparison.standard], ["Gpu", comparison.gpu]]) {
-    $("comparison" + role + "Run").textContent = comparisonReferenceLabel(run);
-    const report = $("comparison" + role + "Report");
-    report.dataset.runId = run.run_id;
-    report.dataset.report = run.report;
-  }
-  const differences = $("comparisonDifferences");
-  $("comparisonDifferencesTitle").textContent = "配置差异 · " + comparison.differences.length + " 项";
-  $("comparisonDifferenceRows").replaceChildren(...comparison.differences.map(({label, standard, gpu, kind}) =>
-    comparisonTableRow([label, comparisonConfigCell(standard, gpu, kind), comparisonConfigCell(gpu, standard, kind)])
-  ));
-  differences.open = true;
-  differences.classList.toggle("is-hidden", !comparison.differences.length);
+  renderComparisonDifferences("comparisonVersions", "版本与安装信息差异", comparison.version_differences);
+  renderComparisonDifferences("comparisonDifferences", "测试条件差异", comparison.differences);
   const showCamera = new Set(comparison.rows.map((row) => row.camera)).size > 1;
   $("comparisonCameraColumn").classList.toggle("is-hidden", !showCamera);
   $("comparisonStreams").replaceChildren(...comparison.rows.map((row) => {
-    const standard = comparisonStreamProfile(row.standard);
-    const gpu = comparisonStreamProfile(row.gpu);
-    const profile = standard === gpu ? standard : "标准 ROS " + standard + " / GPU " + gpu;
+    const baseline = comparisonStreamProfile(row.baseline);
+    const current = comparisonStreamProfile(row.current);
+    const profile = baseline === current ? baseline : "A " + baseline + " / B " + current;
     const cells = comparisonTableRow([
       ...(showCamera ? [row.camera || "—"] : []),
       row.stream, profile,
-      comparisonStreamValue(row.standard?.latency_ms), comparisonStreamValue(row.gpu?.latency_ms),
+      comparisonStreamValue(row.baseline?.latency_ms), comparisonStreamValue(row.current?.latency_ms),
       comparisonChangeCell(row.latency_change_ms, -1, {relative: row.latency_change_percent}),
-      comparisonStreamValue(row.standard?.fps), comparisonStreamValue(row.gpu?.fps),
+      comparisonStreamValue(row.baseline?.fps), comparisonStreamValue(row.current?.fps),
       comparisonChangeCell(row.fps_change, 1),
     ]);
     cells.children[showCamera ? 1 : 0].classList.add("comparison-stream-label");
@@ -3862,8 +3874,8 @@ function renderTransportComparison(comparison) {
     const scope = {process: "（进程 SM）", device: "（设备总量）"}[row.scope] || "";
     const unit = row.metric === "ram" ? " MB" : "%";
     return comparisonTableRow([
-      labels[row.metric] + scope, comparisonNumber(row.standard, 2, unit), comparisonNumber(row.gpu, 2, unit),
-      comparisonChangeCell(row.difference, -1, {unit}),
+      labels[row.metric] + scope, comparisonNumber(row.baseline, 2, unit), comparisonNumber(row.current, 2, unit),
+      comparisonChangeCell(row.difference, -1, {unit: row.metric === "ram" ? unit : " 个百分点"}),
     ]);
   }));
 }
@@ -3873,19 +3885,27 @@ async function openTransportComparison(runId, report = "", baseline = "") {
   const dialog = $("transportComparisonDialog");
   const request = {runId};
   transportComparisonRequest = request;
-  if (!dialog.open) {
-    $("comparisonReportField").classList.add("is-hidden");
-    $("comparisonReport").replaceChildren();
-    $("comparisonBaseline").replaceChildren();
-    dialog.showModal();
-  }
+  const scope = $("comparisonScope");
   const reportSelect = $("comparisonReport");
   const baselineSelect = $("comparisonBaseline");
-  reportSelect.disabled = baselineSelect.disabled = true;
-  $("comparisonStatus").textContent = "正在读取测试结果…";
+  const status = $("comparisonStatus");
+  if (!dialog.open) {
+    scope.value = "all";
+    reportSelect.replaceChildren();
+    dialog.showModal();
+  }
+  if (!baseline) {
+    baselineSelect.replaceChildren();
+    baselineSelect.title = "";
+  }
+  scope.disabled = reportSelect.disabled = baselineSelect.disabled = true;
+  status.textContent = "正在读取测试结果…";
+  status.dataset.warning = "false";
+  renderComparisonRun("Baseline", null);
+  renderComparisonRun("Current", null);
   renderTransportComparison(null);
   try {
-    const params = new URLSearchParams({report});
+    const params = new URLSearchParams({report, scope: scope.value});
     if (baseline) {
       const [baselineId, baselineReport] = JSON.parse(baseline);
       params.set("baseline_run_id", baselineId);
@@ -3893,36 +3913,49 @@ async function openTransportComparison(runId, report = "", baseline = "") {
     }
     const data = await api("/api/runs/" + encodeURIComponent(runId) + "/transport-comparison?" + params);
     if (transportComparisonRequest !== request || !dialog.open) return;
+    if (!data.anchor.receiver) {
+      throw new Error("请重启 UI 服务并刷新页面，以加载新版传输延迟对比。");
+    }
 
     reportSelect.replaceChildren(...data.reports.map((entry) => new Option(comparisonReferenceLabel(entry), entry.report)));
     reportSelect.value = data.anchor.report;
-    $("comparisonReportField").classList.toggle("is-hidden", data.reports.length < 2);
+    reportSelect.title = comparisonReferenceLabel(data.anchor);
+    renderComparisonRun("Current", data.anchor);
     const candidateValue = (entry) => JSON.stringify([entry.run_id, entry.report]);
-    const prompt = new Option(data.candidates.length ? "请选择对比记录" : "暂无对比记录", "");
+    const prompt = new Option(data.candidates.length ? "请选择基线记录" : "暂无可选基线", "");
     prompt.disabled = true;
     baselineSelect.replaceChildren(prompt, ...data.candidates.map((entry) => new Option(
-      comparisonReferenceLabel(entry) + (entry.compatible ? " · 配置匹配" : " · 配置有差异"),
+      comparisonReferenceLabel(entry) + (entry.compatible ? " · 条件匹配" : " · 条件有差异"),
       candidateValue(entry)
     )));
     baselineSelect.value = data.selected ? candidateValue(data.selected) : "";
+    baselineSelect.title = baselineSelect.selectedOptions[0].textContent;
     baselineSelect.disabled = !data.candidates.length;
+    renderComparisonRun("Baseline", data.selected);
     if (data.comparison) {
-      $("comparisonStatus").textContent = data.comparison.differences.length
-        ? "变化值按 GPU 减去标准 ROS 计算，配置差异也可能影响结果。"
-        : "配置匹配。变化值按 GPU 减去标准 ROS 计算。";
+      const mismatch = data.comparison.differences.length > 0;
+      status.dataset.warning = String(mismatch);
+      const selection = baseline ? "已手动选择基线。" : "已自动选择基线。";
+      status.textContent = selection + (mismatch
+        ? "测试条件有差异或记录不完整，可能影响结果。"
+        : "测试条件匹配。");
     } else {
-      $("comparisonStatus").textContent = data.candidates.length
-        ? "未找到配置匹配的基线，可手动选择记录。"
-        : "暂无已通过的另一种传输测试记录。";
+      status.textContent = data.candidates.length
+        ? "未找到测试条件匹配的基线，可手动选择记录。"
+        : "此范围内暂无其他已通过的传输延迟记录。";
     }
     renderTransportComparison(data.comparison);
   } catch (error) {
     if (transportComparisonRequest === request && dialog.open) {
-      $("comparisonStatus").textContent = "读取对比结果失败。 " + error.message;
+      status.dataset.warning = "true";
+      status.textContent = "读取对比结果失败。 " + error.message;
       baselineSelect.disabled = baselineSelect.options.length < 2;
     }
   } finally {
-    if (transportComparisonRequest === request && dialog.open) reportSelect.disabled = false;
+    if (transportComparisonRequest === request && dialog.open) {
+      scope.disabled = false;
+      reportSelect.disabled = reportSelect.options.length < 2;
+    }
   }
 }
 
@@ -4882,14 +4915,20 @@ async function init() {
     openTransportComparison(state.currentSnapshot?.run_id);
   });
   $("compareReportTransport").addEventListener("click", () => openTransportComparison(state.selectedRunId));
-  $("transportComparisonDialog").addEventListener("close", () => { transportComparisonRequest = null; });
+  $("transportComparisonDialog").addEventListener("close", (event) => {
+    // A queued close event can arrive after a different report has already opened.
+    if (!event.currentTarget.open) transportComparisonRequest = null;
+  });
+  $("comparisonScope").addEventListener("change", () => {
+    openTransportComparison(transportComparisonRequest?.runId, $("comparisonReport").value);
+  });
   $("comparisonReport").addEventListener("change", (event) => {
     openTransportComparison(transportComparisonRequest?.runId, event.currentTarget.value);
   });
   $("comparisonBaseline").addEventListener("change", (event) => {
     openTransportComparison(transportComparisonRequest?.runId, $("comparisonReport").value, event.currentTarget.value);
   });
-  for (const id of ["comparisonStandardReport", "comparisonGpuReport"]) {
+  for (const id of ["comparisonBaselineReport", "comparisonCurrentReport"]) {
     $(id).addEventListener("click", async (event) => {
       const {runId, report} = event.currentTarget.dataset;
       if (!runId) return;

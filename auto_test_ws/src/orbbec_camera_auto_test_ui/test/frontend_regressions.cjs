@@ -731,33 +731,43 @@ test('transport comparison aligns both metric groups and marks the direction of 
   });
   vm.runInContext(source.slice(source.indexOf('function comparisonReferenceLabel('),
     source.indexOf('async function openTransportComparison(')), context);
-  const run = {run_id: 'run', report: 'result', backend: 'CPU', duration_seconds: 60};
+  const run = {run_id: 'run', report: 'result', backend: 'CPU', receiver: 'standard', duration_seconds: 60,
+    driver_versions: ['2.11.3'], sdk_versions: ['2.11.2'], firmware_versions: ['1.8.00']};
+  const baseline = {...run, run_id: 'older', driver_versions: ['2.11.2']};
+  context.renderComparisonRun('Baseline', baseline);
+  context.renderComparisonRun('Current', run);
+  assert.equal(element('comparisonBaselineReport').dataset.runId, 'older');
+  assert.equal(element('comparisonCurrentReport').dataset.runId, 'run');
+  assert.match(context.comparisonReferenceLabel(run), /标准 ROS · 驱动 2.11.3/);
+  assert.match(element('comparisonBaselineRun').textContent, /SDK 2.11.2 · 固件 1.8.00/);
+  assert.match(context.comparisonReferenceLabel({...run, receiver: 'gpu'}), /^GPU/);
   const measurement = {resolution: '1280 × 720', format: 'MJPG'};
   const cpuPath = '/home/jetson/ros2/driver_cpu/install/orbbec_camera/share/orbbec_camera';
   const gpuPath = '/home/jetson/ros2/driver_gpu/install/orbbec_camera/share/orbbec_camera';
   const cpuHash = 'a'.repeat(64);
   const gpuHash = 'b'.repeat(64);
   const differences = [
-    {label: '相机驱动安装路径', kind: 'path', standard: cpuPath, gpu: gpuPath},
-    {label: 'SDK 库文件不同', kind: 'sdk', standard: {versions: ['2.11.2'], hashes: [cpuHash]},
-      gpu: {versions: ['2.11.2'], hashes: [gpuHash]}},
-    {label: '固件版本', kind: 'text', standard: null, gpu: '1.0.0'},
+    {label: '相机驱动安装路径', kind: 'path', baseline: cpuPath, current: gpuPath},
+    {label: 'SDK 库文件不同', kind: 'sdk', baseline: {versions: ['2.11.2'], hashes: [cpuHash]},
+      current: {versions: ['2.11.2'], hashes: [gpuHash]}},
+    {label: '固件版本', kind: 'text', baseline: null, current: '1.0.0'},
   ];
   const resources = [
-    {metric: 'cpu', standard: 23.52, gpu: 7.61, difference: -15.91},
-    {metric: 'gpu', scope: 'device', standard: 20.38, gpu: 43.74, difference: 23.36,
+    {metric: 'cpu', baseline: 23.52, current: 7.61, difference: -15.91},
+    {metric: 'gpu', scope: 'device', baseline: 20.38, current: 43.74, difference: 23.36,
       samples: [{valid: 56, total: 56}, {valid: 56, total: 56}]},
-    {metric: 'gpu', scope: 'process', standard: null, gpu: 19.27, difference: null},
-    {metric: 'ram', standard: 225.39, gpu: 550.76, difference: 325.37},
+    {metric: 'gpu', scope: 'process', baseline: null, current: 19.27, difference: null},
+    {metric: 'ram', baseline: 225.39, current: 550.76, difference: 325.37},
   ];
-  context.renderTransportComparison({standard: run, gpu: run, differences, resources, rows: [
-    {stream: 'color', standard: {...measurement, fps: 25.683, latency_ms: 72.487},
-      gpu: {...measurement, fps: 29.967, latency_ms: 32.652},
+  context.renderTransportComparison({baseline, current: run, version_differences: differences,
+    differences: [{label: '订阅 QoS', kind: 'qos', baseline: 'reliable', current: 'best_effort'}], resources, rows: [
+    {stream: 'color', baseline: {...measurement, fps: 25.683, latency_ms: 72.487},
+      current: {...measurement, fps: 29.967, latency_ms: 32.652},
       latency_change_ms: -39.835, latency_change_percent: -55, fps_change: 4.284},
-    {stream: 'depth', standard: {...measurement, fps: 29.967, latency_ms: 22},
-      gpu: {...measurement, fps: 29.967, latency_ms: 23},
+    {stream: 'depth', baseline: {...measurement, fps: 29.967, latency_ms: 22},
+      current: {...measurement, fps: 29.967, latency_ms: 23},
       latency_change_ms: 1, fps_change: 0},
-    {stream: 'ir', standard: null, gpu: {...measurement, fps: 29.967, latency_ms: 23}},
+    {stream: 'ir', baseline: null, current: {...measurement, fps: 29.967, latency_ms: 23}},
   ]});
   const table = template.match(/aria-labelledby="comparisonStreamsTitle"[^>]*>\s*<thead>([\s\S]*?)<\/thead>/)[1];
   assert.deepEqual([...table.matchAll(/colspan="(\d+)" scope="colgroup"/g)].map(match => match[1]), ['3', '3']);
@@ -773,8 +783,9 @@ test('transport comparison aligns both metric groups and marks the direction of 
   assert.equal(depth[7].dataset.tone, 'neutral');
   assert.equal(missing[7].textContent, '—');
   assert.equal(missing[7].dataset.tone, 'neutral');
-  assert.equal(element('comparisonDifferencesTitle').textContent, '配置差异 · 3 项');
-  const [pathDiff, sdkDiff, missingDiff] = element('comparisonDifferenceRows').children.map(row => row.children);
+  assert.equal(element('comparisonDifferencesTitle').textContent, '测试条件差异 · 1 项');
+  assert.equal(element('comparisonVersionsTitle').textContent, '版本与安装信息差异 · 3 项');
+  const [pathDiff, sdkDiff, missingDiff] = element('comparisonVersionsRows').children.map(row => row.children);
   assert.match(pathDiff[1].children[0].children[0].textContent, /driver_cpu/);
   assert.equal(pathDiff[2].children[0].children[1].textContent, gpuPath);
   assert.equal(sdkDiff[0].textContent, 'SDK 库文件不同');
@@ -783,12 +794,60 @@ test('transport comparison aligns both metric groups and marks the direction of 
   assert.equal(missingDiff[1].textContent, '未记录');
   const resourceRows = element('comparisonResources').children.map(row => row.children);
   assert.deepEqual(resourceRows.map(row => row.map(cell => cell.textContent)), [
-    ['CPU', '23.52%', '7.61%', '−15.91%'],
-    ['GPU（设备总量）', '20.38%', '43.74%', '+23.36%'],
+    ['CPU', '23.52%', '7.61%', '−15.91 个百分点'],
+    ['GPU（设备总量）', '20.38%', '43.74%', '+23.36 个百分点'],
     ['GPU（进程 SM）', '—', '19.27%', '—'],
     ['内存', '225.39 MB', '550.76 MB', '+325.37 MB'],
   ]);
   assert.deepEqual(resourceRows.map(row => row[3].dataset.tone), ['better', 'worse', 'neutral', 'worse']);
+});
+
+test('transport baseline scope is independent of the current report and resets on reopen', async () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      dataset: {}, options: [],
+      showModal() { this.open = true; },
+      replaceChildren(...options) { this.options = options; },
+      get selectedOptions() { return this.options.filter(option => option.value === this.value); },
+    });
+    return elements.get(id);
+  };
+  const anchor = {run_id: 'new', receiver: 'standard', report: 'iteration_02'};
+  const candidate = {run_id: 'old', receiver: 'standard', report: 'iteration_01', compatible: false};
+  const requests = [];
+  const context = vm.createContext({
+    $: element, URLSearchParams,
+    Option: function (text, value) { this.textContent = text; this.value = value; },
+    comparisonReferenceLabel: run => run.run_id,
+    renderTransportComparison() {}, renderComparisonRun() {},
+    async api(url) {
+      const query = new URL(url, 'http://localhost').searchParams;
+      requests.push(Object.fromEntries(query));
+      const candidates = query.get('scope') === 'gpu' ? [] : [candidate];
+      const selected = query.has('baseline_run_id') ? candidate : null;
+      return {anchor, reports: [anchor], candidates, selected,
+        comparison: selected ? {differences: [{}]} : null};
+    },
+  });
+  vm.runInContext(source.slice(source.indexOf('async function openTransportComparison('),
+    source.indexOf('let unmountIssueWorkspace')), context);
+  await context.openTransportComparison('new');
+  const baseline = element('comparisonBaseline');
+  assert.equal(baseline.disabled, false);
+  assert.match(element('comparisonStatus').textContent, /手动选择/);
+  element('comparisonScope').value = 'standard';
+  await context.openTransportComparison('new', anchor.report, baseline.options[1].value);
+  assert.deepEqual(requests[1], {scope: 'standard', report: 'iteration_02',
+    baseline_run_id: 'old', baseline_report: 'iteration_01'});
+  assert.equal(element('comparisonStatus').dataset.warning, 'true');
+  element('comparisonScope').value = 'gpu';
+  await context.openTransportComparison('new', anchor.report);
+  assert.equal(baseline.disabled, true);
+  assert.equal(element('comparisonReport').value, anchor.report);
+  element('transportComparisonDialog').open = false;
+  await context.openTransportComparison('new');
+  assert.equal(requests.at(-1).scope, 'all');
 });
 
 test('transport duration restores saved units and submits them as supported duration strings', () => {

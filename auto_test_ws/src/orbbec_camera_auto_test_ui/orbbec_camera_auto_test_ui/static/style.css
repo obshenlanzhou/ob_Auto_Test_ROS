@@ -2876,6 +2876,7 @@ button.danger {
 
 .exit-code-dialog.transport-comparison-dialog {
   width: min(1080px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
 }
 
 .transport-comparison-content {
@@ -2897,32 +2898,72 @@ button.danger {
   gap: 12px;
 }
 
-.transport-comparison-controls label,
-.transport-comparison-runs section {
-  flex: 1 1 260px;
-  min-width: 0;
+.transport-comparison-controls {
+  align-items: center;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .transport-comparison-controls select {
-  width: 100%;
-  margin-top: 4px;
+  width: auto;
+  min-width: 132px;
+}
+
+.transport-comparison-controls span {
+  margin-left: auto;
 }
 
 .transport-comparison-runs section {
+  flex: 1 1 320px;
+  min-width: 0;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 11px;
 }
 
-.transport-comparison-runs h3,
-.transport-comparison-runs p {
-  margin: 0 0 6px;
-  overflow-wrap: anywhere;
+.transport-comparison-runs section > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.transport-comparison-runs label {
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.transport-comparison-runs select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.transport-comparison-runs select:disabled {
+  background-image: none;
+  padding-right: 8px;
+  opacity: 1;
+  color: var(--text);
 }
 
 .transport-comparison-runs p {
+  margin: 8px 0 0;
   color: var(--muted);
+  overflow-wrap: anywhere;
   font-size: 13px;
+}
+
+#comparisonStatus[data-warning="true"] {
+  color: var(--warn);
+}
+
+#comparisonVersions {
+  border-color: var(--primary-line);
+}
+
+#comparisonVersions > summary {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
 }
 
 .transport-comparison-differences {

@@ -948,6 +948,7 @@ class UiHandler(BaseHTTPRequestHandler):
                     report=query.get("report", [""])[0],
                     baseline_run_id=query.get("baseline_run_id", [""])[0],
                     baseline_report=query.get("baseline_report", [""])[0],
+                    scope=query.get("scope", ["all"])[0],
                 ))
             elif path.startswith("/api/runs/") and path.endswith("/package-progress"):
                 run_id = unquote(path.removeprefix("/api/runs/").removesuffix("/package-progress"))
