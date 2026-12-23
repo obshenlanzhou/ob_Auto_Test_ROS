@@ -44,6 +44,17 @@ def setup_gpu_benchmark(launches, camera_share, process_env, parameters, shutdow
             }.items(),
         )]))
 
+    # Both processes exit during normal CUDA teardown. Emit Shutdown only once,
+    # even if both exit events are queued before launch processes the first one.
+    shutdown_requested = False
+
+    def shutdown_once(event, context):
+        nonlocal shutdown_requested
+        if shutdown_requested or context.is_shutdown:
+            return None
+        shutdown_requested = True
+        return shutdown
+
     components = []
     actions = [RegisterEventHandler(OnShutdown(on_shutdown=[
         OpaqueFunction(function=lambda _: camera_settings.cleanup()),
@@ -55,11 +66,11 @@ def setup_gpu_benchmark(launches, camera_share, process_env, parameters, shutdow
     else:
         actions.append(Node(package=package, executable='transport_subscriber',
                             parameters=[parameters], additional_env=process_env,
-                            output='screen', on_exit=shutdown))
+                            output='screen', on_exit=shutdown_once))
     actions.append(ComposableNodeContainer(
         name=name, namespace='/', package='rclcpp_components',
         executable='component_container_mt' if nitros else 'component_container',
         composable_node_descriptions=components, additional_env=process_env,
-        output='screen', on_exit=shutdown,
+        output='screen', on_exit=shutdown_once,
     ))
     return [*actions, *cameras]

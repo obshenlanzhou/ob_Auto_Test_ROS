@@ -1,6 +1,7 @@
 """Verify that GPU tests start the selected camera launch once with GPU enabled."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -84,3 +85,19 @@ def test_gpu_launch_starts_only_gpu_publishers(tmp_path, monkeypatch, backend):
     assert service.run() == 0
     assert started == (["container", "camera"] if nitros else ["probe", "container", "camera"])
     assert yaml.safe_load(settings.read_text()) == original
+
+
+@pytest.mark.parametrize("first_exit", ["probe", "container", "external"])
+def test_cuda_shutdown_only_once(monkeypatch, first_exit):
+    launches = Path(__file__).resolve().parents[2] / "orbbec_camera_transport_test/launch"
+    gpu = load_python_launch_file_as_module(str(launches / "gpu_camera_benchmark.py"))
+    monkeypatch.setattr(gpu, "Node", lambda **kwargs: kwargs["on_exit"])
+    monkeypatch.setattr(gpu, "ComposableNodeContainer", lambda **kwargs: kwargs["on_exit"])
+    shutdown = [EmitEvent(event=Shutdown(reason="test"))]
+    _, probe, container = gpu.setup_gpu_benchmark(
+        [], launches, {}, {"gpu_backend": "CUDA_BUFFER"}, shutdown,
+    )
+    context = SimpleNamespace(is_shutdown=first_exit == "external")
+    first, second = (probe, container) if first_exit == "probe" else (container, probe)
+    assert first(None, context) is (None if first_exit == "external" else shutdown)
+    assert second(None, context) is None
