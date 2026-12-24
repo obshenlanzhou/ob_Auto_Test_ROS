@@ -899,6 +899,18 @@ function createStandaloneField(field, value, rosVersion) {
   control.dataset.standaloneInput = field.name;
   if (field.required) control.required = true;
   label.append(title, control);
+  if (field.name === "imu_first") {
+    wrapper.classList.add("grid-span-2");
+    label.classList.add("imu-first-toggle");
+    title.id = "standalone-imu-first-label";
+    const note = document.createElement("span");
+    note.id = "standalone-imu-first-note";
+    note.className = "field-note";
+    note.textContent = field.note;
+    label.appendChild(note);
+    control.setAttribute("aria-labelledby", title.id);
+    control.setAttribute("aria-describedby", note.id);
+  }
   wrapper.appendChild(label);
   return wrapper;
 }

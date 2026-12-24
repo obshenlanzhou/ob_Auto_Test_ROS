@@ -4,9 +4,11 @@ import importlib.util
 import json
 import sys
 import threading
+import tempfile
+import unittest
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -2024,3 +2026,180 @@ def test_nonlocal_discovery_settings_are_unchanged(monkeypatch):
     monkeypatch.setattr(module.os, "environ", {})
     module.apply_runtime_env(dict(env))
     assert module.os.environ == env
+
+
+class TestImuToggle(unittest.TestCase):
+    def test_imu_first_toggle_cycles(self):
+        runner = load_script()
+        names = ['/rig/front', '/rig/rear']
+        images = [ns + '/depth/image_raw' for ns in names] + ['/rig/front/color/image_raw']
+        targets = [runner.stream_target_from_topic(topic) for topic in images]
+        imu = [ns + '/set_imu_enable' for ns in names]
+        groups = [ns + '/set_streams_enable' for ns in names]
+        topics = [ns + '/gyro_accel/sample' for ns in names]
+        harness = MagicMock(rmw_implementation='', ros_version='2')
+        services = {s: ['std_srvs/srv/SetBool'] for s in groups + imu}
+        with self.assertRaisesRegex(RuntimeError, 'rear/set_imu_enable'):
+            runner.build_imu_targets(targets, {**services, imu[1]: ['std_srvs/srv/Empty']}, topics)
+        with self.assertRaisesRegex(RuntimeError, 'rear'):
+            runner.build_imu_targets(targets, services, topics[:1])
+
+        profile_services = [ns + '/set_stream_profile' for ns in names]
+
+        def run(mode, first=None, fail=None, profiles=(), fail_after_switch=False):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                command = ['--launch-file', 'camera.launch.py', '--ros-version', '2',
+                           '--run-count', '1', '--save-image-count', '0', '--toggle-mode', mode,
+                           '--service-retry-delay', '0', '--results-dir', directory]
+                if first:
+                    command.append('--imu-first')
+                if profiles:
+                    command.extend(['--switch-stream-profile', '1'])
+                    for topic in profiles:
+                        command.extend(['--stream-profile-a', topic + '=640x480@30',
+                                        '--stream-profile-b', topic + '=848x480@30'])
+                args = runner.parse_args(command)
+                self.assertIs(args.imu_first, bool(first))
+                calls = []
+
+                def should_fail():
+                    return calls[-1] == fail and (not fail_after_switch or ('verify', frozenset(profiles)) in calls[:-1])
+
+                def record(service, value, timeout):
+                    calls.append((service, value))
+                    return {'success': not should_fail()}
+
+                def wait_off(**kwargs):
+                    if profiles and first:
+                        calls.append(('wait', kwargs['stop_stable_seconds'], kwargs.get('target_topic')))
+                    return {}
+
+                def snapshot(specs, rows):
+                    if first:
+                        calls.append(('verify', frozenset(spec.topic for spec in specs)))
+                        if should_fail():
+                            raise runner.StreamVerificationError('profile mismatch', {})
+                    return verify_snapshot(specs, rows)
+
+                verify_snapshot = runner.verify_profile_snapshot
+
+                def verify(**kwargs):
+                    calls.append(('verify', kwargs['specs'][0].width))
+                    if calls[-1] == fail:
+                        raise runner.StreamVerificationError('profile mismatch', {})
+                    return {'all_profiles_match': True}
+
+                harness.call_set_bool.side_effect = record
+                harness.call_set_stream_profile.side_effect = (
+                    lambda service, specs, timeout: record(service, specs[0].width, timeout))
+                advertised = dict(services) if first else {s: services[s] for s in groups}
+                if profiles:
+                    advertised.update({s: ['orbbec_camera_msgs/srv/SetStreamProfile'] for s in profile_services})
+                harness.get_service_names_and_types.return_value = advertised
+                baseline = [dict(topic=t, width=640, height=480) for t in images]
+                switched = [dict(topic=t, width=848, height=480) for t in profiles]
+                with patch.multiple(
+                    runner, LaunchSession=MagicMock(return_value=MagicMock(spec=runner.LaunchSession)),
+                    install_terminal_log=MagicMock(),
+                    prepare_runtime_env=lambda args: {},
+                    collect_test_environment=lambda args: {}, StatusLogger=MagicMock(),
+                    RosHarness=MagicMock(return_value=MagicMock(__enter__=lambda self: harness)),
+                    discover_stream_targets=lambda **kw: (targets, []),
+                    discover_sensor_topics=lambda **kw: ([], topics if first else [], {}),
+                    StreamMonitor=MagicMock(), SensorCaptureMonitor=MagicMock(),
+                    wait_for_initial_stability=lambda **kw: baseline, wait_for_disabled_state=wait_off,
+                    wait_for_profile_state=verify,
+                    wait_for_all_disabled_state=wait_off, verify_profile_snapshot=snapshot,
+                    wait_for_enabled_state_with_subscription_recovery=lambda **kw: {'topics': switched},
+                    capture_sensor_artifacts=lambda **kw: (True, [], ''),
+                ):
+                    status = runner.run(args)
+                result = json.loads((root / 'result.json').read_text())
+                self.assertEqual(status, int(bool(fail)), result['error'])
+                self.assertIn(f'IMU first: {bool(first)}', (root / 'summary.md').read_text())
+                cycle = result['details']['cycles'][0]
+                operations = cycle['operations']
+                self.assertEqual(cycle['status'], 'failed' if fail else 'passed')
+                if profiles:
+                    self.assertEqual(cycle['profile_switch']['status'],
+                                     'failed' if fail and not fail_after_switch else 'passed')
+                if fail and not profiles:
+                    self.assertIn(imu[0], result['error'])
+                    self.assertEqual(len(operations[0]['imu_services'][0]['attempts']), 2)
+                    self.assertEqual(operations[0]['disable_services'], [])
+                if not fail:
+                    for operation in operations:
+                        self.assertEqual('imu_services' in operation, bool(first))
+                        if first and profiles and (mode == 'all' or operation['topic'] in profiles):
+                            cameras = len({t.camera_namespace for t in targets if t.topic in profiles})
+                            count = cameras if mode == 'all' else 1
+                            self.assertEqual([r['enabled'] for r in operation['profile_imu']['imu_services']],
+                                             [False] * count + [True] * count)
+                            self.assertTrue(operation['profile_state_before_toggle']['all_profiles_match'])
+                            self.assertTrue(operation['profile_state_after_toggle']['all_profiles_match'])
+                return calls
+
+        for first in (None, False, True):
+            self.assertEqual(run('all', first), [(s, on) for on in (False, True)
+                                                 for s in ((imu if first else []) + groups)])
+            self.assertEqual(run('individual', first), [
+                (s, on) for target in targets for on in (False, True)
+                for s in ([target.camera_namespace + '/set_imu_enable'] if first else []) + [target.service]])
+        self.assertEqual(run('all', True, fail=(imu[0], False)), [(imu[0], False)] * 2)
+        stop = [(s, False) for s in imu]
+        start = [(s, True) for s in imu]
+        switch = [(s, 848) for s in profile_services]
+        stop_images = [(s, False) for s in groups]
+        start_images = [(s, True) for s in groups]
+        for mode in ('all', 'individual'):
+            self.assertEqual(run(mode, False, profiles=images),
+                             switch + [('verify', 848)] + run(mode, False))
+        verified = ('verify', frozenset(images))
+        switched = stop + switch + start + [verified]
+        toggled = stop + stop_images + [('wait', 4.0, None)] + start + start_images
+        self.assertEqual(run('all', True, profiles=images), switched + toggled + [verified])
+        front = [('verify', frozenset(images[:1]))]
+        self.assertEqual(run('all', True, profiles=images[:1]),
+                         stop[:1] + switch[:1] + start[:1] + front + toggled + front)
+
+        def toggle_target(target):
+            camera = names.index(target.camera_namespace)
+            return [stop[camera], (target.service, False), ('wait', 4.0, target.topic),
+                    start[camera], (target.service, True)]
+
+        individual = []
+        for index, target in enumerate(targets):
+            camera = names.index(target.camera_namespace)
+            checked = ('verify', frozenset(images[:index+1]))
+            individual += [stop[camera], switch[camera], start[camera], checked] + toggle_target(target) + [checked]
+        self.assertEqual(run('individual', True, profiles=images), individual)
+        color = [('verify', frozenset(images[2:]))]
+        self.assertEqual(run('individual', True, profiles=images[2:]),
+                         toggle_target(targets[0]) + toggle_target(targets[1])
+                         + [stop[0], switch[0], start[0]] + color + toggle_target(targets[2]) + color)
+        self.assertEqual(run('all', True, fail=stop[1], profiles=images), stop + stop[1:] + start)
+        self.assertEqual(run('all', True, fail=switch[0], profiles=images),
+                         stop + switch[:1] * 2 + start)
+        self.assertEqual(run('individual', True, fail=('verify', frozenset(images[:1])), profiles=images), individual[:4])
+        self.assertEqual(run('all', True, fail=start[0], profiles=images),
+                         stop + switch + start[:1] + start)
+        self.assertEqual(run('all', True, fail=stop[1], profiles=images, fail_after_switch=True),
+                         switched + stop + stop[1:] + start)
+        self.assertEqual(run('all', True, fail=stop_images[0], profiles=images, fail_after_switch=True),
+                         switched + stop + stop_images[:1] * 2 + start)
+        self.assertEqual(run('all', True, fail=verified, profiles=images, fail_after_switch=True),
+                         switched + toggled + [verified])
+        args = runner.parse_args(['--ros-version', '1', '--launch-file', 'camera.launch', '--imu-first'])
+        with self.assertRaisesRegex(ValueError, 'requires ROS 2'):
+            runner.validate_args(args)
+
+
+def test_imu_first_launch_defaults():
+    runner = load_script()
+    sync = "enable_sync_output_accel_gyro"
+    assert sync not in runner.build_stress_launch_args(None, "info", [])
+    assert runner.build_stress_launch_args(None, "info", [], imu_first=True)[sync] == "true"
+    for key in ("enable_accel", "enable_gyro"):
+        args = runner.build_stress_launch_args(None, "info", [key + ":=true"], imu_first=True)
+        assert sync not in args

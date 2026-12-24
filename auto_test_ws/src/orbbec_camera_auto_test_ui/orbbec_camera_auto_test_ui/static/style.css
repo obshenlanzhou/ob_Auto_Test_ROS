@@ -1888,6 +1888,23 @@ button.camera-mode-toggle[aria-pressed="true"] {
   grid-column: 1 / -1;
 }
 
+.standalone-checkbox.imu-first-toggle {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+
+.imu-first-toggle .field-note {
+  grid-column: 1;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.imu-first-toggle input {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+}
+
 .standalone-checkbox {
   min-height: 39px;
   border: 1px solid var(--line);

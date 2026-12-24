@@ -1376,3 +1376,13 @@ def test_run_history_exposes_existing_package_task_for_page_reload(tmp_path, mon
     monkeypatch.setattr(ui_server, "UI_RESULTS_ROOT", tmp_path)
     monkeypatch.setattr(ui_server, "PACKAGE_PROGRESS", {"run": progress})
     assert ui_server.list_runs()["runs"][0]["package_progress"] == progress
+
+
+def test_imu_first_flag_only_for_ros2(tmp_path):
+    manifest = manifest_catalog(STANDALONE_ROOT)["stream_toggle_stress_test"]
+    for version, enabled, expected in (("2", True, 1), ("2", False, 0), ("1", True, 0)):
+        command, _ = build_command(manifest, {
+            "ros_version": version, "launch_file": "camera.launch", "run_count": "1",
+            "imu_first": enabled,
+        }, tmp_path)
+        assert command.count("--imu-first") == expected

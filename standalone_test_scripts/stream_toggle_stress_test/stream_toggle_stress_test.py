@@ -12,7 +12,7 @@ import threading
 import time
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -1996,24 +1996,8 @@ def call_profile_with_retry(
     )
 
 
-def apply_profile_set(
-    *,
-    session: LaunchSession,
-    harness: RosHarness,
-    monitor: StreamMonitor,
-    groups: Sequence[StreamProfileGroup],
-    specs: Sequence[StreamProfileSpec],
-    label: str,
-    cycle_index: int,
-    service_timeout: float,
-    retry_delay: float,
-    stable_seconds: float,
-    max_gap_seconds: float,
-    stream_timeout: float,
-    warnings: List[Dict[str, Any]],
-    emit: StatusLogger,
-) -> Dict[str, Any]:
-    service_results = []
+def request_profile_groups(groups, label, cycle_index, session, harness, service_timeout,
+                           retry_delay, warnings, emit, service_results):
     for group in groups:
         call = call_profile_with_retry(
             session=session,
@@ -2044,6 +2028,29 @@ def apply_profile_set(
             }
             warnings.append(warning)
             emit(warning["message"])
+
+
+def apply_profile_set(
+    *,
+    session: LaunchSession,
+    harness: RosHarness,
+    monitor: StreamMonitor,
+    groups: Sequence[StreamProfileGroup],
+    specs: Sequence[StreamProfileSpec],
+    label: str,
+    cycle_index: int,
+    service_timeout: float,
+    retry_delay: float,
+    stable_seconds: float,
+    max_gap_seconds: float,
+    stream_timeout: float,
+    warnings: List[Dict[str, Any]],
+    emit: StatusLogger,
+) -> Dict[str, Any]:
+    service_results = []
+    request_profile_groups(groups, label, cycle_index, session, harness, service_timeout,
+                           retry_delay, warnings, emit, service_results)
+
     def verify():
         return wait_for_profile_state(
             session=session, harness=harness, monitor=monitor, specs=specs,
@@ -2069,6 +2076,123 @@ class ToggleCallError(RuntimeError):
         super().__init__(message)
         self.enabled = enabled
         self.attempts = attempts
+
+
+def build_imu_targets(targets, service_types, imu_topics):
+    controls = {}
+    for target in targets:
+        namespace = target.camera_namespace
+        if namespace in controls:
+            continue
+        service = f"{namespace}/set_imu_enable"
+        if not is_set_bool_type(service_types.get(service, [])):
+            raise RuntimeError(f"IMU first requires a std_srvs/SetBool service at {service}")
+        if not any(topic.rsplit("/", 2)[0] == namespace for topic in imu_topics):
+            raise RuntimeError(f"IMU first requires an IMU topic for {namespace}")
+        controls[namespace] = StreamTarget(service, namespace, target.camera_name, "imu", service)
+    return controls
+
+
+def toggle_imus(controls, enabled, operation, session, harness, config, emit):
+    action = "enable" if enabled else "disable"
+    for control in controls:
+        emit(f"{action} IMU via {control.service}")
+        record = {"service": control.service, "enabled": enabled}
+        operation.setdefault("imu_services", []).append(record)
+        try:
+            record.update(call_toggle_with_retry(
+                session=session, harness=harness, target=control, enabled=enabled,
+                timeout=config["service_timeout"], retry_delay=config["service_retry_delay"],
+            ))
+        except ToggleCallError as exc:
+            record.update(success=False, attempts=exc.attempts)
+            raise
+
+
+def select_live_profiles(groups, label, operation, config):
+    # The driver restarts the pipeline for each live profile request.
+    topic = operation.get("topic")
+    specs = []
+    requests = []
+    for group in groups:
+        selected = tuple(s for s in group.profiles if topic is None or s.topic == topic)
+        if not selected:
+            continue
+        specs.extend(selected)
+        if topic and selected[0] in config["profile_sets"]["B" if label == "A" else "A"]:
+            continue  # This topic is identical in both sets.
+        requests.append(replace(group, profiles=selected))
+    return requests, tuple(specs)
+
+
+def switch_live_profiles(groups, active, cycle, operation, imu_controls, config,
+                         session, harness, monitor, warnings, emit):
+    switch = cycle["profile_switch"]
+    label = switch["profile_set"]
+    requests, specs = select_live_profiles(groups, label, operation, config)
+    if not specs:
+        return active
+    active += specs
+    if requests:
+        # Record this pause separately so it cannot mask a failed second stop.
+        phase = operation["profile_imu"] = {}
+        controls = [imu_controls[group.camera_namespace] for group in requests]
+        try:
+            toggle_imus(controls, False, phase, session, harness, config, emit)
+            emit(f"cycle {cycle['cycle']}: request live profile {label}")
+            request_profile_groups(
+                requests, label, cycle["cycle"], session, harness,
+                config["service_timeout"], config["service_retry_delay"],
+                warnings, emit, switch["services"],
+            )
+            toggle_imus(controls, True, phase, session, harness, config, emit)
+        except BaseException:
+            recover_stopped_streams(phase, [], imu_controls, session, harness, config, emit)
+            raise
+    emit(f"cycle {cycle['cycle']}: verify profile {label} before regular toggle")
+    state = wait_for_enabled_state_with_subscription_recovery(
+        session=session, harness=harness, monitor=monitor,
+        stable_seconds=config["stream_on_preview"], max_gap_seconds=config["max_gap"],
+        timeout=config["stream_timeout"], cycle_index=cycle["cycle"],
+        operation_label=f"profile {label}", warnings=warnings, emit=emit,
+    )
+    verification = verify_profile_snapshot(active, state["topics"])
+    operation["profile_state_before_toggle"] = verification
+    if len(active) == len(config["profile_sets"][label]):
+        switch.update(status="passed", verification=verification)
+    return active
+
+
+def recover_stopped_streams(operation, images, imu_controls, session, harness, config, emit):
+    # Recover after a failed stop/switch without repeating exhausted retries.
+    records = operation.get("imu_services", [])
+    paused = {r["service"] for r in records if not r["enabled"]}
+    resumed = {r["service"] for r in records if r["enabled"]}
+    disabled = {r["service"] for r in operation.get("disable_services", [])}
+    enabled = {r["service"] for r in operation.get("enable_services", [])}
+    if "disable_service" in operation:
+        disabled.add(operation["service"])
+    if "enable_service" in operation:
+        enabled.add(operation["service"])
+    failed = {r["service"] for r in records if r["enabled"] and not r.get("success")}
+    controls = [c for c in imu_controls.values() if c.service in paused - resumed]
+    controls.extend(c for c in images if c.service in disabled - enabled)
+    for control in controls:
+        if imu_controls[control.camera_namespace].service in failed:
+            emit(f"Cannot restart {control.service}: IMU failed to start")
+            continue
+        record = {"service": control.service, "enabled": True}
+        operation.setdefault("recovery_services", []).append(record)
+        try:
+            emit(f"restore {control.service} after failure")
+            record.update(call_toggle_with_retry(
+                session=session, harness=harness, target=control, enabled=True,
+                timeout=config["service_timeout"], retry_delay=config["service_retry_delay"],
+            ))
+        except RuntimeError as exc:
+            failed.add(control.service)
+            record.update(success=False, error=str(exc), attempts=getattr(exc, "attempts", []))
+            emit(f"Failed to restore {control.service}: {exc}")
 
 
 def call_toggle_with_retry(
@@ -2528,13 +2652,20 @@ def build_stress_launch_args(
     camera: Optional[Dict[str, str]],
     sdk_log_level: str,
     raw_launch_args: Sequence[str],
+    imu_first: bool = False,
 ) -> Dict[str, str]:
     launch_args = dict(DEFAULT_STRESS_LAUNCH_ARGS)
     launch_args.update(camera_launch_args(camera))
     launch_args["log_level"] = sdk_log_level
     if camera:
         launch_args["log_file_name"] = f"{camera['name']}.log"
-    return merge_launch_arg_overrides(launch_args, raw_launch_args)
+    launch_args = merge_launch_arg_overrides(launch_args, raw_launch_args)
+    if imu_first and not any(
+        launch_args.get(key, "").lower() in {"true", "1", "yes", "on"}
+        for key in ("enable_accel", "enable_gyro", "enable_sync_output_accel_gyro")
+    ):
+        launch_args["enable_sync_output_accel_gyro"] = "true"
+    return launch_args
 
 
 def build_result_statistics(result: Dict[str, Any]) -> Dict[str, Any]:
@@ -2886,6 +3017,7 @@ def build_summary(result: Dict[str, Any]) -> str:
         f"- ROS 2 executor: {result.get('ros2_executor', '') or 'n/a'}",
         f"- ROS 2 subscription depth: "
         f"{result.get('ros2_subscription_depth') or 'n/a'}",
+        f"- IMU first: {result.get('imu_first', False)}",
         "- Toggle mode: "
         + (
             result.get("toggle_mode")
@@ -2971,6 +3103,8 @@ def build_summary(result: Dict[str, Any]) -> str:
 
 
 def validate_args(args) -> Dict[str, Any]:
+    if args.imu_first and args.ros_version != "2":
+        raise ValueError("--imu-first requires ROS 2")
     if not args.launch_file:
         raise ValueError("--launch-file is required")
     duration_text = str(args.duration or "").strip()
@@ -3144,7 +3278,7 @@ def run(args) -> int:
 
     camera = config["camera"]
     launch_args = build_stress_launch_args(
-        camera, args.sdk_log_level, args.launch_arg
+        camera, args.sdk_log_level, args.launch_arg, imu_first=args.imu_first
     )
     command = build_launch_command(
         ros_version=args.ros_version,
@@ -3163,6 +3297,7 @@ def run(args) -> int:
         "launch_package": args.launch_package,
         "launch_args": launch_args,
         "camera": camera,
+        "imu_first": args.imu_first,
         "toggle_mode": args.toggle_mode,
         "profile_switch_enabled": config["profile_switch_enabled"],
         "stream_off_seconds": config["stream_off"],
@@ -3243,6 +3378,19 @@ def run(args) -> int:
         )
         if not args.continue_on_failure:
             reported_error = exc
+
+    def recover_operation(exc, operation, images):
+        nonlocal stage
+        if combined and cycle["profile_switch"]["status"] == "pending":
+            switch = cycle["profile_switch"]
+            switch.update(status="failed", error=str(exc))
+            if isinstance(exc, ProfileCallError):
+                switch.update(service=exc.service, attempts=exc.attempts)
+            if isinstance(exc, StreamVerificationError) and stage == "PROFILE_SWITCH":
+                stage = "PROFILE_VERIFY"
+                switch["verification_failure"] = exc.details
+        if combined or any(r.get("success") for r in operation.get("imu_services", [])):
+            recover_stopped_streams(operation, images, imu_controls, session, harness, config, emit)
 
     def pass_cycle():
         cycle["duration_seconds"] = time.monotonic() - cycle_started
@@ -3363,6 +3511,8 @@ def run(args) -> int:
             result["baseline_driver_fps"] = diagnostics.capture_baseline()
             stage = "PREFLIGHT"
             camera_names = sorted({target.camera_name for target in targets})
+            if args.imu_first:
+                camera_names = sorted({t.camera_namespace.strip("/") for t in targets})
             configured_point_cloud_topics = expand_topic_templates(
                 args.point_cloud_topic, camera_names
             )
@@ -3381,6 +3531,8 @@ def run(args) -> int:
                 )
             )
             result["point_cloud_topics"] = point_cloud_topics
+            if args.imu_first:
+                imu_controls = build_imu_targets(targets, service_types, imu_topics)
             result["imu_topics"] = imu_topics
             sensor_monitor = (
                 SensorCaptureMonitor(
@@ -3516,7 +3668,11 @@ def run(args) -> int:
                 }
                 result["cycles"].append(cycle)
                 active_profile_specs: Sequence[StreamProfileSpec] = ()
-                if config["profile_switch_enabled"]:
+                combined = args.imu_first and config["profile_switch_enabled"]
+                if combined:
+                    profile_label = profile_sequence[(cycle_index - 1) % 2]
+                    cycle["profile_switch"] = {"profile_set": profile_label, "status": "pending", "services": []}
+                elif config["profile_switch_enabled"]:
                     profile_label = profile_sequence[(cycle_index - 1) % 2]
                     active_profile_specs = config["profile_sets"][profile_label]
                     emit(
@@ -3584,6 +3740,19 @@ def run(args) -> int:
                     )
                     stage = "STREAM_OFF_SERVICE"
                     try:
+                        if combined:
+                            stage = "PROFILE_SWITCH"
+                            active_profile_specs = switch_live_profiles(
+                                profile_groups[profile_label], active_profile_specs, cycle, operation,
+                                imu_controls, config, session, harness, monitor, result["warnings"], emit,
+                            )
+                            if cycle["profile_switch"]["status"] == "passed":
+                                result["active_profile_set"] = profile_label
+                            stage = "STREAM_OFF_SERVICE"
+                        if args.imu_first:
+                            toggle_imus(imu_controls.values(), False, operation,
+                                        session, harness, config, emit)
+                            emit("disable image streams")
                         for group in groups:
                             disable = call_toggle_with_retry(
                                 session=session,
@@ -3626,6 +3795,10 @@ def run(args) -> int:
                             phase="enabling-all",
                         )
                         stage = "STREAM_ON_SERVICE"
+                        if args.imu_first:
+                            toggle_imus(imu_controls.values(), True, operation,
+                                        session, harness, config, emit)
+                            emit("enable image streams")
                         for group in groups:
                             enable = call_toggle_with_retry(
                                 session=session,
@@ -3687,8 +3860,10 @@ def run(args) -> int:
                             "interrupted" if INTERRUPTED else "failed"
                         )
                         operation["error"] = str(exc)
+                        if args.imu_first:
+                            recover_operation(exc, operation, groups)
                         cycle["error"] = str(exc)
-                        if isinstance(exc, ToggleCallError):
+                        if isinstance(exc, ToggleCallError) and exc.service in operation["services"]:
                             key = "enable_services" if exc.enabled else "disable_services"
                             operation[key].append(
                                 {
@@ -3739,6 +3914,19 @@ def run(args) -> int:
                     )
                     stage = "STREAM_OFF_SERVICE"
                     try:
+                        if combined:
+                            stage = "PROFILE_SWITCH"
+                            active_profile_specs = switch_live_profiles(
+                                profile_groups[profile_label], active_profile_specs, cycle, operation,
+                                imu_controls, config, session, harness, monitor, result["warnings"], emit,
+                            )
+                            if cycle["profile_switch"]["status"] == "passed":
+                                result["active_profile_set"] = profile_label
+                            stage = "STREAM_OFF_SERVICE"
+                        if args.imu_first:
+                            toggle_imus([imu_controls[target.camera_namespace]], False, operation,
+                                        session, harness, config, emit)
+                            emit(f"disable image via {target.service}")
                         disable = call_toggle_with_retry(
                             session=session,
                             harness=harness,
@@ -3781,6 +3969,10 @@ def run(args) -> int:
                             phase="enabling",
                         )
                         stage = "STREAM_ON_SERVICE"
+                        if args.imu_first:
+                            toggle_imus([imu_controls[target.camera_namespace]], True, operation,
+                                        session, harness, config, emit)
+                            emit(f"enable image via {target.service}")
                         enable = call_toggle_with_retry(
                             session=session,
                             harness=harness,
@@ -3837,8 +4029,10 @@ def run(args) -> int:
                             "interrupted" if INTERRUPTED else "failed"
                         )
                         operation["error"] = str(exc)
+                        if args.imu_first:
+                            recover_operation(exc, operation, [target])
                         cycle["error"] = str(exc)
-                        if isinstance(exc, ToggleCallError):
+                        if isinstance(exc, ToggleCallError) and exc.service == target.service:
                             key = "enable_service" if exc.enabled else "disable_service"
                             operation[key] = {
                                 "success": False,
@@ -4038,6 +4232,12 @@ def parse_args(argv: Optional[Sequence[str]] = None):
             "Imu topic to require during each enabled state; can repeat and supports "
             "{camera}. When omitted, topics are discovered before cycling."
         ),
+    )
+    parser.add_argument(
+        "--imu-first",
+        action="store_true",
+        help="Toggle IMU first. For A/B, pause IMU during the profile switch, "
+        "verify, then toggle and recheck (ROS 2 only)",
     )
     parser.add_argument(
         "--toggle-mode",

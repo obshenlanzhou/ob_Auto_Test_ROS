@@ -118,6 +118,7 @@ A、B 两组必须配置相同的话题，且配置内容必须不同。
 | `--image-topic` | 自动发现 | 需要测试的原始图像流，可重复传入 |
 | `--save-image-topic` | 目标 raw 话题 | 存图来源，可重复传入 |
 | `--point-cloud-topic` | 循环前自动发现 | 每次开流后必检的 `PointCloud2` topic，可重复传入并支持 `{camera}` |
+| `--imu-first` | 关闭 | ROS 2 专用，先关 IMU 再关图像，先开 IMU 再开图像 |
 | `--imu-topic` | 循环前自动发现 | 每次开流后必检的 `Imu` topic，可重复传入并支持 `{camera}` |
 | `--toggle-mode` | ROS 2：`all`；ROS 1：`individual` | `individual` 逐路；`all` 整体开关 |
 | `--switch-stream-profile` | `0` | 设为 `1` 时在 A/B 流配置间切换 |
@@ -130,6 +131,14 @@ A、B 两组必须配置相同的话题，且配置内容必须不同。
 | `--duration` | 空 | 最长运行时间，支持 `15m`、`2h` |
 
 `--run-count` 和 `--duration` 至少传入一个，也可以同时传入；同时传入时，任一条件先达到即结束。
+
+在 Web 界面勾选“IMU 优先开关流”或传入 `--imu-first`。每台参与相机都需要提供
+`/<相机命名空间>/set_imu_enable`（`std_srvs/srv/SetBool`）和 IMU 话题，缺少任一项时预检失败。
+若启动参数未启用加速度计或陀螺仪，本次测试自动传入 `enable_sync_output_accel_gyro:=true`。
+整体模式控制所有目标相机的 IMU，逐路模式只控制当前图像所属相机的 IMU。
+
+同时启用 A/B 切换时，先暂停参与切换的 IMU，调用 `set_stream_profile`，恢复 IMU 并校验新配置。
+校验通过后，同一轮继续执行常规开关流，按关流时间等待，恢复后再次校验配置。
 
 点云和 IMU 在循环开始前发现并固定为基线，每次重新开流后都必须恢复。
 关流阶段不统一断言它们是否静默：点云通常依赖深度流，IMU 可能独立运行。

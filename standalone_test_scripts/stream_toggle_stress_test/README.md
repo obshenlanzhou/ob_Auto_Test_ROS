@@ -121,6 +121,7 @@ decode or validate compressed data; it writes `CompressedImage.data` directly to
 | `--image-topic` | auto-discovered | Raw image stream to test; repeatable |
 | `--save-image-topic` | target raw topics | Image source to save; repeatable |
 | `--point-cloud-topic` | pre-cycle discovery | Required `PointCloud2` topic during each enabled state; repeatable, supports `{camera}` |
+| `--imu-first` | off | ROS 2 only. Stop IMU before images and start IMU before images |
 | `--imu-topic` | pre-cycle discovery | Required `Imu` topic during each enabled state; repeatable, supports `{camera}` |
 | `--toggle-mode` | ROS 2: `all`; ROS 1: `individual` | `individual` per-stream; `all` all streams |
 | `--switch-stream-profile` | `0` | Set to `1` to alternate A/B stream profiles |
@@ -134,6 +135,15 @@ decode or validate compressed data; it writes `CompressedImage.data` directly to
 
 At least one of `--run-count` and `--duration` is required. Both may be supplied; the first limit
 reached stops the test.
+
+Select **Toggle IMU First** in the web UI or pass `--imu-first`. Each participating camera must
+advertise `/<camera namespace>/set_imu_enable` (`std_srvs/srv/SetBool`) and an IMU topic.
+If the launch arguments enable neither sensor, the test adds `enable_sync_output_accel_gyro:=true`.
+All-stream mode controls every target camera’s IMU. Individual mode controls only the current camera’s IMU.
+
+With A/B switching enabled, the test pauses participating IMUs, calls `set_stream_profile`,
+resumes the IMUs and verifies the new profile. It then runs the regular toggle with the configured
+off time and verifies the profile again in the same cycle.
 
 Point-cloud and IMU topics are discovered once before cycling and then checked
 after every stream-on recovery. Their off-state behavior is intentionally not
