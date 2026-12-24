@@ -346,6 +346,7 @@ def test_stream_profile_switch_requires_two_different_matching_sets():
         module.validate_args(
             module.parse_args(
                 [
+                    "--ros-version", "1",
                     "--launch-file",
                     "test.launch.py",
                     "--run-count",
@@ -650,9 +651,7 @@ def test_ros2_profile_timeout_removes_pending_request():
 
     client = Client()
     harness = module.RosHarness("2", "test", 10, enable_profile_switch=True)
-    harness._set_stream_profile_type = object()
-    harness._set_stream_profile_request_type = Request
-    harness._stream_profile_message_type = Message
+    harness._profile_interfaces["/camera/set_stream_profile"] = (SimpleNamespace(Request=Request), Message)
     harness._set_stream_profile_clients["/camera/set_stream_profile"] = client
     harness.spin_once = lambda _timeout: None
 
@@ -2075,12 +2074,12 @@ class TestImuToggle(unittest.TestCase):
                         calls.append(('wait', kwargs['stop_stable_seconds'], kwargs.get('target_topic')))
                     return {}
 
-                def snapshot(specs, rows):
+                def snapshot(specs, rows, reader):
                     if first:
                         calls.append(('verify', frozenset(spec.topic for spec in specs)))
                         if should_fail():
                             raise runner.StreamVerificationError('profile mismatch', {})
-                    return verify_snapshot(specs, rows)
+                    return verify_snapshot(specs, rows, reader)
 
                 verify_snapshot = runner.verify_profile_snapshot
 
@@ -2203,3 +2202,123 @@ def test_imu_first_launch_defaults():
     for key in ("enable_accel", "enable_gyro"):
         args = runner.build_stress_launch_args(None, "info", [key + ":=true"], imu_first=True)
         assert sync not in args
+
+
+def test_d2c_checks_active_profile_and_image_independently():
+    runner = load_script()
+    spec = runner.parse_stream_profile_spec("/rig/front/depth/image_raw=848x480@30:Y16")
+    ns = spec.camera_namespace
+    endpoint = ns + "/camera"
+    node = MagicMock()
+    node.get_node_names_and_namespaces.return_value = [
+        ("container", ns), ("camera", ns), ("camera", "/rig/rear")
+    ]
+    node.get_service_names_and_types_by_node.side_effect = lambda name, space: (
+        [(space + "/set_stream_profile", []), (endpoint + "/get_parameters", [])]
+        if name == "camera" else [(ns + "/container/get_parameters", [])]
+    )
+    services = {ns + "/get_device_config": [], endpoint + "/get_parameters": [],
+                endpoint + "/describe_parameters": []}
+    harness = MagicMock(ros_version="2", node=node)
+    harness.get_service_names_and_types.return_value = services
+    values = [SimpleNamespace(integer_value=v) for v in (848, 480, 30)]
+    values.append(SimpleNamespace(string_value="Y16"))
+    config = SimpleNamespace(depth_registration=True, align_target_stream="COLOR")
+    managed = True
+
+    def query(path, types, timeout, **kwargs):
+        if path.endswith("/get_device_config"):
+            return config
+        assert path.startswith(endpoint + "/")
+        assert kwargs["names"] == ["depth_width", "depth_height", "depth_fps", "depth_format"]
+        if path.endswith("/describe_parameters"):
+            return SimpleNamespace(descriptors=[
+                SimpleNamespace(name=name, read_only=not managed,
+                                additional_constraints="Managed by set_stream_profile.\nSection")
+                for name in kwargs["names"]
+            ])
+        return SimpleNamespace(values=values)
+
+    harness.query_profile_service.side_effect = query
+    reader = runner.ProfileReader(harness, 5, Mock())
+    reader.configure([spec], {})
+    rows = [dict(topic=spec.topic, width=1280, height=720)]
+    checked = runner.verify_profile_snapshot([spec], rows, reader)["profiles"][0]
+    assert checked["actual_width"] == 848
+    assert checked["image_width"] == 1280
+    assert checked["profile_source"] == "ROS_PARAMETERS"
+    with pytest.raises(runner.StreamVerificationError):
+        runner.verify_profile_snapshot([spec], [], reader)
+    for change in (dict(width=640), dict(fps=15), dict(format="Y8")):
+        with pytest.raises(runner.StreamVerificationError):
+            runner.verify_profile_snapshot([runner.replace(spec, **change)], rows, reader)
+    values[0].integer_value = 0
+    with pytest.raises(runner.ProfileReadbackError, match="invalid active profile"):
+        reader.read([spec])
+    managed = False
+    with pytest.raises(runner.ProfileReadbackError, match="D2C depth requires"):
+        reader.configure([spec], {})
+    config.depth_registration = False
+    reader.configure([spec], {})
+    assert reader.read([spec]) == {}
+
+
+def test_odm_registered_depth_uses_physical_profile():
+    runner = load_script()
+    spec = runner.parse_stream_profile_spec("/front/depth/image_raw=640x400@30:Y16")
+    target = runner.stream_target_from_topic("/front/depth_registered/image_raw")
+    specs = runner.bind_depth_topics([spec], [target])
+    assert specs[0].topic == target.topic
+    assert runner.is_set_stream_profile_type(["odm_camera_msgs/srv/SetStreamProfile"])
+    harness = MagicMock(ros_version="2")
+    harness.get_service_names_and_types.return_value = {"/front/get_runtime_config": []}
+    depth = SimpleNamespace(name="depth", enabled=True, width=640, height=400, fps=30, format="Y16")
+    harness.query_profile_service.return_value.state.streams = [depth]
+    reader = runner.ProfileReader(harness, 5, Mock())
+    reader.configure(specs, {})
+    rows = [dict(topic=target.topic, width=1280, height=720)]
+    check = runner.verify_profile_snapshot(specs, rows, reader)["profiles"][0]
+    assert check["profile_source"] == "get_runtime_config"
+    depth.enabled = False
+    with pytest.raises(runner.ProfileReadbackError):
+        reader.read(specs)
+
+
+def test_ros1_keeps_image_only_profile_verification():
+    runner = load_script()
+    reader = runner.ProfileReader(SimpleNamespace(ros_version="1"), 5, Mock())
+    spec = runner.parse_stream_profile_spec("/front/depth/image_raw=640x400@30")
+    reader.configure([spec], {})
+    assert reader.read([spec]) == {}
+    with pytest.raises(runner.StreamVerificationError):
+        runner.verify_profile_snapshot([spec], [dict(topic=spec.topic, width=1280, height=720)], reader)
+
+
+def test_sw_d2c_unaligned_image_stops_with_depth():
+    runner = load_script()
+    depth = "/rig/cam/depth/image_raw"
+    raw = "/rig/cam/depth/image_unaligned"
+    color = "/rig/cam/color/image_raw"
+    monitor = Mock(topics=[depth, raw, color])
+    monitor.topic_is_quiet.side_effect = lambda topic, seconds: topic in (depth, raw)
+    monitor.topics_are_stable.side_effect = lambda topics, *_: topics == [color]
+    result = runner.wait_for_disabled_state(
+        session=Mock(spec=runner.LaunchSession), harness=Mock(), monitor=monitor, target_topic=depth,
+        stop_stable_seconds=1, stable_seconds=1, max_gap_seconds=1, timeout=0.1,
+    )
+    assert result["target_quiet"]
+    assert {call.args[0] for call in monitor.topic_is_quiet.call_args_list} == {depth, raw}
+
+
+def test_ros2_format_switch_can_share_ros_encoding():
+    runner = load_script()
+    args = runner.parse_args([
+        "--ros-version", "2", "--launch-file", "camera.launch.py", "--run-count", "1",
+        "--switch-stream-profile", "1",
+        "--stream-profile-a", "/camera/color/image_raw=640x480@30:MJPG",
+        "--stream-profile-b", "/camera/color/image_raw=640x480@30:RGB888",
+    ])
+    assert runner.validate_args(args)["profile_switch_enabled"]
+    args.stream_profile_b = ["/camera/color/image_raw=640x480@30:MJPEG"]
+    with pytest.raises(ValueError, match="explicit SDK formats"):
+        runner.validate_args(args)

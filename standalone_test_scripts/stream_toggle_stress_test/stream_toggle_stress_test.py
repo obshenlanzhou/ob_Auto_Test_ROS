@@ -17,6 +17,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from _profile_readback import (
+    ProfileReader, ProfileReadbackError, bind_depth_topics, canonical_format,
+)
 from _stream_diagnostics import (
     WINDOW_SECONDS, StreamDiagnostics, diagnose_missing_frames, format_rate,
 )
@@ -56,10 +59,6 @@ COMPRESSED_IMAGE_TYPES = {
     "sensor_msgs/CompressedImage",
 }
 SET_BOOL_TYPES = {"std_srvs/srv/SetBool", "std_srvs/SetBool"}
-SET_STREAM_PROFILE_TYPES = {
-    "orbbec_camera_msgs/srv/SetStreamProfile",
-    "orbbec_camera/SetStreamProfile",
-}
 PROFILE_ALREADY_ACTIVE_MESSAGE = "requested stream profiles are already active"
 
 
@@ -514,7 +513,10 @@ def is_set_bool_type(type_names: Sequence[str]) -> bool:
 
 
 def is_set_stream_profile_type(type_names: Sequence[str]) -> bool:
-    return any(type_name in SET_STREAM_PROFILE_TYPES for type_name in type_names)
+    return len(type_names) == 1 and (
+        type_names[0] == "orbbec_camera/SetStreamProfile"
+        or type_names[0].endswith("_camera_msgs/srv/SetStreamProfile")
+    )
 
 
 def build_profile_groups(
@@ -628,7 +630,9 @@ class RosHarness:
         self._control_callback_group = None
         self._camera_callback_groups: Dict[str, Any] = {}
         self._set_bool_clients: Dict[str, Any] = {}
+        self._profile_interfaces = {}
         self._set_stream_profile_clients: Dict[str, Any] = {}
+        self._profile_query_clients: Dict[str, Any] = {}
         self.rmw_implementation = ""
         self.node = None
         self.subscriptions = []
@@ -688,18 +692,6 @@ class RosHarness:
                 reliability=ReliabilityPolicy.RELIABLE,
                 durability=DurabilityPolicy.VOLATILE,
             )
-            if self.enable_profile_switch:
-                try:
-                    from orbbec_camera_msgs.msg import StreamProfile
-                    from orbbec_camera_msgs.srv import SetStreamProfile
-                except Exception as exc:  # noqa: BLE001
-                    raise RuntimeError(
-                        "failed to import ROS2 set_stream_profile interfaces from "
-                        f"orbbec_camera_msgs: {exc}"
-                    ) from exc
-                self._set_stream_profile_type = SetStreamProfile
-                self._set_stream_profile_request_type = SetStreamProfile.Request
-                self._stream_profile_message_type = StreamProfile
         else:
             try:
                 import rosservice
@@ -967,17 +959,57 @@ class RosHarness:
             "message": str(response.message or ""),
         }
 
+    def prepare_profile_service(self, service, types):
+        # ODM wrappers use the same service schema under their own message package.
+        from rosidl_runtime_py.utilities import get_message, get_service
+
+        package = types[0].split("/")[0]
+        self._profile_interfaces[service] = (
+            get_service(types[0]), get_message(f"{package}/msg/StreamProfile")
+        )
+
+    def query_profile_service(self, path, types, timeout, **kwargs):
+        from rosidl_runtime_py.utilities import get_service
+
+        if len(types) != 1:
+            raise RuntimeError(f"ambiguous service types for {path}: {types}")
+        client = self._profile_query_clients.get(path)
+        if client is None:
+            client = self.node.create_client(
+                get_service(types[0]), path, callback_group=self._control_callback_group
+            )
+            self._profile_query_clients[path] = client
+        deadline = time.monotonic() + timeout
+        if not client.wait_for_service(timeout_sec=timeout):
+            raise TimeoutError(f"{path} unavailable")
+        future = client.call_async(client.srv_type.Request(**kwargs))
+        while not future.done():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self._discard_pending_request(client, future)
+                raise TimeoutError(f"{path} timed out after {timeout:g}s")
+            self.spin_once(min(0.05, remaining))
+        response = future.result()
+        if response is None or not getattr(response, "success", True):
+            raise RuntimeError(f"{path}: {getattr(response, 'message', 'no response')}")
+        return response
+
     def call_set_stream_profile(
         self,
         service_name: str,
         profiles: Sequence[StreamProfileSpec],
         timeout: float,
     ) -> Dict[str, Any]:
-        if not self.enable_profile_switch or self._set_stream_profile_type is None:
+        if not self.enable_profile_switch:
             raise RuntimeError("stream-profile support was not initialized")
-        request = self._set_stream_profile_request_type()
+        if self.ros_version == "2":
+            service_type, message_type = self._profile_interfaces[service_name]
+            request = service_type.Request()
+        else:
+            message_type = self._stream_profile_message_type
+            request = self._set_stream_profile_request_type()
         for profile in profiles:
-            message = self._stream_profile_message_type()
+            message = message_type()
             message.stream_name = profile.stream
             message.width = profile.width
             message.height = profile.height
@@ -989,7 +1021,7 @@ class RosHarness:
             client = self._set_stream_profile_clients.get(service_name)
             if client is None:
                 client = self.node.create_client(
-                    self._set_stream_profile_type,
+                    service_type,
                     service_name,
                     callback_group=self._control_callback_group,
                 )
@@ -1049,6 +1081,7 @@ class RosHarness:
             for client in [
                 *self._set_bool_clients.values(),
                 *self._set_stream_profile_clients.values(),
+                *self._profile_query_clients.values(),
             ]:
                 try:
                     self.node.destroy_client(client)
@@ -1056,6 +1089,7 @@ class RosHarness:
                     pass
             self._set_bool_clients.clear()
             self._set_stream_profile_clients.clear()
+            self._profile_query_clients.clear()
             try:
                 if self.node is not None:
                     self.node.destroy_node()
@@ -1641,13 +1675,17 @@ def wait_for_disabled_state(
     max_gap_seconds: float,
     timeout: float,
 ) -> Dict[str, Any]:
-    other_topics = [topic for topic in monitor.topics if topic != target_topic]
+    # The unaligned SW D2C image follows the same physical depth toggle.
+    disabled = {target_topic}
+    if target_topic.endswith("/depth/image_raw"):
+        disabled.update(t for t in monitor.topics if t == target_topic.rsplit("/", 1)[0] + "/image_unaligned")
+    other_topics = [topic for topic in monitor.topics if topic not in disabled]
     started = time.monotonic()
     deadline = started + timeout
     while time.monotonic() < deadline:
         session.assert_running()
         harness.spin_once(0.1)
-        target_quiet = monitor.topic_is_quiet(target_topic, stop_stable_seconds)
+        target_quiet = all(monitor.topic_is_quiet(t, stop_stable_seconds) for t in disabled)
         others_stable = monitor.topics_are_stable(
             other_topics, stable_seconds, max_gap_seconds
         )
@@ -1663,7 +1701,9 @@ def wait_for_disabled_state(
         {
             "elapsed_seconds": time.monotonic() - started,
             "disabled_target_topic": target_topic,
-            "target_quiet": monitor.topic_is_quiet(target_topic, stop_stable_seconds),
+            "disabled_topics": sorted(disabled),
+            "quiet_topics": sorted(t for t in disabled if monitor.topic_is_quiet(t, stop_stable_seconds)),
+            "target_quiet": all(monitor.topic_is_quiet(t, stop_stable_seconds) for t in disabled),
             "other_streams_stable": monitor.topics_are_stable(
                 other_topics, stable_seconds, max_gap_seconds
             ),
@@ -1845,6 +1885,7 @@ def expected_ros_encodings(spec: StreamProfileSpec) -> Tuple[str, ...]:
 def evaluate_profile_state(
     specs: Sequence[StreamProfileSpec],
     snapshot: Sequence[Dict[str, Any]],
+    profiles=None,
 ) -> Dict[str, Any]:
     rows_by_topic = {str(row.get("topic", "")): row for row in snapshot}
     checks = []
@@ -1853,7 +1894,18 @@ def evaluate_profile_state(
         actual_width = int(row.get("width", 0) or 0)
         actual_height = int(row.get("height", 0) or 0)
         actual_encoding = str(row.get("encoding", "") or "").lower()
-        resolution_match = actual_width == spec.width and actual_height == spec.height
+        image_size = (actual_width, actual_height)
+        active = (profiles or {}).get(spec.topic)
+        if active:
+            actual_width, actual_height = active.width, active.height
+        resolution_match = (actual_width, actual_height) == (spec.width, spec.height)
+        image_match = min(image_size) > 0 and (
+            (active and active.aligned) or image_size == (spec.width, spec.height)
+        )
+        fps_match = active is None or active.fps == spec.fps
+        format_match = active is None or spec.format in ("", "ANY") or (
+            canonical_format(active.format) == canonical_format(spec.format)
+        )
         checks.append(
             {
                 "topic": spec.topic,
@@ -1865,15 +1917,22 @@ def evaluate_profile_state(
                 "actual_width": actual_width,
                 "actual_height": actual_height,
                 "actual_encoding": actual_encoding,
+                "profile_source": active.source if active else "IMAGE",
+                "image_width": image_size[0],
+                "image_height": image_size[1],
+                "image_match": image_match,
                 "resolution_match": resolution_match,
                 # SDK stream formats do not always map one-to-one to the ROS image
                 # encoding because the driver may publish the native pixels or a
                 # converted image. Keep both values for diagnostics without using
                 # them as a profile-verification condition.
                 "format_encoding_checked": False,
-                "passed": resolution_match,
+                "passed": resolution_match and image_match and fps_match and format_match,
             }
         )
+        if active:
+            checks[-1].update(actual_fps=active.fps, actual_format=active.format,
+                              fps_match=fps_match, format_match=format_match)
     return {
         "all_profiles_match": bool(checks) and all(item["passed"] for item in checks),
         "profiles": checks,
@@ -1889,7 +1948,9 @@ def wait_for_profile_state(
     stable_seconds: float,
     max_gap_seconds: float,
     timeout: float,
+    profile_reader=None,
 ) -> Dict[str, Any]:
+    profiles = profile_reader.read(specs) if profile_reader else {}
     started = time.monotonic()
     deadline = started + timeout
     while time.monotonic() < deadline:
@@ -1900,7 +1961,7 @@ def wait_for_profile_state(
         ):
             continue
         snapshot = monitor.snapshot()
-        last_state = evaluate_profile_state(specs, snapshot)
+        last_state = evaluate_profile_state(specs, snapshot, profiles)
         if last_state["all_profiles_match"]:
             return {
                 "elapsed_seconds": time.monotonic() - started,
@@ -1912,7 +1973,7 @@ def wait_for_profile_state(
         f"stream-profile verification timed out after {timeout:.1f}s",
         {
             "elapsed_seconds": time.monotonic() - started,
-            **evaluate_profile_state(specs, snapshot),
+            **evaluate_profile_state(specs, snapshot, profiles),
             "topics": snapshot,
         },
     )
@@ -1921,8 +1982,10 @@ def wait_for_profile_state(
 def verify_profile_snapshot(
     specs: Sequence[StreamProfileSpec],
     snapshot: Sequence[Dict[str, Any]],
+    profile_reader=None,
 ) -> Dict[str, Any]:
-    state = evaluate_profile_state(specs, snapshot)
+    profiles = profile_reader.read(specs) if profile_reader else {}
+    state = evaluate_profile_state(specs, snapshot, profiles)
     if not state["all_profiles_match"]:
         raise StreamVerificationError(
             "stream profile changed or did not recover after toggle",
@@ -2046,6 +2109,7 @@ def apply_profile_set(
     stream_timeout: float,
     warnings: List[Dict[str, Any]],
     emit: StatusLogger,
+    profile_reader=None,
 ) -> Dict[str, Any]:
     service_results = []
     request_profile_groups(groups, label, cycle_index, session, harness, service_timeout,
@@ -2055,7 +2119,7 @@ def apply_profile_set(
         return wait_for_profile_state(
             session=session, harness=harness, monitor=monitor, specs=specs,
             stable_seconds=stable_seconds, max_gap_seconds=max_gap_seconds,
-            timeout=stream_timeout,
+            timeout=stream_timeout, profile_reader=profile_reader,
         )
 
     state, subscription_recovery = verify_with_recovery(
@@ -2156,7 +2220,7 @@ def switch_live_profiles(groups, active, cycle, operation, imu_controls, config,
         timeout=config["stream_timeout"], cycle_index=cycle["cycle"],
         operation_label=f"profile {label}", warnings=warnings, emit=emit,
     )
-    verification = verify_profile_snapshot(active, state["topics"])
+    verification = verify_profile_snapshot(active, state["topics"], config["profile_reader"])
     operation["profile_state_before_toggle"] = verification
     if len(active) == len(config["profile_sets"][label]):
         switch.update(status="passed", verification=verification)
@@ -2754,7 +2818,7 @@ def verification_failure_details(
         gap = float(row.get("window_max_gap_seconds") or 0)
         previous_gap = float(row.get("last_exceeded_gap_seconds") or 0)
         profile = profile_checks.get(topic)
-        if checking_disabled_state or topic == disabled_target_topic:
+        if checking_disabled_state or topic in verification.get("disabled_topics", [disabled_target_topic]):
             if topic in quiet_topics or verification.get("target_quiet"):
                 continue
             if count:
@@ -2779,6 +2843,13 @@ def verification_failure_details(
                 f"Expected={profile['expected_width']}x{profile['expected_height']} "
                 f"Actual={profile['actual_width']}x{profile['actual_height']}"
             )
+            if profile.get("actual_fps") is not None:
+                reason += (
+                    f" FPS={profile['actual_fps']} ExpectedFPS={profile['expected_fps']}"
+                    f" Format={profile['actual_format']} ExpectedFormat={profile['expected_format'] or 'ANY'}"
+                    f" Image={profile['image_width']}x{profile['image_height']}"
+                    f" Source={profile['profile_source']}"
+                )
         elif gap > max_gap_seconds or (stable < stable_seconds and previous_gap > max_gap_seconds):
             code = "FRAME_GAP"
             reason = f"Gap={max(gap, previous_gap):.2f}s Limit={max_gap_seconds:g}s"
@@ -2843,6 +2914,8 @@ def service_failure(exc):
 
 
 def describe_failure(exc, stage, targets, config, diagnostics):
+    if isinstance(exc, ProfileReadbackError):
+        return [{"code": "PROFILE_READBACK", "reason": str(exc)}]
     if isinstance(exc, (ToggleCallError, ProfileCallError)):
         return [service_failure(exc)]
     if isinstance(exc, StreamVerificationError):
@@ -3217,11 +3290,22 @@ def validate_args(args) -> Dict[str, Any]:
                 ):
                     distinguishable = True
                     break
+                if args.ros_version == "2":
+                    explicit = all(fmt not in ("", "ANY") for fmt in (spec_a.format, spec_b.format))
+                    if explicit and canonical_format(spec_a.format) != canonical_format(spec_b.format):
+                        distinguishable = True
+                        break
+                    continue
                 encodings_a = expected_ros_encodings(spec_a)
                 encodings_b = expected_ros_encodings(spec_b)
                 if encodings_a and encodings_b and encodings_a != encodings_b:
                     distinguishable = True
                     break
+            if not distinguishable and args.ros_version == "2":
+                raise ValueError(
+                    f"profile sets A and B for {namespace} require different resolutions, "
+                    "frame rates or explicit SDK formats"
+                )
             if not distinguishable:
                 raise ValueError(
                     f"profile sets A and B for {namespace} cannot be distinguished from "
@@ -3466,9 +3550,16 @@ def run(args) -> int:
             profile_groups: Dict[str, List[StreamProfileGroup]] = {"A": [], "B": []}
             if config["profile_switch_enabled"]:
                 for label in ("A", "B"):
+                    if args.ros_version == "2":
+                        config["profile_sets"][label] = bind_depth_topics(
+                            config["profile_sets"][label], targets
+                        )
                     profile_groups[label] = build_profile_groups(
                         config["profile_sets"][label], targets, service_types
                     )
+                if args.ros_version == "2":
+                    for group in profile_groups["A"]:
+                        harness.prepare_profile_service(group.service, service_types[group.service])
                 result["profile_groups"] = {
                     label: [asdict(group) for group in profile_groups[label]]
                     for label in ("A", "B")
@@ -3484,11 +3575,23 @@ def run(args) -> int:
                 event="phase",
                 phase="preflight",
             )
+            monitored_topics = [target.topic for target in targets]
+            if config["profile_switch_enabled"] and args.ros_version == "2":
+                advertised = harness.get_topic_names_and_types()
+                for spec in config["profile_sets"]["A"]:
+                    raw = f"{spec.camera_namespace}/depth/image_unaligned"
+                    if not spec.topic.endswith("/depth/image_raw") or raw not in advertised:
+                        continue
+                    if raw not in inactive_depth_images(harness, [spec.topic, raw]):
+                        monitored_topics.append(raw)
+                        skipped = [item for item in skipped if item["topic"] != raw]
+                        emit(f"[INFO] Monitor unaligned depth alongside {spec.topic}")
+                result["skipped_image_topics"] = skipped
             for item in skipped:
                 emit(f"skip image topic {item['topic']}: {item['reason']}")
             diagnostics = StreamDiagnostics(logs_dir / "camera.launch.log", targets)
             diagnostics.subscribe(harness)
-            monitor = StreamMonitor(harness, [target.topic for target in targets], diagnostics)
+            monitor = StreamMonitor(harness, monitored_topics, diagnostics)
             if image_writer is not None:
                 # Raw save topics are already subscribed by StreamMonitor. Reuse that
                 # message stream so image saving does not double the DDS traffic and
@@ -3627,12 +3730,25 @@ def run(args) -> int:
 
             profile_sequence = ("A", "B")
             if config["profile_switch_enabled"]:
-                initial_a = evaluate_profile_state(
-                    config["profile_sets"]["A"], result["baseline"]
-                )["all_profiles_match"]
-                initial_b = evaluate_profile_state(
-                    config["profile_sets"]["B"], result["baseline"]
-                )["all_profiles_match"]
+                reader = ProfileReader(harness, config["service_timeout"], emit)
+                reader.configure(config["profile_sets"]["A"], launch_args)
+                config["profile_reader"] = reader
+                baseline_profiles = reader.read(config["profile_sets"]["A"])
+                if args.ros_version == "2":
+                    for ns in {s.camera_namespace for s in config["profile_sets"]["A"]}:
+                        group = [s for s in config["profile_sets"]["A"] if s.camera_namespace == ns]
+                        if not any(s.topic in baseline_profiles or
+                                   (s.width, s.height) != (profiles_b[s.topic].width, profiles_b[s.topic].height)
+                                   for s in group):
+                            raise ProfileReadbackError(
+                                f"{ns}: FPS/format-only switches require active profile readback"
+                            )
+                result["initial_profile_checks"] = {
+                    label: evaluate_profile_state(specs, result["baseline"], baseline_profiles)
+                    for label, specs in config["profile_sets"].items()
+                }
+                initial_a = result["initial_profile_checks"]["A"]["all_profiles_match"]
+                initial_b = result["initial_profile_checks"]["B"]["all_profiles_match"]
                 if initial_a and not initial_b:
                     result["initial_profile_set"] = "A"
                     profile_sequence = ("B", "A")
@@ -3698,12 +3814,13 @@ def run(args) -> int:
                             stable_seconds=config["stream_on_preview"],
                             max_gap_seconds=config["max_gap"],
                             stream_timeout=config["stream_timeout"],
+                            profile_reader=config["profile_reader"],
                             warnings=result["warnings"],
                             emit=emit,
                         )
                         cycle["profile_switch"]["status"] = "passed"
                         result["active_profile_set"] = profile_label
-                    except (ProfileCallError, StreamVerificationError) as exc:
+                    except (ProfileCallError, StreamVerificationError, ProfileReadbackError) as exc:
                         switch = {"profile_set": profile_label}
                         if isinstance(exc, ProfileCallError):
                             switch.update(service=exc.service, attempts=exc.attempts)
@@ -3850,6 +3967,7 @@ def run(args) -> int:
                             operation["profile_state_after_toggle"] = verify_profile_snapshot(
                                 active_profile_specs,
                                 operation["enabled_state"]["topics"],
+                                config["profile_reader"],
                             )
                         stage = "SENSOR_VERIFY"
                         operation["sensors"] = capture_on_state_sensors()
@@ -4019,6 +4137,7 @@ def run(args) -> int:
                             operation["profile_state_after_toggle"] = verify_profile_snapshot(
                                 active_profile_specs,
                                 operation["enabled_state"]["topics"],
+                                config["profile_reader"],
                             )
                         stage = "SENSOR_VERIFY"
                         operation["sensors"] = capture_on_state_sensors()

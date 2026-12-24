@@ -97,6 +97,16 @@ Alternate two resolution, FPS, and output-format sets:
 
 Sets A and B must contain the same topics and different configurations.
 
+On ROS 2 the tool checks the baseline, the profile switch and the subsequent stream restart.
+It reads synchronized ROS parameters or uses `get_runtime_config` when available. The checks
+cover width, height, configured FPS and any explicit format. Image delivery is checked separately.
+An aligned depth image can differ in size from its depth profile. For software D2C, the tool also
+monitors `depth/image_unaligned` when advertised, including during depth stops and restarts.
+
+Older drivers can use image dimensions for resolution changes without D2C. D2C depth profiles
+and FPS-only or format-only changes require reliable readback. Preflight reports
+`PROFILE_READBACK` if the driver lacks this capability.
+
 Save both raw PNG and original compressed data:
 
 ```bash
