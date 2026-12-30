@@ -1,11 +1,13 @@
 from pathlib import Path
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
@@ -411,18 +413,11 @@ class RunConfigurationTest(unittest.TestCase):
             "unset ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE",
         )
         self.assertEqual(_ros_localhost_environment_command("1", True), "")
-        self.assertEqual(
-            _ros_localhost_environment_command(
-                "2", True, ros_distro_available=False
-            ),
-            "export ROS_LOCALHOST_ONLY=1\n"
-            "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
-        )
-
         for distro, expected in (
             ("humble", "1|"),
             ("iron", "|LOCALHOST"),
             ("jazzy", "|LOCALHOST"),
+            ("lyrical", "|LOCALHOST"),
             ("future", "|LOCALHOST"),
         ):
             completed = subprocess.run(
@@ -446,6 +441,7 @@ class RunConfigurationTest(unittest.TestCase):
         )
         self.assertIn("export ROS_LOCALHOST_ONLY=1", script)
         self.assertIn("export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST", script)
+        self.assertIn(str(run_manager.LOCALHOST_SHM_PROFILE), script)
         self.assertIn("[UI] ROS discovery is limited to localhost", script)
 
         payload["ros_localhost_only"] = False
@@ -455,6 +451,53 @@ class RunConfigurationTest(unittest.TestCase):
         self.assertIn(
             "unset ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE", script
         )
+        self.assertNotIn("fastdds_localhost", script)
+
+    def test_localhost_profile_configures_only_shared_memory(self):
+        root = ET.parse(run_manager.LOCALHOST_SHM_PROFILE).getroot()
+        transports = root.findall(".//{*}transport_descriptor")
+        self.assertEqual(len(transports), 1)
+        self.assertEqual(transports[0].findtext("{*}type"), "SHM")
+        self.assertEqual(int(transports[0].findtext("{*}segment_size")), 32 * 1024 * 1024)
+        participant = root.find("{*}participant")
+        self.assertEqual(participant.get("is_default_profile"), "true")
+        self.assertEqual(participant.findtext("{*}rtps/{*}useBuiltinTransports"), "false")
+        self.assertEqual(
+            participant.findtext("{*}rtps/{*}userTransports/{*}transport_id"),
+            transports[0].findtext("{*}transport_id"),
+        )
+
+    def test_localhost_shell_sets_profile_only_when_appropriate(self):
+        new = "FASTDDS_DEFAULT_PROFILES_FILE"
+        old = "FASTRTPS_DEFAULT_PROFILES_FILE"
+        profile = str(run_manager.LOCALHOST_SHM_PROFILE)
+        command = _ros_localhost_environment_command("2", True)
+        with tempfile.TemporaryDirectory() as directory:
+            for shell in ("bash", "zsh"):
+                if not shutil.which(shell):
+                    continue
+                for overrides, expected in (
+                    ({}, (profile, profile)),
+                    ({"ROS_DISTRO": "lyrical"}, (profile, None)),
+                    ({"RMW_IMPLEMENTATION": "rmw_fastrtps_dynamic_cpp"}, (profile, profile)),
+                    ({"RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp"}, (None, None)),
+                    ({new: "/tmp/user profile.xml"}, ("/tmp/user profile.xml", None)),
+                    ({old: ""}, (None, "")),
+                    ({"FASTDDS_SHM_TRANSPORT_DISABLED": "1"}, (None, None)),
+                    ({"SKIP_DEFAULT_XML": "1"}, (None, None)),
+                ):
+                    with self.subTest(shell=shell, overrides=overrides):
+                        result = subprocess.check_output(
+                            [shell, "-c", "set -e\n" + command + "\nenv"],
+                            env={"PATH": os.environ["PATH"], "ROS_DISTRO": "jazzy",
+                                 "ROS_DOMAIN_ID": "31", "ROS_STATIC_PEERS": "example", **overrides},
+                            cwd=directory, text=True,
+                        )
+                        env = dict(line.split("=", 1) for line in result.splitlines() if "=" in line)
+                        self.assertEqual((env.get(new), env.get(old)), expected)
+                        self.assertEqual(env["ROS_AUTOMATIC_DISCOVERY_RANGE"], "LOCALHOST")
+                        self.assertEqual(env["ROS_DOMAIN_ID"], "31")
+                        self.assertNotIn("ROS_STATIC_PEERS", env)
 
     def test_ros_domain_id_rejects_out_of_range_and_non_integer_values(self):
         for value in ("-1", "1.5", "233", "domain"):

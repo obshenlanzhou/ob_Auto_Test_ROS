@@ -182,8 +182,14 @@ ROS 2 的 Domain ID 可在自动化框架和独立脚本页面配置，允许范
 Foxy、Galactic、Humble 及更早发行版使用 `ROS_LOCALHOST_ONLY=1`；Iron 及更新发行版使用
 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`。关闭时会显式清除这两个变量，避免继承 Web UI
 服务进程的发现范围配置。该开关可与 Domain ID 组合使用，以同时隔离其他主机和本机上的
-不同测试组。独立脚本在其内部加载 ROS 环境，因此启动包装层会同时导出两个兼容变量；
+不同测试组。独立脚本在其内部加载 ROS 环境，因此启动包装层会同时导出两个兼容变量，
 对应 ROS 版本会使用其支持的变量。ROS 1 不注入上述变量。
+
+开启“仅本机通信”时，Web UI 会在子进程中清除 `ROS_STATIC_PEERS`，防止通过静态地址发现其他主机。
+自动化框架、独立脚本和相机查询使用 Fast DDS 时，默认加载
+[`fastdds_localhost.xml`](src/orbbec_camera_auto_test_ui/orbbec_camera_auto_test_ui/fastdds_localhost.xml)，
+为大图像和点云配置 32 MiB 共享内存段。该 XML 只声明 SHM 传输，保留 ROS 的本机发现限制。
+已有的 Fast DDS 自定义传输配置或 XML 路径优先。关闭开关时，工具不注入此配置。
 
 依赖包括 `PyYAML`、`psutil` 以及对应 ROS 版本的 `rclpy` 或 `rospy`。运行 `stress` 场景还需要安装 `stress-ng`。
 

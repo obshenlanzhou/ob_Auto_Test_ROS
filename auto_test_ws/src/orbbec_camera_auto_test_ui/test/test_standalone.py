@@ -525,12 +525,20 @@ def test_standalone_localhost_only_defaults_to_compatible_ros2_variables(
     script = captured["args"][1]
     assert "export ROS_LOCALHOST_ONLY=1" in script
     assert "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST" in script
+    environment = subprocess.check_output(
+        ["bash", "-c", script.rsplit("exec ", 1)[0] + "env"],
+        env={"PATH": os.environ["PATH"]}, text=True,
+    ).splitlines()
+    for key in ("FASTDDS_DEFAULT_PROFILES_FILE", "FASTRTPS_DEFAULT_PROFILES_FILE"):
+        assert f"{key}={run_manager.LOCALHOST_SHM_PROFILE}" in environment
     request = json.loads(
         (tmp_path / "ui_runs" / payload["run_id"] / "ui_request.json").read_text(
             encoding="utf-8"
         )
     )
     assert request["request"]["ros_localhost_only"] is True
+    assert "\n" not in request["command_lines"][0]
+    subprocess.run(["bash", "-n", "-c", request["command_lines"][0]], check=True)
 
 
 def test_run_manager_requires_valid_standalone_result(tmp_path):

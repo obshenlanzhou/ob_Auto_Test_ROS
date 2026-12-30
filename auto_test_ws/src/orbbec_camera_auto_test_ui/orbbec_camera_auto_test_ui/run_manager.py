@@ -164,6 +164,7 @@ RESULTS_ROOT = AUTO_TEST_WS / "results"
 UI_RESULTS_ROOT = RESULTS_ROOT / "ui_runs"
 CONFIG_PATH = RESULTS_ROOT / "ui_config.json"
 STANDALONE_ROOT = AUTO_TEST_WS.parent / "standalone_test_scripts"
+LOCALHOST_SHM_PROFILE = Path(__file__).resolve().with_name("fastdds_localhost.xml")
 TRANSPORT_MODE = "transport_latency"
 FRAMEWORK_MODES = {"functional", "performance", TRANSPORT_MODE, "restart", "stream_stall", "all"}
 MODE_CONFIG_KEYS = (
@@ -916,15 +917,8 @@ def _ros_localhost_environment_command(
         return ""
     if not _bool_value(value):
         return "unset ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE"
-    if not ros_distro_available:
-        return "\n".join(
-            [
-                "export ROS_LOCALHOST_ONLY=1",
-                "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
-            ]
-        )
-    return "\n".join(
-        [
+    if ros_distro_available:
+        commands = [
             'case "${ROS_DISTRO:-}" in',
             "  ardent|bouncy|crystal|dashing|eloquent|foxy|galactic|humble)",
             "    export ROS_LOCALHOST_ONLY=1",
@@ -936,7 +930,17 @@ def _ros_localhost_environment_command(
             "    ;;",
             "esac",
         ]
-    )
+    else:
+        commands = [
+            "export ROS_LOCALHOST_ONLY=1",
+            "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
+        ]
+    # Static peers can extend LOCALHOST discovery to other machines.
+    commands.append("unset ROS_STATIC_PEERS")
+    helper = LOCALHOST_SHM_PROFILE.with_suffix(".sh")
+    distro = '"${ROS_DISTRO:-}"' if ros_distro_available else "unknown"
+    commands.append(f"source {shlex.quote(str(helper))} {shlex.quote(str(LOCALHOST_SHM_PROFILE))} {distro}")
+    return "\n".join(commands)
 
 
 def load_config() -> Dict[str, Any]:
@@ -1935,9 +1939,7 @@ class RunManager:
                 f"export ROS_DOMAIN_ID={shlex.quote(ros_domain_id)}"
             )
         if localhost_command and localhost_only:
-            displayed_environment.append(
-                " ".join(line.strip() for line in localhost_command.splitlines())
-            )
+            displayed_environment.append("; ".join(localhost_command.splitlines()))
         displayed_command = "; ".join([*displayed_environment, command_line])
         script_lines = [
             "set -e",

@@ -93,6 +93,7 @@ def test_query_camera_devices_sources_setups_and_returns_parsed_data(tmp_path):
     assert "export ROS_DOMAIN_ID=18" in command[2]
     assert "export ROS_LOCALHOST_ONLY=1" in command[2]
     assert "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST" in command[2]
+    assert "fastdds_localhost.xml" in command[2]
     assert "ros2 run orbbec_camera list_devices_node" in command[2]
 
 
